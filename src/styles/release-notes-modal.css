@@ -11,6 +11,14 @@
   margin-block: 12px 10px;
 }
 
+.releaseNotesCard > p,
+.releaseNotesList li {
+  font-family: 'Vazirmatn', Tahoma, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.9;
+}
+
 .releaseNotesList {
   margin: 14px 0 22px;
   padding-inline-start: 1.35rem;
@@ -19,7 +27,6 @@
 
 .releaseNotesList li {
   margin-block: 8px;
-  line-height: 1.9;
   overflow-wrap: anywhere;
 }
 
