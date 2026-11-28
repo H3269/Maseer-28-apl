@@ -221,7 +221,13 @@ async function networkFirst(request, cacheName) {
     throw new Error('در حال حاضر اتصال در دسترس نیست و این فایل قبلاً روی دستگاه ذخیره نشده است.');
   }
   // Fetch first whenever online, even if opening/reading Cache Storage failed.
-  const response = await fetchWithTimeout(request);
+  let response;
+  try { response = await fetchWithTimeout(request); }
+  catch {
+    const cached = await matchCacheSafely(cache, request);
+    if (cached) return cached;
+    throw new Error('در حال حاضر اتصال در دسترس نیست و این فایل قبلاً روی دستگاه ذخیره نشده است.');
+  }
   if (!response.ok || !isExpectedPublicResponse(request, response)) {
     // Filtering gateways may return 403/451/5xx or a synthetic HTML block page.
     const cached = await matchCacheSafely(cache, request);
