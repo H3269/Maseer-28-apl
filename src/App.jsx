@@ -57,7 +57,7 @@ import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
-import { acknowledgeReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
+import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
 const PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2';
 const DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples';
 const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
@@ -990,7 +990,7 @@ function navigate(next) {
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
       {preview && <BookPreviewModal preview={preview} onClose={() => setPreview(null)} onOpen={() => { const item = preview; setPreview(null); openBook(item.book, item.sourcePage, { day: item.day, sourcePage: item.sourcePage, reason: item.reason, sourceTitle: item.sourceTitle }); }} />}
       {copyrightOpen && <CopyrightModal onAccept={acceptCopyright} />}
-      {!copyrightOpen && !validation && ['home', 'dashboard'].includes(screen) && releaseNotice && <ReleaseNotesModal metadata={releaseNotice} onAcknowledge={acceptReleaseNotice} />}
+      {canRenderReleaseAnnouncement({ metadata: releaseNotice, copyrightOpen, validation, screen }) && <ReleaseNotesModal metadata={releaseNotice} onAcknowledge={acceptReleaseNotice} />}
       {validation && <ValidationModal data={validation} onClose={() => setValidation(null)} />}
       {incompleteArchiveNoticeOpen && <div className="validationModal" role="dialog" aria-modal="true" aria-labelledby="incompleteArchiveNoticeTitle"><section className="validationCard"><span className="badge">یادآوری مهم</span><h2 id="incompleteArchiveNoticeTitle">مسیر ناتمام</h2><p className="muted">{APP_CONFIG.TEST_MODE ? 'مسیر قبلی هنوز کامل نشده است؛ در نسخه آزمایشی ممکن است برای بررسی در آرشیو ذخیره شود. اگر می‌خواهی مسیر تازه‌ای آغاز کنی، پس از بستن این پیام دوباره دکمه شروع مسیر تازه را بزن.' : 'مسیر قبلی هنوز کامل نشده است؛ بنابراین در آرشیو ذخیره نمی‌شود. اگر می‌خواهی مسیر تازه‌ای آغاز کنی، پس از بستن این پیام دوباره دکمه شروع مسیر تازه را بزن.'}</p><button className="primary" onClick={closeIncompleteArchiveNotice}><AppIcon name="check" size={17} /> متوجه شدم</button></section></div>}
       {archiveResetNoticeOpen && <div className="validationModal" role="dialog" aria-modal="true" aria-labelledby="archiveResetNoticeTitle"><section className="validationCard"><span className="badge">تکمیل اطلاعات</span><h2 id="archiveResetNoticeTitle">ظرفیت آرشیو تکمیل شده است</h2><p className="muted">آرشیو به سقف {MAX_ARCHIVED_JOURNEYS} مسیر رسیده است. برای جلوگیری از حذف خودکار پاسخ‌ها و گزارش‌های حساس، مسیر تازه شروع نشد. اگر به مسیر جدید نیاز داری، ابتدا یک آرشیو مشخص را با انتخاب خودت حذف کن. مسیر فعال و سایر آرشیوها حفظ شده‌اند.</p><button className="primary" onClick={closeArchiveResetNotice}><AppIcon name="check" size={17} /> متوجه شدم</button></section></div>}
