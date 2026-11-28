@@ -229,12 +229,6 @@ function prefetchOfflineContent() {
   return offlinePrefetchInFlight;
 }
 
-async function matchCachedPublicResource(cache, request) {
-  // Browser script/style requests carry different negotiation headers from the
-  // background prefetch Request. Immutable, versioned app URLs must still match
-  // their verified cached response regardless of Vary metadata.
-  return cache.match(request, { ignoreSearch: true, ignoreVary: true });
-}
 
 async function networkFirst(request, cacheName) {
   // Cache Storage is an enhancement, never a prerequisite for online delivery.
