@@ -17,10 +17,10 @@ test('offline hydration targets all 34 topic base files and overlays', () => {
   assert.ok(serviceWorker.includes('if (topicPaths.length !== 68) { await notifyOfflineStatus(\'pending\'); return; }'));
   assert.ok(serviceWorker.includes('OFFLINE_ASSET_MANIFEST'));
   assert.ok(serviceWorker.includes('offline-assets\\.json'));
-  assert.ok(serviceWorker.includes('await caches.open(SHELL_CACHE), assetManifestUrl.href'));
+  assert.ok(serviceWorker.includes('await storePublicResponse(await openCacheSafely(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);'));
   assert.ok(serviceWorker.includes('assetManifest.files'));
   assert.ok(serviceWorker.includes('missingAfterWrite.length === 0'));
-  assert.ok(serviceWorker.includes('const targetCache = await caches.open(cacheNameForOfflinePath(path));'));
+  assert.ok(serviceWorker.includes('const targetCache = await openCacheSafely(cacheNameForOfflinePath(path));'));
   assert.ok(serviceWorker.includes('previousState?.schema === 2'));
   assert.ok(serviceWorker.includes('if (self.navigator.onLine === false)'));
   assert.ok(serviceWorker.includes('async function matchCachedPublicResource(cache, request)'));
