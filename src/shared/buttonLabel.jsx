@@ -6,7 +6,7 @@ const BUTTON_ICONS = [
   ['ثبت و شروع', 'save'], ['ادامه مسیر', 'play'], ['کتابخانه', 'bookOpen'],
   ['عضویت درکانال', 'megaphone'], ['پشتیبانی', 'headset'], ['ثبت امروز', 'save'],
   ['ثبت ارزیابی', 'save'], ['روز قبل', 'chevronLeft'], ['داشبورد', 'home'],
-  ['مطالعه جلد', 'bookOpen'], ['بازگشت', 'chevronLeft'], ['شروع مسیر تازه', 'arrow'],
+  ['مطالعه جلد', 'bookOpen'], ['بازگشت', 'chevronLeft'],
   ['مشاهده گزارش', 'chart'], ['آرشیو', 'archive'],
 ];
 

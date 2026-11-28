@@ -2524,6 +2524,16 @@ body #bookReader button svg * {
 }
 
 
+/* Library reading actions keep their icon and label white, matching primary actions. */
+.app .libraryBook button {
+  color: #FFFFFF !important;
+}
+.app .libraryBook button svg,
+.app .libraryBook button svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+
 /* Higher-specificity legacy overrides are normalized here as well. */
 .app button.primary svg,
 .app .primary svg,
