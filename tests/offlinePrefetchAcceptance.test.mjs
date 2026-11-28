@@ -98,6 +98,10 @@ test('Cache Storage failures never block successful online resource delivery', (
   assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
   assert.ok(serviceWorker.includes('if (!shell || !content) return false;'));
   assert.ok(serviceWorker.includes('function getOfflineRequiredPaths(index, libraryManifest, assetManifest)'));
+  assert.ok(serviceWorker.includes("typeof index?.content_version !== 'string'"));
+  assert.ok(serviceWorker.includes("typeof libraryManifest.revision !== 'string'"));
+  assert.ok(serviceWorker.includes('const bookFiles = new Set();'));
+  assert.ok(serviceWorker.includes('if (bookFiles.size !== 5) return null;'));
   assert.ok(serviceWorker.includes("new URL('content/runtime-v1/index.json', APP_SCOPE).href"));
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE).href"));
   assert.ok(serviceWorker.includes('const requiredPaths = getOfflineRequiredPaths(index, libraryManifest, assetManifest);'));
