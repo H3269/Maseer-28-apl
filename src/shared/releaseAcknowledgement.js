@@ -28,6 +28,12 @@ export function shouldShowReleaseAnnouncement(metadata, storage = globalThis.loc
   }
 }
 
+// The release notice belongs only on the first usable app screen. A first-time
+// visitor must finish the copyright gate first; returning users land on dashboard.
+export function canRenderReleaseAnnouncement({ metadata, copyrightOpen, validation, screen }) {
+  return Boolean(metadata && !copyrightOpen && !validation && ['home', 'dashboard'].includes(screen));
+}
+
 export function acknowledgeReleaseAnnouncement(metadata, storage = globalThis.localStorage, options = {}) {
   const releaseId = getReleaseAnnouncementId(metadata, options);
   if (!releaseId || !storage) return false;
