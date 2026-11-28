@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { generateReleaseNotes } from '../scripts/generate-release-notes.mjs';
 
 test('classifies user-facing areas and deduplicates repeated file changes', () => {
@@ -47,4 +52,56 @@ test('release metadata implementation files are not announced as product improve
 
 test('internal-only releases produce no invented public notes', () => {
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/internal.test.js' }] }), []);
+});
+
+
+test('publication metadata recovers the last source commit from the previous publication date', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'path28-release-baseline-'));
+  const git = (args, env = {}) => execFileSync('git', ['-C', root, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  }).trim();
+  try {
+    git(['init', '-b', 'main']);
+    git(['config', 'user.name', 'Release Test']);
+    git(['config', 'user.email', 'release-test@example.invalid']);
+    writeFileSync(path.join(root, 'source.txt'), 'previous published source\n');
+    git(['add', 'source.txt']);
+    git(['commit', '-m', 'previous release source'], {
+      GIT_AUTHOR_DATE: '2026-11-26T14:33:23Z',
+      GIT_COMMITTER_DATE: '2026-11-26T14:33:23Z',
+    });
+    const previousSource = git(['rev-parse', 'HEAD']);
+    writeFileSync(path.join(root, 'src-placeholder.txt'), 'current source\n');
+    git(['add', 'src-placeholder.txt']);
+    git(['commit', '-m', 'change app appearance'], {
+      GIT_AUTHOR_DATE: '2026-11-28T22:00:00Z',
+      GIT_COMMITTER_DATE: '2026-11-28T22:00:00Z',
+    });
+    const currentSource = git(['rev-parse', 'HEAD']);
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.16' }));
+    writeFileSync(path.join(root, 'previous-version.json'), JSON.stringify({
+      version: '1.2.20',
+      publishedAt: '2026-11-26T14:46:16.553Z',
+      channel: 'production',
+    }));
+    const writerPath = fileURLToPath(new URL('../scripts/write-release-metadata.mjs', import.meta.url));
+    execFileSync(process.execPath, [
+      writerPath,
+      path.join(root, 'package.json'),
+      path.join(root, 'previous-version.json'),
+      path.join(root, 'dist', 'version.json'),
+      root,
+    ], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_SHA: currentSource },
+    });
+    const metadata = JSON.parse(readFileSync(path.join(root, 'dist', 'version.json'), 'utf8'));
+    assert.equal(metadata.sourceCommit, currentSource);
+    assert.equal(metadata.version, '1.2.21');
+    assert.deepEqual(metadata.releaseNotes, []);
+    assert.notEqual(previousSource, currentSource);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
