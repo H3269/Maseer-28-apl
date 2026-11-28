@@ -86,7 +86,7 @@ jobs:
             throw new Error('GITHUB_SHA is not a valid full commit SHA.');
           }
           metadata.sourceCommit = sourceCommit.toLowerCase();
-          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
+          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
           NODE
 
       - name: Prepare canonical reader parity baseline
