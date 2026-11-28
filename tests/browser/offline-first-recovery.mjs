@@ -188,42 +188,51 @@ try {
       { name: 'library cover', path: library.books[0].libraryCover, cache: shell },
       { name: 'lazy production asset', path: lazyAsset, cache: shell },
     ];
+    const readOfflineStatus = () => new Promise((resolve) => {
+      const controller = navigator.serviceWorker.controller;
+      if (!controller) { resolve('no-controller'); return; }
+      let timeoutId;
+      const onMessage = (event) => {
+        if (event.data?.type !== 'PATH28_OFFLINE_STATUS') return;
+        cleanup();
+        resolve(event.data.status);
+      };
+      const cleanup = () => {
+        navigator.serviceWorker.removeEventListener('message', onMessage);
+        if (timeoutId) clearTimeout(timeoutId);
+      };
+      navigator.serviceWorker.addEventListener('message', onMessage);
+      timeoutId = setTimeout(() => {
+        cleanup();
+        resolve('timeout');
+      }, 10000);
+      try {
+        controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' });
+      } catch {
+        cleanup();
+        resolve('message-error');
+      }
+    });
     const results = [];
     for (const item of cases) {
-      if (!item.path) { results.push({ name: item.name, deleted: false, status: 'missing-test-fixture' }); continue; }
-      const deleted = await item.cache.delete(new URL(item.path, scope).href);
-      const status = await new Promise((resolve) => {
-        const controller = navigator.serviceWorker.controller;
-        if (!controller) { resolve('no-controller'); return; }
-        let timeoutId;
-        const cleanup = () => {
-          navigator.serviceWorker.removeEventListener('message', onMessage);
-          if (timeoutId) clearTimeout(timeoutId);
-        };
-        const onMessage = (event) => {
-          if (event.data?.type !== 'PATH28_OFFLINE_STATUS') return;
-          cleanup();
-          resolve(event.data.status);
-        };
-        navigator.serviceWorker.addEventListener('message', onMessage);
-        timeoutId = setTimeout(() => {
-          cleanup();
-          resolve('timeout');
-        }, 10000);
-        try {
-          controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' });
-        } catch {
-          cleanup();
-          resolve('message-error');
-        }
-      });
-      results.push({ name: item.name, path: item.path, deleted, status });
+      if (!item.path) { results.push({ name: item.name, deleted: false, status: 'missing-test-fixture', restoredStatus: 'not-restored' }); continue; }
+      const url = new URL(item.path, scope).href;
+      const originalResponse = await item.cache.match(url);
+      const deleted = await item.cache.delete(url);
+      const status = await readOfflineStatus();
+      // Restore the exact original entry before testing the next category.
+      // Otherwise the first missing file would make every later pending check
+      // pass without proving that the later deletion was independently detected.
+      if (originalResponse) await item.cache.put(url, originalResponse.clone());
+      const restoredStatus = originalResponse ? await readOfflineStatus() : 'missing-original';
+      results.push({ name: item.name, path: item.path, deleted, status, restoredStatus, hadOriginal: Boolean(originalResponse) });
     }
     return results;
   });
   assert.equal(evictionChecks.length, 6, 'Every critical offline resource category must be checked');
-  assert.ok(evictionChecks.every((item) => item.deleted && item.status === 'pending'),
-    'Evicting any topic, overlay, book, cover or lazy asset must revoke offline-ready status');
+  assert.ok(evictionChecks.every((item) => item.deleted && item.hadOriginal
+    && item.status === 'pending' && item.restoredStatus === 'ready'),
+    'Each resource category must independently revoke readiness when removed and restore readiness when put back');
   await context.close();
 
   // Independently verify that the retry control repeats the startup fetch
