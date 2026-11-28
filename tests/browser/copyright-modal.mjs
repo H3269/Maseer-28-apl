@@ -1,3 +1,4 @@
+// Focused regression: typography changes must remain isolated to the copyright modal.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
