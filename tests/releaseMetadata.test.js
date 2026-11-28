@@ -52,11 +52,12 @@ test('creates production metadata with a normalized UTC timestamp', () => {
   assert.equal(isValidReleaseMetadata(metadata), true);
 });
 
-test('requires one to eight concise user-facing release notes', () => {
-  assert.throws(() => createReleaseMetadata({
+test('allows internal-only releases with no public notes and validates concise user-facing notes', () => {
+  const internalOnly = createReleaseMetadata({
     packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
-    sourceCommit: 'a'.repeat(40), releaseNotes: '',
-  }), /release_notes/);
+    sourceCommit: 'a'.repeat(40), releaseNotes: [],
+  });
+  assert.deepEqual(internalOnly.releaseNotes, []);
   assert.throws(() => createReleaseMetadata({
     packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
     sourceCommit: 'a'.repeat(40), releaseNotes: Array(9).fill('تغییر'),

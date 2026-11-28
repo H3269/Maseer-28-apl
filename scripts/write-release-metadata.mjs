@@ -1,27 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createReleaseMetadata } from '../src/shared/releaseMetadata.js';
+import { generateReleaseNotes } from './generate-release-notes.mjs';
 
-const [packagePath, previousMetadataPath, outputPath] = process.argv.slice(2);
-if (!packagePath || !previousMetadataPath || !outputPath) {
-  throw new Error('usage: node scripts/write-release-metadata.mjs <package.json> <previous-version.json> <output-version.json>');
-}
-
+const [packagePath, previousMetadataPath, outputPath, sourceRootArg] = process.argv.slice(2);
+if (!packagePath || !previousMetadataPath || !outputPath) throw new Error('usage: node scripts/write-release-metadata.mjs <package.json> <previous-version.json> <output-version.json> [source-root]');
+const sourceRoot = path.resolve(sourceRootArg || path.dirname(packagePath));
 const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-let previousMetadata = null;
-try {
-  previousMetadata = JSON.parse(fs.readFileSync(previousMetadataPath, 'utf8'));
-} catch (error) {
-  if (error?.code !== 'ENOENT') throw error;
-}
-
-const metadata = createReleaseMetadata({
-  packageVersion: packageJson.version,
-  previousMetadata,
-  publishedAt: new Date(),
-  sourceCommit: process.env.GITHUB_SHA || '',
-  releaseNotes: process.env.RELEASE_NOTES || '',
-});
+const previousMetadata = JSON.parse(fs.readFileSync(previousMetadataPath, 'utf8'));
+const previousCommit = previousMetadata?.sourceCommit;
+const sourceCommit = process.env.GITHUB_SHA || execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) throw new Error('last_published_version_has_no_valid_source_commit; refusing to guess the comparison baseline');
+if (!/^[a-f0-9]{40}$/i.test(sourceCommit)) throw new Error('current_source_commit_is_invalid');
+execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${previousCommit}^{commit}`]);
+const actualHead = execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+if (actualHead !== sourceCommit) throw new Error('checked_out_source_does_not_match_publication_commit');
+const diff = execFileSync('git', ['-C', sourceRoot, 'diff', '--name-status', '--find-renames', `${previousCommit}...${sourceCommit}`], { encoding: 'utf8' });
+const changedFiles = diff.split(/\r?\n/).filter(Boolean).map(line => { const [status, ...paths] = line.split('\t'); return { status, path: paths.at(-1) || '' }; });
+const commitSubjects = execFileSync('git', ['-C', sourceRoot, 'log', '--format=%s', `${previousCommit}..${sourceCommit}`], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+const releaseNotes = generateReleaseNotes({ changedFiles, commitSubjects });
+const metadata = createReleaseMetadata({ packageVersion: packageJson.version, previousMetadata, publishedAt: new Date(), sourceCommit, releaseNotes });
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 fs.writeFileSync(outputPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
-process.stdout.write(`Prepared release metadata ${metadata.version}\n`);
+process.stdout.write(`Prepared release metadata ${metadata.version}; ${releaseNotes.length} user-facing note(s)\n`);

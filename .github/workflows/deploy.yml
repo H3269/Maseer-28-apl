@@ -121,7 +121,7 @@ jobs:
             if [ "${attempt}" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
             sleep 2
           done
-          node --test tests/releaseMetadata.test.js tests/releaseAcknowledgement.test.js
+          node --test tests/releaseMetadata.test.js tests/releaseAcknowledgement.test.js tests/releaseNotesGenerator.test.js
           PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/release-notes-modal.mjs
 
       - name: Run browser regression against the test build

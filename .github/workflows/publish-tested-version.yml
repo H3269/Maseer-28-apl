@@ -14,10 +14,6 @@ on:
           - "false"
           - "publish"
         default: "false"
-      release_notes:
-        description: "خلاصه تغییرات واقعی قابل‌مشاهده برای کاربران؛ هر مورد را با | جدا کن"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -230,28 +226,15 @@ jobs:
           persist-credentials: true
           path: telegram-site
 
-      - name: Validate user-facing release notes
-        if: ${{ inputs.publish == 'publish' }}
-        env:
-          RELEASE_NOTES: ${{ inputs.release_notes }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "$(printf '%s' "$RELEASE_NOTES" | tr -d '[:space:]')" ]; then
-            echo "Release notes are required when publishing a production version."
-            exit 1
-          fi
-
-      - name: Prepare version and publication date
-        env:
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+      - name: Generate release notes from changes since the last published version
         shell: bash
         run: |
           set -euo pipefail
           node test-source/scripts/write-release-metadata.mjs \
             test-source/package.json \
             telegram-site/version.json \
-            test-source/dist/version.json
+            test-source/dist/version.json \
+            test-source
 
       - name: Verify build output allowlist
         shell: bash
