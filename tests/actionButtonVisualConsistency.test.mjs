@@ -67,7 +67,7 @@ test('guide and about-program return actions use the shared secondary role', () 
   assert.match(screens, /id="aboutProgram"[\s\S]*?<button className="secondary" onClick=\{onBack\}>\{buttonLabel\('متوجه شدم و بازمی‌گردم'\)\}/);
 });
 
-test('start-new-path actions do not inject or display a redundant arrow', () => {
+test('start-new-path actions do not inject or display a redundant arrow', async () => {
   assert.doesNotMatch(screens, /buttonLabel\('شروع مسیر تازه →'\)/);
   assert.doesNotMatch(await readFile(new URL('../src/shared/buttonLabel.jsx', import.meta.url), 'utf8'), /\['شروع مسیر تازه', 'arrow'\]/);
 });
