@@ -164,8 +164,9 @@ function MainApp() {
         return response.json();
       })
       .then((metadata) => {
-        const allowPreview = APP_CONFIG.TEST_MODE
-          && new URLSearchParams(window.location.search).get('release-notice-preview') === '1';
+        // Test deployments on V1 main must show their own release-notes preview
+        // automatically. Production builds still accept only channel=production.
+        const allowPreview = APP_CONFIG.TEST_MODE;
         if (!cancelled && shouldShowReleaseAnnouncement(metadata, globalThis.localStorage, { allowPreview })) setReleaseNotice(metadata);
       })
       .catch(() => {});
@@ -888,8 +889,7 @@ function navigate(next) {
   }
 
   function acceptReleaseNotice() {
-    const allowPreview = APP_CONFIG.TEST_MODE
-      && new URLSearchParams(window.location.search).get('release-notice-preview') === '1';
+    const allowPreview = APP_CONFIG.TEST_MODE;
     const saved = acknowledgeReleaseAnnouncement(releaseNotice, globalThis.localStorage, { allowPreview });
     setReleaseNotice(null);
     if (!saved) {
