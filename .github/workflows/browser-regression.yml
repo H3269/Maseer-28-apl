@@ -1,0 +1,113 @@
+name: Full Browser Regression (No Deployment)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/browser-regression.yml'
+      - 'tests/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  browser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout proposed changes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Validate content data
+        run: npm run validate:content
+
+      - name: Validate assistant topic registry
+        run: npm run validate:assistant-topics
+
+      - name: Audit content quality
+        run: npm run audit:content-quality
+
+      - name: Build test app
+        run: npm run build -- --base=/Maseer28-V1/
+
+      - name: Stamp preview release metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'dist/version.json';
+          const metadata = JSON.parse(readFileSync(path, 'utf8'));
+          const sourceCommit = process.env.GITHUB_SHA;
+          if (metadata.channel !== 'preview') throw new Error('Expected preview release metadata.');
+          if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) throw new Error('Invalid GITHUB_SHA.');
+          metadata.sourceCommit = sourceCommit.toLowerCase();
+          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
+          NODE
+
+      - name: Install pinned Playwright browser runner
+        run: npm install --no-save --package-lock=false playwright@1.65.1
+
+      - name: Install Chromium
+        run: |
+          npx playwright install-deps chromium
+          npx playwright install --only-shell chromium
+
+      - name: Run full browser regression without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:4173/Maseer28-V1/ > /dev/null; then break; fi
+            if [ "$attempt" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
+            sleep 2
+          done
+          export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
+          mkdir -p /tmp/path28-browser-logs
+          browser_test_status=0
+          if printf '%s\\0' tests/browser/*.mjs | xargs -0 -P 3 -I '{}' bash -c '
+            script="$1"
+            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
+            {
+              echo "Running $script"
+              if [[ "$script" == *release-notes-modal.mjs || "$script" == *copyright-modal.mjs ]]; then
+                node "$script"
+              else
+                NODE_OPTIONS="--require=$PWD/tests/browser/release-notes-test-setup.cjs" node "$script"
+              fi
+            } > "$log_file" 2>&1
+          ' _ '{}'; then
+            browser_test_status=0
+          else
+            browser_test_status=$?
+          fi
+          for script in tests/browser/*.mjs; do
+            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
+            echo "===== $script ====="
+            if [ -f "$log_file" ]; then cat "$log_file"; else echo "No log was produced."; browser_test_status=1; fi
+          done
+          exit "$browser_test_status"
