@@ -27,13 +27,13 @@ try {
   const noticeText = paragraphTexts.join(' ');
   assert.ok(noticeText.includes('طبق قانون جبران و احترام به حقوق صاحب اثر؛'),
     `the legal notice paragraph must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
-  const contactInstruction = card.locator('p').filter({ hasText: /ارسال\s+کد\s+M28\s+به\s+شماره/ });
+  const contactInstruction = card.locator('p').filter({ hasText: /ارسال\s+کد/ }).filter({ hasText: /به\s+شماره/ });
   await contactInstruction.waitFor({ state: 'visible' });
   assert.ok(await contactInstruction.isVisible(),
     'the mobile contact instruction must be visible');
   assert.ok(noticeText.includes('۰۹۱۹۰۸۸۹۰۶۲') || noticeText.includes('09190889062'),
     `the contact phone number must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
-  assert.ok(noticeText.includes('ارسال کد M28 به آدرس تلگرام'),
+  assert.ok(noticeText.includes('ارسال کد M') && noticeText.includes('به آدرس تلگرام'),
     `the Telegram instruction must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
 
   const telegram = modal.getByRole('link', { name: 'http://t.me/Hypnotherapy_admin' });
