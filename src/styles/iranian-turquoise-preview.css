@@ -2522,3 +2522,43 @@ body #bookReader button svg * {
 .app button.bookTocClose {
   color: #173E62 !important;
 }
+
+
+/* Higher-specificity legacy overrides are normalized here as well. */
+.app button.primary svg,
+.app .primary svg,
+.app .heroAction svg,
+.app button.globalAssistantLauncher svg,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) svg,
+.app button.primary svg *,
+.app .primary svg *,
+.app .heroAction svg *,
+.app button.globalAssistantLauncher svg *,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+.app #dashboard .quickAction > span svg,
+.app #dashboard .quickAction > span svg *,
+html body .app .bottomNav button.active .navIcon svg,
+html body .app .bottomNav button.active .navIcon svg *,
+html body.bale-webview .app .bottomNav button.active .navIcon svg,
+html body.bale-webview .app .bottomNav button.active .navIcon svg *,
+html body:not(.bale-webview) .app .bottomNav button.active .navIcon svg,
+html body:not(.bale-webview) .app .bottomNav button.active .navIcon svg *,
+.app > section.card#support .contactActions svg,
+.app > section.card#support .contactActions svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+.app .bottomNav button.active {
+  color: #173E62 !important;
+}
+.app .bottomNav button.active .navIcon,
+.app .bottomNav button.active b {
+  color: inherit !important;
+}
+.app button.globalAssistantLauncher,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) {
+  color: #FFFFFF !important;
+}
