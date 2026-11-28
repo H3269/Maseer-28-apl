@@ -66,6 +66,29 @@ jobs:
       - name: Build test app
         run: npm run build -- --base=/Maseer28-V1/
 
+      # Every test deployment is a distinct preview release. Tie its acknowledgement
+      # identity to the exact deployed commit so a new build cannot be hidden by an
+      # acknowledgement saved for the previous preview build.
+      - name: Stamp preview release metadata with this build commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+
+          const path = 'dist/version.json';
+          const metadata = JSON.parse(readFileSync(path, 'utf8'));
+          const sourceCommit = process.env.GITHUB_SHA;
+          if (metadata.channel !== 'preview') {
+            throw new Error('The test deployment must use preview release metadata.');
+          }
+          if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) {
+            throw new Error('GITHUB_SHA is not a valid full commit SHA.');
+          }
+          metadata.sourceCommit = sourceCommit.toLowerCase();
+          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
+          NODE
+
       - name: Prepare canonical reader parity baseline
         if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         shell: bash
