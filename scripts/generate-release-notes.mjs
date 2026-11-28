@@ -8,7 +8,6 @@ const TITLES = Object.freeze({
   education: 'بهبود کیفیت محتوای آموزشی و راهنمایی‌ها',
   performance: 'بهبود سرعت و عملکرد اپ',
   offline: 'بهبود دسترسی آفلاین برنامه',
-  features: 'امکانات جدید به مسیر ۲۸ اضافه شد',
   fixes: 'رفع اشکالات و بهبود پایداری اپ',
   general: 'بهبود عملکرد برنامه',
 });
@@ -33,7 +32,6 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
   let hasEducation = false;
   let hasOffline = false;
   let hasPerformance = false;
-  let hasFeature = false;
 
   for (const { path, status } of changes) {
     const p = path.replaceAll('\\', '/');
@@ -48,11 +46,9 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
     if (p === 'public/content/library.seed.json') { hasLibrary = true; hasRuntimeChange = true; continue; }
     if (/^src\/features\/assistant\/|^public\/assistant\//.test(p)) { hasAssistant = true; hasRuntimeChange = true; continue; }
     if (/^public\/content\/(?:help|education|guides?)\//.test(p) || /^src\/features\/(?:help|education)\//.test(p)) { hasEducation = true; hasRuntimeChange = true; continue; }
-    if (/^public\/(?:sw\.js|offline-assets\.json)$/.test(p) || /offline/i.test(p)) { hasOffline = true; hasRuntimeChange = true; continue; }
+    if (/^public\/(?:sw\.js|offline-assets\.json)$/.test(p) || /offline/i.test(p) || p === 'src/features/content/runtimeContentRepository.js') { hasOffline = true; hasRuntimeChange = true; continue; }
     if (/performance|startup/i.test(p)) { hasPerformance = true; hasRuntimeChange = true; continue; }
-    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:journey|library)\//.test(p) || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html') { hasUi = true; hasRuntimeChange = true; continue; }
-    if (/^src\/features\//.test(p) || /^public\/(?!version\.json$)/.test(p)) { hasFeature = true; hasRuntimeChange = true; continue; }
-    if (/^src\/shared\//.test(p) && !/^(?:src\/shared\/releaseMetadata\.js|src\/shared\/releaseAcknowledgement\.js)$/.test(p)) { hasFeature = true; hasRuntimeChange = true; continue; }
+    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:journey|library)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html') { hasUi = true; hasRuntimeChange = true; continue; }
   }
 
   if (hasUi) add('ui');
@@ -64,7 +60,6 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
   if (hasEducation) add('education');
   if (hasPerformance) add('performance');
   if (hasOffline) add('offline');
-  if (hasFeature) add('features');
 
   const fixCommit = commitSubjects.some((subject) =>
     /(?:^|\s)(?:fix|bugfix|hotfix)(?:\s|:|$)|رفع\s+(?:اشکال|خطا)|اصلاح\s+خطا/i.test(String(subject))
