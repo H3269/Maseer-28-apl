@@ -38,6 +38,24 @@ test('the active prepared-question assistant is named guide, never intelligent a
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'src/features/assistant/pageAssistantPrompts.js' }] }), ['بهبود عملکرد دستیار راهنما']);
 });
 
+test('offline recovery and UI maintenance are not mislabeled as new features', () => {
+  const notes = generateReleaseNotes({ changedFiles: [
+    { status: 'M', path: 'src/App.jsx' },
+    { status: 'M', path: 'src/features/content/runtimeContentRepository.js' },
+    { status: 'M', path: 'src/features/journey/JourneyScreens.jsx' },
+    { status: 'M', path: 'src/features/library/LibraryPage.jsx' },
+    { status: 'M', path: 'src/shared/buttonLabel.jsx' },
+    { status: 'A', path: 'public/sw.js' },
+  ] });
+  assert.deepEqual(notes, ['بهبود عملکرد رابط کاربری', 'بهبود دسترسی آفلاین برنامه']);
+});
+
+test('unclassified internal feature modules do not create a generic new-features announcement', () => {
+  assert.deepEqual(generateReleaseNotes({ changedFiles: [
+    { status: 'M', path: 'src/features/content/runtimeContentRepository.js' },
+  ] }), ['بهبود دسترسی آفلاین برنامه']);
+});
+
 test('bug-fix labels require both a fix commit subject and a runtime change', () => {
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'src/features/journey/JourneyScreens.jsx' }], commitSubjects: ['fix: correct day navigation'] }), ['بهبود عملکرد رابط کاربری', 'رفع اشکالات و بهبود پایداری اپ']);
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/some-test.mjs' }], commitSubjects: ['fix: update test fixture'] }), []);
