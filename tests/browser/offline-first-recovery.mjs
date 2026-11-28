@@ -168,19 +168,51 @@ try {
 
   // Simulate browser quota eviction: a stale prefetch marker must not keep the
   // UI in the ready state when even one required public asset disappears.
-  const evictedAsset = await page.evaluate(async () => {
+  const evictionChecks = await page.evaluate(async () => {
+    const scope = location.href;
+    const content = await caches.open('path28-public-content-v2');
     const shell = await caches.open('path28-public-shell-v2');
-    const response = await shell.match(new URL('offline-assets.json', location.href).href);
-    const manifest = await response.json();
-    const path = manifest.files.find((item) => !/^(content|assistant)\//.test(item));
-    const cache = /^(content|assistant)\//.test(path)
-      ? await caches.open('path28-public-content-v2') : shell;
-    await cache.delete(new URL(path, location.href).href);
-    return path;
+    const assetResponse = await shell.match(new URL('offline-assets.json', scope).href);
+    const assetManifest = assetResponse ? await assetResponse.json() : null;
+    const indexResponse = await content.match(new URL('content/runtime-v1/index.json', scope).href);
+    const libraryResponse = await content.match(new URL('content/library.seed.json', scope).href);
+    const index = indexResponse ? await indexResponse.json() : null;
+    const library = libraryResponse ? await libraryResponse.json() : null;
+    const lazyAsset = (assetManifest?.files || []).find((path) =>
+      !/^(content|assistant)\\//.test(path) && /\\.(js|css)$/i.test(path));
+    const cases = [
+      { name: 'topic base file', path: 'content/runtime-v1/' + index.topics[0].basePath, cache: content },
+      { name: 'exercise overlay', path: 'content/runtime-v1/' + index.topics[0].overridePath, cache: content },
+      { name: 'book text', path: library.books[0].file, cache: content },
+      { name: 'book cover', path: library.books[0].cover, cache: shell },
+      { name: 'library cover', path: library.books[0].libraryCover, cache: shell },
+      { name: 'lazy production asset', path: lazyAsset, cache: shell },
+    ];
+    const results = [];
+    for (const item of cases) {
+      if (!item.path) { results.push({ name: item.name, deleted: false, status: 'missing-test-fixture' }); continue; }
+      const deleted = await item.cache.delete(new URL(item.path, scope).href);
+      const status = await new Promise((resolve) => {
+        const controller = navigator.serviceWorker.controller;
+        const onMessage = (event) => {
+          if (event.data?.type !== 'PATH28_OFFLINE_STATUS') return;
+          navigator.serviceWorker.removeEventListener('message', onMessage);
+          resolve(event.data.status);
+        };
+        navigator.serviceWorker.addEventListener('message', onMessage);
+        controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' });
+        setTimeout(() => {
+          navigator.serviceWorker.removeEventListener('message', onMessage);
+          resolve('timeout');
+        }, 10000);
+      });
+      results.push({ name: item.name, path: item.path, deleted, status });
+    }
+    return results;
   });
-  await page.evaluate(() => navigator.serviceWorker.controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' }));
-  await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('هنوز تأیید نشده'), null, { timeout: 10000 });
-  assert.ok(evictedAsset, 'The eviction simulation must remove one enumerated resource');
+  assert.equal(evictionChecks.length, 6, 'Every critical offline resource category must be checked');
+  assert.ok(evictionChecks.every((item) => item.deleted && item.status === 'pending'),
+    'Evicting any topic, overlay, book, cover or lazy asset must revoke offline-ready status');
   await context.close();
 
   // Independently verify that the retry control repeats the startup fetch
