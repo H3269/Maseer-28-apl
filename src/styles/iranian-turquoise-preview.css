@@ -2472,3 +2472,93 @@ body #bookReader .bookTocEntry > span {
   unicode-bidi: isolate;
   text-align: left;
 }
+
+
+/* M28 · Color-role consistency for every action control.
+   Keep each role's established background palette, while forcing its icon
+   and label to share the exact foreground color. This is color-only: no
+   dimensions, spacing, typography, behavior, or navigation are changed. */
+.app button svg,
+.app a.m28IconAction svg,
+.app [role="button"] svg,
+body #bookReader button svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+.app button svg *,
+.app a.m28IconAction svg *,
+.app [role="button"] svg *,
+body #bookReader button svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+
+/* Paired icon/label controls inherit the action's foreground as one unit. */
+.app .m28IconAction .m28ActionIcon,
+.app .m28IconAction .m28ActionText,
+.app .bottomNav button .navIcon,
+.app .bottomNav button b,
+.app #dashboard .quickAction > span,
+.app #dashboard .quickAction b {
+  color: inherit !important;
+}
+
+/* Primary actions: white label and white icon on the established deep-blue
+   primary surface. Secondary and return actions: lapis label/icon together
+   on the shared pale aqua/blue surface. */
+.app button.primary,
+.app .primary,
+.app .heroAction,
+.app button.globalAssistantLauncher,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) {
+  color: #FFFFFF !important;
+}
+.app button.secondary,
+.app .secondary,
+.app .ghostButton,
+.app button.libraryBack,
+.app .libraryBack,
+.app button.copyAction,
+.app button.bookTocClose {
+  color: #173E62 !important;
+}
+
+
+/* Higher-specificity legacy overrides are normalized here as well. */
+.app button.primary svg,
+.app .primary svg,
+.app .heroAction svg,
+.app button.globalAssistantLauncher svg,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) svg,
+.app button.primary svg *,
+.app .primary svg *,
+.app .heroAction svg *,
+.app button.globalAssistantLauncher svg *,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+.app #dashboard .quickAction > span svg,
+.app #dashboard .quickAction > span svg *,
+html body .app .bottomNav button.active .navIcon svg,
+html body .app .bottomNav button.active .navIcon svg *,
+html body.bale-webview .app .bottomNav button.active .navIcon svg,
+html body.bale-webview .app .bottomNav button.active .navIcon svg *,
+html body:not(.bale-webview) .app .bottomNav button.active .navIcon svg,
+html body:not(.bale-webview) .app .bottomNav button.active .navIcon svg *,
+.app > section.card#support .contactActions svg,
+.app > section.card#support .contactActions svg * {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+.app .bottomNav button.active {
+  color: #173E62 !important;
+}
+.app .bottomNav button.active .navIcon,
+.app .bottomNav button.active b {
+  color: inherit !important;
+}
+.app button.globalAssistantLauncher,
+.app .globalAssistantChat .assistantSendButton:not(:disabled) {
+  color: #FFFFFF !important;
+}
