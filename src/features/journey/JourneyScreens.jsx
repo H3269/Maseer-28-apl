@@ -599,10 +599,7 @@ export function Footer() {
   </aside>;
 }
 
-export function CopyrightModal({ onAccept }) { return <div className="copyrightModal" id="copyrightModal"><div className="copyrightCard"><div className="copyrightIcon"><AppIcon name="lock" size={24} /></div><h2>احترام به حقوق اثر</h2><p className="muted">محتوای کتاب‌ها، تمرین‌ها و مطالب آموزشی این برنامه متعلق به مرکز هیپنوتراپی شفا و صاحب اثر است و استفاده از آن برای کاربر مجاز برنامه در نظر گرفته شده است.</p><p className="muted">کپی، انتشار، بازنشر، فروش، ارسال برای دیگران یا استفاده تجاری از محتوای کتاب‌ها و مطالب برنامه بدون اجازه صاحب اثر مجاز نیست.</p><p className="muted">طبق قانون جبران و احترام به حقوق صاحب اثر؛ جهت استفاده قانونی از اپلیکیشن مسیر ۲۸، لطفاً از طریق راه‌های ارتباطی مرکز هیپنوتراپی شفا اقدام نمایید.
-ارسال کد M28 به شماره ۰۹۱۹۰۸۸۹۰۶۲
-ارسال کد M28 به آدرس تلگرام
-http://t.me/Hypnotherapy_admin</p><button className="primary" onClick={onAccept}>{buttonLabel('متوجه شدم و ورود به مسیر را ادامه می‌دهم')}</button></div></div>; }
+export function CopyrightModal({ onAccept }) { return <div className="copyrightModal" id="copyrightModal"><div className="copyrightCard"><div className="copyrightIcon"><AppIcon name="lock" size={24} /></div><h2>احترام به حقوق اثر</h2><p className="muted">محتوای کتاب‌ها، تمرین‌ها و مطالب آموزشی این برنامه متعلق به مرکز هیپنوتراپی شفا و صاحب اثر است و استفاده از آن برای کاربر مجاز برنامه در نظر گرفته شده است.</p><p className="muted">کپی، انتشار، بازنشر، فروش، ارسال برای دیگران یا استفاده تجاری از محتوای کتاب‌ها و مطالب برنامه بدون اجازه صاحب اثر مجاز نیست.</p><p className="muted">طبق قانون جبران و احترام به حقوق صاحب اثر؛ جهت استفاده قانونی از اپلیکیشن مسیر ۲۸، لطفاً از طریق راه‌های ارتباطی مرکز هیپنوتراپی شفا اقدام نمایید.</p><p className="muted">ارسال کد M28 به شماره ۰۹۱۹۰۸۸۹۰۶۲</p><p className="muted">ارسال کد M28 به آدرس تلگرام</p><p className="muted"><a href="http://t.me/Hypnotherapy_admin" target="_blank" rel="noopener noreferrer">http://t.me/Hypnotherapy_admin</a></p><button className="primary" onClick={onAccept}>{buttonLabel('متوجه شدم و ورود به مسیر را ادامه می‌دهم')}</button></div></div>; }
 function nextTehranMidnightMs(nowMs) {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Tehran',
