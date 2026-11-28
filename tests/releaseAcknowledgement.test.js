@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   RELEASE_ACKNOWLEDGEMENT_KEY,
   acknowledgeReleaseAnnouncement,
+  canRenderReleaseAnnouncement,
   getReleaseAnnouncementId,
   shouldShowReleaseAnnouncement,
 } from '../src/shared/releaseAcknowledgement.js';
@@ -61,4 +62,25 @@ test('a storage failure does not suppress the notice and is reported when acknow
   };
   assert.equal(shouldShowReleaseAnnouncement(firstRelease, blocked), true);
   assert.equal(acknowledgeReleaseAnnouncement(firstRelease, blocked), false);
+});
+
+test('release notice waits for the copyright gate and appears only on the first app screen', () => {
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: firstRelease, copyrightOpen: true, validation: null, screen: 'home',
+  }), false);
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: firstRelease, copyrightOpen: false, validation: null, screen: 'home',
+  }), true);
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: firstRelease, copyrightOpen: false, validation: null, screen: 'dashboard',
+  }), true);
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: firstRelease, copyrightOpen: false, validation: null, screen: 'profile',
+  }), false);
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: firstRelease, copyrightOpen: false, validation: { title: 'test' }, screen: 'dashboard',
+  }), false);
+  assert.equal(canRenderReleaseAnnouncement({
+    metadata: null, copyrightOpen: false, validation: null, screen: 'dashboard',
+  }), false);
 });
