@@ -279,7 +279,7 @@ async function isOfflineCacheComplete(state) {
     || !Array.isArray(manifest.files) || manifest.files.length < 1) return false;
   if (!await shell.match(new URL('index.html', APP_SCOPE).href)) return false;
   for (const path of manifest.files) {
-    const target = /^(content|assistant)\\//.test(path) ? content : shell;
+    const target = /^(content|assistant)\//.test(path) ? content : shell;
     if (!await target.match(new URL(path, APP_SCOPE).href)) return false;
   }
   return true;
