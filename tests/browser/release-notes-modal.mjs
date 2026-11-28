@@ -130,19 +130,22 @@ try {
 
   await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
-  await firstRunPage.waitForTimeout(400);
-  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
-    'a preview build must not display the announcement without the explicit test-only URL flag');
-
-  await firstRunPage.goto(`${baseURL}?release-notice-preview=1`, { waitUntil: 'domcontentloaded' });
-  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
   const previewModal = firstRunPage.locator('#releaseNotesModal');
   await previewModal.waitFor({ state: 'visible' });
+  assert.ok(await previewModal.getByText('پیش‌نمایش نسخه آزمایشی').isVisible());
   assert.ok(await previewModal.getByText(previewMetadata.releaseNotes[0]).isVisible(),
-    'the actual preview release notes must appear when the explicit test-only URL flag is present');
+    'the actual preview release notes must appear automatically on the V1 test deployment');
+
+  await previewModal.getByRole('button', { name: 'متوجه شدم' }).click();
+  await previewModal.waitFor({ state: 'hidden' });
+  await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  await firstRunPage.waitForTimeout(400);
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
+    'an acknowledged preview build must not be announced again on the same device');
 
   assert.deepEqual(errors, [], 'release announcement flow must not produce browser errors');
-  console.log('PASS: first-run copyright-before-release sequence, returning-user dashboard announcement, per-device acknowledgement, next-release repeat, and preview suppression');
+  console.log('PASS: first-run copyright-before-release sequence, returning-user production announcement, acknowledgement, next-release repeat, and automatic V1 preview announcement');
   await firstRunContext.close();
   await returningContext.close();
 } finally {
