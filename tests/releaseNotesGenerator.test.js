@@ -56,6 +56,27 @@ test('unclassified internal feature modules do not create a generic new-features
   ] }), ['بهبود دسترسی آفلاین برنامه']);
 });
 
+test('the current release window produces exactly the three verified public headings', () => {
+  const notes = generateReleaseNotes({
+    changedFiles: [
+      { status: 'M', path: 'src/App.jsx' },
+      { status: 'M', path: 'src/styles/original-v72.css' },
+      { status: 'M', path: 'src/features/content/runtimeContentRepository.js' },
+      { status: 'A', path: 'public/sw.js' },
+    ],
+    commitSubjects: [
+      'fix: correct offline recovery and release announcement behavior',
+    ],
+  });
+  assert.deepEqual(notes, [
+    'بهبود عملکرد رابط کاربری',
+    'بهبود دسترسی آفلاین برنامه',
+    'رفع اشکالات و بهبود پایداری اپ',
+  ]);
+  assert.equal(notes.some((note) => /امکانات جدید/.test(note)), false,
+    'technical feature-folder changes must not create a generic new-features heading');
+});
+
 test('bug-fix labels require both a fix commit subject and a runtime change', () => {
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'src/features/journey/JourneyScreens.jsx' }], commitSubjects: ['fix: correct day navigation'] }), ['بهبود عملکرد رابط کاربری', 'رفع اشکالات و بهبود پایداری اپ']);
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/some-test.mjs' }], commitSubjects: ['fix: update test fixture'] }), []);
