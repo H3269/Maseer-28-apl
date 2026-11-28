@@ -29,7 +29,7 @@ test('offline hydration targets all 34 topic base files and overlays', () => {
   assert.ok(serviceWorker.includes('manifest.version !== state.assetManifestVersion'));
   assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
   assert.ok(serviceWorker.includes('if (!ready && self.navigator.onLine !== false) prefetchOfflineContent().catch(() => {});'));
-  assert.ok(serviceWorker.includes('const cached = await matchCachedPublicResource(cache, request);'));
+  assert.ok(serviceWorker.includes('const cached = await matchCacheSafely(cache, request);'));
   assert.ok(serviceWorker.includes('if (books.length !== 5) { await notifyOfflineStatus(\'pending\'); return; }'));
   assert.ok(serviceWorker.includes('let offlinePrefetchInFlight = null;'));
   assert.ok(serviceWorker.includes('offlinePrefetchInFlight = performOfflinePrefetch().finally'));
@@ -97,6 +97,14 @@ test('Cache Storage failures never block successful online resource delivery', (
   assert.ok(serviceWorker.includes('Service-worker installation should not fail solely because offline storage is full.'));
   assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
   assert.ok(serviceWorker.includes('if (!shell || !content) return false;'));
+  assert.ok(serviceWorker.includes('function getOfflineRequiredPaths(index, libraryManifest, assetManifest)'));
+  assert.ok(serviceWorker.includes("new URL('content/runtime-v1/index.json', APP_SCOPE).href"));
+  assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE).href"));
+  assert.ok(serviceWorker.includes('const requiredPaths = getOfflineRequiredPaths(index, libraryManifest, assetManifest);'));
+  assert.ok(serviceWorker.includes('requiredPaths.length !== Number(state.requestedFiles)'));
+  assert.ok(serviceWorker.includes('Number(state.expectedTopicFiles) !== 68'));
+  assert.ok(serviceWorker.includes('for (const path of requiredPaths)'));
+  assert.ok(serviceWorker.includes("book?.libraryCover || ''"));
 });
 
 test('service worker source parses as valid JavaScript', () => {
