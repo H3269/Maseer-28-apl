@@ -17,6 +17,12 @@ try {
   });
   const page = await context.newPage();
   const swResponses = [];
+  const pageErrors = [];
+  const failedRequests = [];
+  const consoleErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(String(error)));
+  page.on('requestfailed', (request) => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || 'unknown' }));
+  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('response', (response) => {
     if (/content\/runtime-v1\/index\.json/.test(response.url())) {
       swResponses.push({ url: response.url(), fromServiceWorker: response.fromServiceWorker(), status: response.status() });
@@ -98,7 +104,37 @@ try {
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#copyrightModal').waitFor({ state: 'visible', timeout: 45000 });
+  try {
+    await page.locator('#copyrightModal').waitFor({ state: 'visible', timeout: 45000 });
+  } catch (error) {
+    const startupDiagnostics = await page.evaluate(() => {
+      const splash = document.querySelector('#root .appLoading');
+      const logo = splash?.querySelector('.loadingBrand img');
+      const progress = splash?.querySelector('.loadingProgressFill');
+      const describeAnimation = (node, name) => {
+        const animation = node?.getAnimations().find((item) => item.animationName === name);
+        return animation ? { state: animation.playState, currentTime: animation.currentTime, timing: animation.effect?.getTiming() } : null;
+      };
+      return {
+        href: location.href,
+        readyState: document.readyState,
+        online: navigator.onLine,
+        controller: Boolean(navigator.serviceWorker?.controller),
+        rootText: document.querySelector('#root')?.innerText?.slice(0, 600) || '',
+        splash: splash ? {
+          contentReady: splash.dataset.contentReady,
+          logoRevealComplete: splash.dataset.logoRevealComplete,
+          progressComplete: splash.dataset.progressComplete,
+          logo: logo ? { src: logo.currentSrc || logo.src, complete: logo.complete, naturalWidth: logo.naturalWidth, animation: getComputedStyle(logo).animationName } : null,
+          progress: progress ? { animation: getComputedStyle(progress).animationName, state: describeAnimation(progress, 'loadingProgressFill') } : null,
+          logoAnimation: describeAnimation(logo, 'loadingLogoBloom'),
+        } : null,
+        copyrightModalCount: document.querySelectorAll('#copyrightModal').length,
+      };
+    });
+    console.error('OFFLINE_STARTUP_DIAGNOSTICS', JSON.stringify({ startupDiagnostics, swResponses, pageErrors, failedRequests, consoleErrors }));
+    throw error;
+  }
   assert.equal(await page.locator('.loadingError').count(), 0, 'Warm offline launch must not remain on the startup error screen');
   const offlineState = await page.evaluate(() => ({
     controlled: Boolean(navigator.serviceWorker.controller),
