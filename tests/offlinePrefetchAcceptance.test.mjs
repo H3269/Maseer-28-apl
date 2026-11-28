@@ -85,6 +85,20 @@ test('lazy first-party screens are warmed without blocking online startup indefi
   assert.ok(app.includes('setTimeout(resolve, 3000)'));
 });
 
+test('Cache Storage failures never block successful online resource delivery', () => {
+  assert.ok(serviceWorker.includes('async function openCacheSafely(cacheName)'));
+  assert.ok(serviceWorker.includes('async function matchCacheSafely(cache, request)'));
+  assert.ok(serviceWorker.includes('try { return await caches.open(cacheName); }'));
+  assert.ok(serviceWorker.includes('catch { return null; }'));
+  assert.ok(serviceWorker.includes('const cache = await openCacheSafely(cacheName);'));
+  assert.ok(serviceWorker.includes('Fetch first whenever online, even if opening/reading Cache Storage failed.'));
+  assert.ok(serviceWorker.includes('await storePublicResponse(cache, request, response);'));
+  assert.ok(serviceWorker.includes('const response = await fetchWithTimeout(request);'));
+  assert.ok(serviceWorker.includes('Service-worker installation should not fail solely because offline storage is full.'));
+  assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
+  assert.ok(serviceWorker.includes('if (!shell || !content) return false;'));
+});
+
 test('service worker source parses as valid JavaScript', () => {
   execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../public/sw.js', import.meta.url))]);
 });
