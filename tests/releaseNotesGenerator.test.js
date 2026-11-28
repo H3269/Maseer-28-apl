@@ -38,6 +38,13 @@ test('bug-fix labels require both a fix commit subject and a runtime change', ()
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/some-test.mjs' }], commitSubjects: ['fix: update test fixture'] }), []);
 });
 
+test('release metadata implementation files are not announced as product improvements', () => {
+  assert.deepEqual(generateReleaseNotes({ changedFiles: [
+    { status: 'M', path: 'src/shared/releaseMetadata.js' },
+    { status: 'M', path: 'src/shared/releaseAcknowledgement.js' },
+  ] }), []);
+});
+
 test('internal-only releases produce no invented public notes', () => {
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/internal.test.js' }] }), []);
 });

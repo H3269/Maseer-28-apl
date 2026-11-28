@@ -9,9 +9,15 @@ if (!packagePath || !previousMetadataPath || !outputPath) throw new Error('usage
 const sourceRoot = path.resolve(sourceRootArg || path.dirname(packagePath));
 const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 const previousMetadata = JSON.parse(fs.readFileSync(previousMetadataPath, 'utf8'));
-const previousCommit = previousMetadata?.sourceCommit;
+let previousCommit = previousMetadata?.sourceCommit;
+if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) {
+  const publishedAt = Date.parse(previousMetadata?.publishedAt || '');
+  if (!Number.isFinite(publishedAt)) throw new Error('last_published_version_has_no_source_commit_or_valid_publication_date');
+  const cutoff = new Date(publishedAt).toISOString();
+  previousCommit = execFileSync('git', ['-C', sourceRoot, 'log', '--first-parent', `--before=${cutoff}`, '-1', '--format=%H'], { encoding: 'utf8' }).trim();
+}
 const sourceCommit = process.env.GITHUB_SHA || execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) throw new Error('last_published_version_has_no_valid_source_commit; refusing to guess the comparison baseline');
+if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) throw new Error('could_not_resolve_last_published_source_commit_from_release_metadata_and_history');
 if (!/^[a-f0-9]{40}$/i.test(sourceCommit)) throw new Error('current_source_commit_is_invalid');
 execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${previousCommit}^{commit}`]);
 const actualHead = execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
