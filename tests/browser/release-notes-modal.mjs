@@ -115,14 +115,19 @@ try {
   assert.ok(await returningPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible(),
     'returning users must see the latest release notice on the dashboard');
 
-  // Preview builds remain hidden unless the explicit test-only URL flag is present.
-  metadata = {
-    version: '9.8.8',
-    channel: 'preview',
-    publishedAt: null,
-    sourceCommit: 'c'.repeat(40),
-    releaseNotes: ['پیش‌نمایش کادر تغییرات برای بررسی کاربر'],
-  };
+  // Exercise the real version.json emitted by the Pages build, not a mocked
+  // preview payload. Each deployment must carry its own commit-based identity.
+  await firstRunPage.unroute(/version\\.json/);
+  const previewMetadataResponse = await firstRunPage.request.get(new URL('version.json', baseURL).toString());
+  assert.equal(previewMetadataResponse.status(), 200, 'the deployed preview version.json must be available');
+  const previewMetadata = await previewMetadataResponse.json();
+  assert.equal(previewMetadata.channel, 'preview');
+  assert.match(previewMetadata.sourceCommit, /^[a-f0-9]{40}$/i);
+  if (process.env.GITHUB_SHA) {
+    assert.equal(previewMetadata.sourceCommit, process.env.GITHUB_SHA.toLowerCase(),
+      'the preview acknowledgement identity must match the deployed commit');
+  }
+
   await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
   await firstRunPage.waitForTimeout(400);
@@ -131,8 +136,10 @@ try {
 
   await firstRunPage.goto(`${baseURL}?release-notice-preview=1`, { waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
-  await firstRunPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('پیش‌نمایش کادر تغییرات برای بررسی کاربر').isVisible());
+  const previewModal = firstRunPage.locator('#releaseNotesModal');
+  await previewModal.waitFor({ state: 'visible' });
+  assert.ok(await previewModal.getByText(previewMetadata.releaseNotes[0]).isVisible(),
+    'the actual preview release notes must appear when the explicit test-only URL flag is present');
 
   assert.deepEqual(errors, [], 'release announcement flow must not produce browser errors');
   console.log('PASS: first-run copyright-before-release sequence, returning-user dashboard announcement, per-device acknowledgement, next-release repeat, and preview suppression');
