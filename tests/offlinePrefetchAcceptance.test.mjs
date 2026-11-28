@@ -14,7 +14,7 @@ test('offline hydration targets all 34 topic base files and overlays', () => {
   assert.ok(serviceWorker.includes("topic?.basePath || ''"));
   assert.ok(serviceWorker.includes("topic?.overridePath || ''"));
   assert.ok(serviceWorker.includes('expectedTopicFiles: 68'));
-  assert.ok(serviceWorker.includes('if (topicPaths.length !== 68) { await notifyOfflineStatus(\'pending\'); return; }'));
+  assert.ok(serviceWorker.includes('if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;'));
   assert.ok(serviceWorker.includes('OFFLINE_ASSET_MANIFEST'));
   assert.ok(serviceWorker.includes('offline-assets\\.json'));
   assert.ok(serviceWorker.includes('await storePublicResponse(await openCacheSafely(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);'));
@@ -50,7 +50,7 @@ test('production build emits a manifest for eager and lazy chunks plus app conte
 
 test('offline hydration includes published book texts and public covers', () => {
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
-  assert.ok(serviceWorker.includes("paths.push(book.file)"));
+  assert.ok(serviceWorker.includes("bookPaths.push(book.file, book.cover, book.libraryCover)"));
   assert.ok(serviceWorker.includes('book?.cover'));
   assert.ok(serviceWorker.includes('book?.libraryCover'));
 });
