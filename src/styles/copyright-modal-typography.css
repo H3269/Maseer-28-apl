@@ -1,0 +1,13 @@
+/* Typography is intentionally limited to the body paragraphs in the copyright notice. */
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap');
+
+#copyrightModal .copyrightCard > p {
+  font-family: 'Vazirmatn', Tahoma, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.9;
+}
+
+#copyrightModal .copyrightCard > p a {
+  font: inherit;
+}

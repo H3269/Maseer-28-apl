@@ -26,15 +26,29 @@ try {
   );
   const noticeText = paragraphTexts.join(' ');
   assert.ok(noticeText.includes('طبق قانون جبران و احترام به حقوق صاحب اثر؛'),
-    `the legal notice paragraph must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
+    \`the legal notice paragraph must exist in the rendered card; paragraphs: \${JSON.stringify(paragraphTexts)}\`);
   const contactInstruction = card.locator('p').filter({ hasText: /ارسال\s+کد/ }).filter({ hasText: /به\s+شماره/ });
   await contactInstruction.waitFor({ state: 'visible' });
   assert.ok(await contactInstruction.isVisible(),
     'the mobile contact instruction must be visible');
   assert.ok(noticeText.includes('۰۹۱۹۰۸۸۹۰۶۲') || noticeText.includes('09190889062'),
-    `the contact phone number must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
+    \`the contact phone number must exist in the rendered card; paragraphs: \${JSON.stringify(paragraphTexts)}\`);
   assert.ok(noticeText.includes('ارسال کد M') && noticeText.includes('به آدرس تلگرام'),
-    `the Telegram instruction must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
+    \`the Telegram instruction must exist in the rendered card; paragraphs: \${JSON.stringify(paragraphTexts)}\`);
+
+  const typography = await card.locator('p').first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, lineHeight: style.lineHeight };
+  });
+  assert.match(typography.family, /Vazirmatn/i, 'copyright text must use Vazirmatn');
+  assert.equal(typography.size, '15px', 'copyright text must use a balanced 15px size');
+  assert.equal(typography.weight, '500', 'copyright text must use medium weight');
+  assert.equal(typography.lineHeight, '28.5px', 'copyright text must have comfortable line spacing');
+  const linkTypography = await card.locator('p a').evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(linkTypography, /Vazirmatn/i, 'the Telegram link must use the same font');
+  const headingTypography = await card.locator('h2').evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.doesNotMatch(headingTypography, /Vazirmatn/i,
+    'the modal heading must remain unchanged; only body text is in scope');
 
   const telegram = modal.getByRole('link', { name: 'http://t.me/Hypnotherapy_admin' });
   assert.equal(await telegram.getAttribute('href'), 'http://t.me/Hypnotherapy_admin');
@@ -46,7 +60,7 @@ try {
   await modal.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, [], 'copyright modal must not produce browser errors');
 
-  console.log('PASS: copyright notice text, Telegram link, mobile scrolling, and accept action');
+  console.log('PASS: copyright-only Vazirmatn typography, balanced size, notice text, Telegram link, mobile scrolling, and accept action');
   await context.close();
 } finally {
   await browser.close();
