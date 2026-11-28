@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout proposed changes
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -63,7 +65,7 @@ jobs:
           if (metadata.channel !== 'preview') throw new Error('Expected preview release metadata.');
           if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) throw new Error('Invalid GITHUB_SHA.');
           metadata.sourceCommit = sourceCommit.toLowerCase();
-          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
+          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
           NODE
 
       - name: Prepare canonical reader parity baseline
@@ -118,7 +120,7 @@ jobs:
           export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
           mkdir -p /tmp/path28-browser-logs
           browser_test_status=0
-          if printf '%s\0' tests/browser/*.mjs | xargs -0 -P 3 -I '{}' bash -c '
+          if printf '%s\\0' tests/browser/*.mjs | xargs -0 -P 3 -I '{}' bash -c '
             script="$1"
             log_file="/tmp/path28-browser-logs/$(basename "$script").log"
             {
