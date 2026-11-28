@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatPublishedAtFa, toPersianDigits } from '../releaseMetadata.js';
+import { buttonLabel } from '../buttonLabel.jsx';
 
 export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
   const version = toPersianDigits(metadata.version);
@@ -20,7 +21,7 @@ export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
         <ul className="releaseNotesList">
           {metadata.releaseNotes.map((note, index) => <li key={`${metadata.sourceCommit}-${index}`}>{note}</li>)}
         </ul>
-        <button className="primary" type="button" onClick={onAcknowledge}>متوجه شدم</button>
+        <button className="primary" type="button" onClick={onAcknowledge}>{buttonLabel('متوجه شدم')}</button>
       </section>
     </div>
   );
