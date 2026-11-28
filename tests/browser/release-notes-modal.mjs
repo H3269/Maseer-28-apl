@@ -50,7 +50,34 @@ try {
   assert.ok(await modal.getByText('بهبود نمایش تغییرات نسخه جدید').isVisible());
   assert.ok(await modal.getByText('اصلاح خوانایی پیام‌های اطلاع‌رسانی').isVisible());
 
-  await modal.getByRole('button', { name: 'متوجه شدم' }).click();
+  // The acknowledgement control must use the same shared icon/divider and
+  // primary-button styling as the rest of the app.
+  const acknowledgeButton = modal.getByRole('button', { name: 'متوجه شدم' });
+  const acknowledgementStyle = await acknowledgeButton.evaluate((button) => {
+    const style = getComputedStyle(button);
+    const icon = button.querySelector(':scope > svg');
+    const iconStyle = icon ? getComputedStyle(icon) : null;
+    return {
+      hasIcon: Boolean(icon),
+      dividerWidth: iconStyle?.borderInlineEndWidth || '0px',
+      dividerPadding: iconStyle?.paddingInlineEnd || '0px',
+      dividerMargin: iconStyle?.marginInlineEnd || '0px',
+      radius: Number.parseFloat(style.borderTopLeftRadius),
+      background: style.backgroundImage,
+      color: style.color,
+      shadow: style.boxShadow,
+    };
+  });
+  assert.equal(acknowledgementStyle.hasIcon, true, 'acknowledgement button must show the shared check icon');
+  assert.equal(acknowledgementStyle.dividerWidth, '2px', 'the shared vertical icon divider must be visible');
+  assert.equal(acknowledgementStyle.dividerPadding, '10px');
+  assert.equal(acknowledgementStyle.dividerMargin, '3px');
+  assert.ok(acknowledgementStyle.radius > 0, 'button corners must match the app button shape');
+  assert.match(acknowledgementStyle.background, /linear-gradient/i, 'button must use the app primary gradient');
+  assert.notEqual(acknowledgementStyle.color, 'rgba(0, 0, 0, 0)', 'button text must have a visible primary color');
+  assert.notEqual(acknowledgementStyle.shadow, 'none', 'button must retain the app primary shadow');
+
+  await acknowledgeButton.click();
   await modal.waitFor({ state: 'hidden' });
   const savedId = await firstRunPage.evaluate(() => localStorage.getItem('maseer28_release_ack_v1'));
   assert.equal(savedId, `9.8.7:${'a'.repeat(40)}`);
