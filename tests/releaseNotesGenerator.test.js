@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,8 +72,9 @@ test('publication metadata recovers the last source commit from the previous pub
       GIT_COMMITTER_DATE: '2026-11-26T14:33:23Z',
     });
     const previousSource = git(['rev-parse', 'HEAD']);
-    writeFileSync(path.join(root, 'src-placeholder.txt'), 'current source\n');
-    git(['add', 'src-placeholder.txt']);
+    mkdirSync(path.join(root, 'src'), { recursive: true });
+    writeFileSync(path.join(root, 'src', 'App.jsx'), 'export default function App() {}\n');
+    git(['add', 'src/App.jsx']);
     git(['commit', '-m', 'change app appearance'], {
       GIT_AUTHOR_DATE: '2026-11-28T22:00:00Z',
       GIT_COMMITTER_DATE: '2026-11-28T22:00:00Z',
@@ -99,7 +100,7 @@ test('publication metadata recovers the last source commit from the previous pub
     const metadata = JSON.parse(readFileSync(path.join(root, 'dist', 'version.json'), 'utf8'));
     assert.equal(metadata.sourceCommit, currentSource);
     assert.equal(metadata.version, '1.2.21');
-    assert.deepEqual(metadata.releaseNotes, []);
+    assert.deepEqual(metadata.releaseNotes, ['بهبود عملکرد رابط کاربری']);
     assert.notEqual(previousSource, currentSource);
   } finally {
     rmSync(root, { recursive: true, force: true });
