@@ -165,6 +165,22 @@ try {
   });
   assert.ok(offlineAssetFailures.total > 0, 'Offline manifest must enumerate resources');
   assert.deepEqual(offlineAssetFailures.failures, [], 'Every enumerated app resource must remain fetchable offline');
+
+  // Simulate browser quota eviction: a stale prefetch marker must not keep the
+  // UI in the ready state when even one required public asset disappears.
+  const evictedAsset = await page.evaluate(async () => {
+    const shell = await caches.open('path28-public-shell-v2');
+    const response = await shell.match(new URL('offline-assets.json', location.href).href);
+    const manifest = await response.json();
+    const path = manifest.files.find((item) => !/^(content|assistant)\\//.test(item));
+    const cache = /^(content|assistant)\\//.test(path)
+      ? await caches.open('path28-public-content-v2') : shell;
+    await cache.delete(new URL(path, location.href).href);
+    return path;
+  });
+  await page.evaluate(() => navigator.serviceWorker.controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' }));
+  await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.includes('هنوز تأیید نشده'), null, { timeout: 10000 });
+  assert.ok(evictedAsset, 'The eviction simulation must remove one enumerated resource');
   await context.close();
 
   // Independently verify that the retry control repeats the startup fetch
