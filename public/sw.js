@@ -14,8 +14,10 @@ function cacheNameForOfflinePath(relativePath) {
 
 
 function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
-  if (!Array.isArray(index?.topics) || index.topics.length !== 34
+  if (typeof index?.content_version !== 'string' || !index.content_version
+    || !Array.isArray(index?.topics) || index.topics.length !== 34
     || !Array.isArray(libraryManifest?.books) || libraryManifest.books.length !== 5
+    || typeof libraryManifest.revision !== 'string' || !libraryManifest.revision
     || assetManifest?.schema !== 1 || typeof assetManifest.version !== 'string'
     || !assetManifest.version || !Array.isArray(assetManifest.files) || !assetManifest.files.length) return null;
 
@@ -29,12 +31,16 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
   if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;
 
   const bookPaths = [];
+  const bookFiles = new Set();
   for (const book of libraryManifest.books) {
     if (!/^content\/books\/[a-zA-Z0-9_-]+\.json$/.test(book?.file || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.cover || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.libraryCover || '')) return null;
+    if (bookFiles.has(book.file)) return null;
+    bookFiles.add(book.file);
     bookPaths.push(book.file, book.cover, book.libraryCover);
   }
+  if (bookFiles.size !== 5) return null;
 
   if (assetManifest.files.some((path) => typeof path !== 'string' || !path
     || path.startsWith('/') || path.includes('..') || path.includes('\\')
