@@ -2572,3 +2572,32 @@ html body:not(.bale-webview) .app .bottomNav button.active .navIcon svg *,
 .app .globalAssistantChat .assistantSendButton:not(:disabled) {
   color: #FFFFFF !important;
 }
+
+/* Explicit visual contract for the requested guide, library and navigation actions. */
+html body .app .guidePage button.secondary {
+  color: #173E62 !important;
+}
+html body .app #books .libraryBook button.libraryStartReadingAction {
+  color: #FFFFFF !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+html body .app #books .libraryBook button.libraryStartReadingAction > .m28ActionIcon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  color: #FFFFFF !important;
+  border-inline-end: 1px solid #FFFFFF !important;
+  opacity: 1 !important;
+  padding-inline: 2px 10px !important;
+  margin-inline-end: 10px !important;
+}
+html body .app #books .libraryBook button.libraryStartReadingAction > .m28ActionText,
+html body .app #books .libraryBook button.libraryStartReadingAction svg,
+html body .app #books .libraryBook button.libraryStartReadingAction svg * {
+  color: #FFFFFF !important;
+  stroke: currentColor !important;
+}
