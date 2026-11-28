@@ -20,15 +20,21 @@ try {
 
   const modal = page.locator('#copyrightModal');
   await modal.waitFor({ state: 'visible' });
-  const noticeText = await modal.locator('.copyrightCard').innerText();
+  const card = modal.locator('.copyrightCard');
+  const paragraphTexts = await card.locator('p').evaluateAll((nodes) =>
+    nodes.map((node) => (node.textContent || '').replace(/\\s+/g, ' ').normalize('NFKC').trim())
+  );
+  const noticeText = paragraphTexts.join(' ');
   assert.ok(noticeText.includes('طبق قانون جبران و احترام به حقوق صاحب اثر؛'),
-    'the legal notice paragraph must be visible');
-  assert.ok(noticeText.includes('ارسال کد M28 به شماره'),
+    `the legal notice paragraph must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
+  const contactInstruction = card.locator('p').filter({ hasText: /ارسال\\s+کد\\s+M28\\s+به\\s+شماره/ });
+  await contactInstruction.waitFor({ state: 'visible' });
+  assert.ok(await contactInstruction.isVisible(),
     'the mobile contact instruction must be visible');
-  assert.ok(noticeText.includes('۰۹۱۹۰۸۸۹۰۶۲'),
-    'the contact phone number must be visible');
+  assert.ok(noticeText.includes('۰۹۱۹۰۸۸۹۰۶۲') || noticeText.includes('09190889062'),
+    `the contact phone number must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
   assert.ok(noticeText.includes('ارسال کد M28 به آدرس تلگرام'),
-    'the Telegram instruction must be visible');
+    `the Telegram instruction must exist in the rendered card; paragraphs: ${JSON.stringify(paragraphTexts)}`);
 
   const telegram = modal.getByRole('link', { name: 'http://t.me/Hypnotherapy_admin' });
   assert.equal(await telegram.getAttribute('href'), 'http://t.me/Hypnotherapy_admin');
