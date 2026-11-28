@@ -12,6 +12,40 @@ function cacheNameForOfflinePath(relativePath) {
   return /^(content|assistant)\//.test(relativePath) ? CONTENT_CACHE : SHELL_CACHE;
 }
 
+
+function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
+  if (!Array.isArray(index?.topics) || index.topics.length !== 34
+    || !Array.isArray(libraryManifest?.books) || libraryManifest.books.length !== 5
+    || assetManifest?.schema !== 1 || typeof assetManifest.version !== 'string'
+    || !assetManifest.version || !Array.isArray(assetManifest.files) || !assetManifest.files.length) return null;
+
+  const topicPaths = [];
+  for (const topic of index.topics) {
+    if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')
+      || !/^overrides\/T\d{2}\.json$/.test(topic?.overridePath || '')) return null;
+    topicPaths.push('content/runtime-v1/' + topic.basePath);
+    topicPaths.push('content/runtime-v1/' + topic.overridePath);
+  }
+  if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;
+
+  const bookPaths = [];
+  for (const book of libraryManifest.books) {
+    if (!/^content\/books\/[a-zA-Z0-9_-]+\.json$/.test(book?.file || '')
+      || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.cover || '')
+      || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.libraryCover || '')) return null;
+    bookPaths.push(book.file, book.cover, book.libraryCover);
+  }
+
+  if (assetManifest.files.some((path) => typeof path !== 'string' || !path
+    || path.startsWith('/') || path.includes('..') || path.includes('\\')
+    || /^(api|auth|account|profile|user-data)(\/|$)/i.test(path))) return null;
+  if (!assetManifest.files.includes('content/runtime-v1/index.json')
+    || !assetManifest.files.includes('content/library.seed.json')) return null;
+
+  const requiredPaths = [...new Set([...assetManifest.files, ...topicPaths, ...bookPaths])];
+  return requiredPaths.length >= 73 ? requiredPaths : null;
+}
+
 function isInsideApp(url) {
   return url.origin === APP_SCOPE.origin && url.pathname.startsWith(APP_SCOPE.pathname);
 }
@@ -118,26 +152,11 @@ async function performOfflinePrefetch() {
     await storePublicResponse(cache, manifestUrl.href, manifestResponse);
     await storePublicResponse(await openCacheSafely(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);
 
-    const topicPaths = [];
-    for (const topic of index.topics) {
-      if (/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')) topicPaths.push('content/runtime-v1/' + topic.basePath);
-      if (/^overrides\/T\d{2}\.json$/.test(topic?.overridePath || '')) topicPaths.push('content/runtime-v1/' + topic.overridePath);
-    }
-    // Every topic must contribute exactly one canonical file and one overlay.
-    if (topicPaths.length !== 68) { await notifyOfflineStatus('pending'); return; }
-    const paths = [...new Set([...assetManifest.files, ...topicPaths])];
-    const books = Array.isArray(manifest?.books) ? manifest.books : [];
-    if (books.length !== 5) { await notifyOfflineStatus('pending'); return; }
-    for (const book of books) {
-      if (/^content\/books\/[a-zA-Z0-9_-]+\.json$/.test(book?.file || '')) paths.push(book.file);
-      for (const cover of [book?.cover, book?.libraryCover]) {
-        if (typeof cover === 'string' && /^assets\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(cover)) paths.push(cover);
-      }
-    }
-
-    // Include every generated runtime shard, book and public cover in addition
-    // to every emitted JS/CSS/chunk/asset from the production build.
-    const requiredPaths = [...new Set(paths)];
+    // Build one canonical inventory used by both prefetch and readiness checks.
+    // Any malformed/missing topic, book, cover or build asset keeps status pending.
+    const requiredPaths = getOfflineRequiredPaths(index, manifest, assetManifest);
+    if (!requiredPaths) { await notifyOfflineStatus('pending'); return; }
+    const paths = [...requiredPaths];
     const previousMarker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
     const previousState = previousMarker ? await previousMarker.json().catch(() => null) : null;
     if (previousState?.schema === 2
@@ -288,18 +307,32 @@ self.addEventListener('activate', (event) => {
 });
 
 async function isOfflineCacheComplete(state) {
-  if (state?.schema !== 2 || Number(state.requestedFiles) < 73) return false;
+  if (state?.schema !== 2 || Number(state.requestedFiles) < 73
+    || Number(state.expectedTopicFiles) !== 68) return false;
   const shell = await openCacheSafely(SHELL_CACHE);
   const content = await openCacheSafely(CONTENT_CACHE);
   if (!shell || !content) return false;
   const manifestResponse = await matchCacheSafely(shell, new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
   if (!manifestResponse) return false;
-  const manifest = await manifestResponse.json().catch(() => null);
-  if (manifest?.schema !== 1 || manifest.version !== state.assetManifestVersion
-    || !Array.isArray(manifest.files) || manifest.files.length < 1) return false;
+  const assetManifest = await manifestResponse.json().catch(() => null);
+  if (assetManifest?.schema !== 1 || assetManifest.version !== state.assetManifestVersion
+    || !Array.isArray(assetManifest.files) || assetManifest.files.length < 1) return false;
+
+  // Reconstruct the complete inventory from cached source manifests. This catches
+  // browser eviction of topic overlays, book JSON and either cover after prefetch.
+  const indexResponse = await matchCacheSafely(content, new URL('content/runtime-v1/index.json', APP_SCOPE).href);
+  const libraryResponse = await matchCacheSafely(content, new URL('content/library.seed.json', APP_SCOPE).href);
+  if (!indexResponse || !libraryResponse) return false;
+  const index = await indexResponse.json().catch(() => null);
+  const libraryManifest = await libraryResponse.json().catch(() => null);
+  if (!index || index.content_version !== state.contentVersion
+    || !libraryManifest || libraryManifest.revision !== state.libraryRevision) return false;
+  const requiredPaths = getOfflineRequiredPaths(index, libraryManifest, assetManifest);
+  if (!requiredPaths || requiredPaths.length !== Number(state.requestedFiles)) return false;
+
   if (!await matchCacheSafely(shell, new URL('index.html', APP_SCOPE).href)) return false;
-  for (const path of manifest.files) {
-    const target = /^(content|assistant)\//.test(path) ? content : shell;
+  for (const path of requiredPaths) {
+    const target = cacheNameForOfflinePath(path) === CONTENT_CACHE ? content : shell;
     if (!await matchCacheSafely(target, new URL(path, APP_SCOPE).href)) return false;
   }
   return true;
