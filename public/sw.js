@@ -43,8 +43,20 @@ function isExpectedPublicResponse(request, response) {
   return true;
 }
 
+async function openCacheSafely(cacheName) {
+  try { return await caches.open(cacheName); }
+  catch { return null; }
+}
+
+async function matchCacheSafely(cache, request) {
+  if (!cache) return null;
+  try { return await cache.match(request, { ignoreSearch: true, ignoreVary: true }); }
+  catch { return null; }
+}
+
 async function storePublicResponse(cache, request, response) {
-  if (!response || !response.ok || response.type !== 'basic' || !isExpectedPublicResponse(request, response)) return false;
+  if (!cache || !response || !response.ok || response.type !== 'basic'
+    || !isExpectedPublicResponse(request, response)) return false;
   const control = response.headers.get('cache-control') || '';
   if (/private|no-store/i.test(control) || response.headers.has('set-cookie')) return false;
   try { await cache.put(request, response.clone()); return true; }
@@ -63,11 +75,12 @@ async function cachePublicUrl(relativePath, cacheName = CONTENT_CACHE) {
     || relativePath.includes('..') || /^(api|auth|account|profile|user-data)(\/|$)/i.test(relativePath)) return false;
   const url = new URL(relativePath, APP_SCOPE);
   if (!isInsideApp(url)) return false;
-  const cache = await caches.open(cacheName);
+  // Storage is optional: never let quota/open failures escape into online flows.
+  const cache = await openCacheSafely(cacheName);
   const request = new Request(url.href, { cache: 'reload' });
   try {
     const response = await fetchWithTimeout(request, 25000);
-    return storePublicResponse(cache, request, response);
+    return await storePublicResponse(cache, request, response);
   } catch { return false; }
 }
 
@@ -78,8 +91,9 @@ async function notifyOfflineStatus(status) {
 
 async function performOfflinePrefetch() {
   await notifyOfflineStatus('downloading');
-  const cache = await caches.open(CONTENT_CACHE);
   try {
+    const cache = await openCacheSafely(CONTENT_CACHE);
+    if (!cache) { await notifyOfflineStatus('pending'); return; }
     const indexUrl = new URL('content/runtime-v1/index.json', APP_SCOPE);
     const indexResponse = await fetchWithTimeout(new Request(indexUrl.href, { cache: 'reload' }));
     if (!indexResponse.ok) { await notifyOfflineStatus('pending'); return; }
@@ -102,7 +116,7 @@ async function performOfflinePrefetch() {
 
     await storePublicResponse(cache, indexUrl.href, indexResponse);
     await storePublicResponse(cache, manifestUrl.href, manifestResponse);
-    await storePublicResponse(await caches.open(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);
+    await storePublicResponse(await openCacheSafely(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);
 
     const topicPaths = [];
     for (const topic of index.topics) {
@@ -132,8 +146,8 @@ async function performOfflinePrefetch() {
       && previousState?.assetManifestVersion === assetManifest.version) {
       let allPresent = true;
       for (const path of requiredPaths) {
-        const targetCache = await caches.open(cacheNameForOfflinePath(path));
-        if (!await targetCache.match(new URL(path, APP_SCOPE).href)) { allPresent = false; break; }
+        const targetCache = await openCacheSafely(cacheNameForOfflinePath(path));
+        if (!await matchCacheSafely(targetCache, new URL(path, APP_SCOPE).href)) { allPresent = false; break; }
       }
       if (allPresent) { await notifyOfflineStatus('ready'); return; }
     }
@@ -154,12 +168,12 @@ async function performOfflinePrefetch() {
     // browser may evict entries or reject writes under storage pressure.
     const missingAfterWrite = [];
     for (const path of requiredPaths) {
-      const targetCache = await caches.open(cacheNameForOfflinePath(path));
-      if (!await targetCache.match(new URL(path, APP_SCOPE).href)) missingAfterWrite.push(path);
+      const targetCache = await openCacheSafely(cacheNameForOfflinePath(path));
+      if (!await matchCacheSafely(targetCache, new URL(path, APP_SCOPE).href)) missingAfterWrite.push(path);
     }
     if (failedFiles === 0 && missingAfterWrite.length === 0
       && requiredPaths.length >= 73) {
-      await cache.put(new URL(PREFETCH_KEY, APP_SCOPE).href, new Response(JSON.stringify({
+      try { await cache.put(new URL(PREFETCH_KEY, APP_SCOPE).href, new Response(JSON.stringify({
         schema: 2,
         completedAt: new Date().toISOString(),
         contentVersion: index.content_version,
@@ -167,7 +181,8 @@ async function performOfflinePrefetch() {
         assetManifestVersion: assetManifest.version,
         expectedTopicFiles: 68,
         requestedFiles: requiredPaths.length,
-      }), { headers: { 'Content-Type': 'application/json' } }));
+      }), { headers: { 'Content-Type': 'application/json' } })); }
+      catch { await notifyOfflineStatus('pending'); return; }
       await notifyOfflineStatus('ready');
     } else {
       await notifyOfflineStatus('pending');
@@ -197,41 +212,38 @@ async function matchCachedPublicResource(cache, request) {
 }
 
 async function networkFirst(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  // Avoid a needless network timeout on known-offline launches. The cached
-  // copy is the intended source of truth until connectivity returns.
+  // Cache Storage is an enhancement, never a prerequisite for online delivery.
+  const cache = await openCacheSafely(cacheName);
+  // Avoid a needless network timeout on known-offline launches when a cache exists.
   if (self.navigator.onLine === false) {
-    const cached = await matchCachedPublicResource(cache, request);
-    if (cached) return cached;
-  }
-  try {
-    const response = await fetchWithTimeout(request);
-    if (!response.ok || !isExpectedPublicResponse(request, response)) {
-      // Filtering gateways may return 403/451/5xx or a synthetic HTML block page instead of the expected asset.
-      // Prefer the last verified app-owned copy in those cases as well.
-      const cached = await matchCachedPublicResource(cache, request);
-      if (cached) return cached;
-      return response;
-    }
-    await storePublicResponse(cache, request, response);
-    const url = new URL(request.url);
-    const relative = url.pathname.slice(APP_SCOPE.pathname.length);
-    if (relative === 'content/runtime-v1/index.json') {
-      // Start full public-content hydration after the first successful index fetch.
-      prefetchOfflineContent().catch(() => {});
-    }
-    return response;
-  } catch {
-    const cached = await matchCachedPublicResource(cache, request);
+    const cached = await matchCacheSafely(cache, request);
     if (cached) return cached;
     throw new Error('در حال حاضر اتصال در دسترس نیست و این فایل قبلاً روی دستگاه ذخیره نشده است.');
   }
+  // Fetch first whenever online, even if opening/reading Cache Storage failed.
+  const response = await fetchWithTimeout(request);
+  if (!response.ok || !isExpectedPublicResponse(request, response)) {
+    // Filtering gateways may return 403/451/5xx or a synthetic HTML block page.
+    const cached = await matchCacheSafely(cache, request);
+    if (cached) return cached;
+    return response;
+  }
+  // A quota error, denied write, or unavailable cache must not discard a valid
+  // network response or turn a successful online request into a failed one.
+  await storePublicResponse(cache, request, response);
+  const url = new URL(request.url);
+  const relative = url.pathname.slice(APP_SCOPE.pathname.length);
+  if (relative === 'content/runtime-v1/index.json') {
+    prefetchOfflineContent().catch(() => {});
+  }
+  return response;
 }
 
 async function cacheFirst(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await matchCachedPublicResource(cache, request);
+  const cache = await openCacheSafely(cacheName);
+  const cached = await matchCacheSafely(cache, request);
   if (cached) return cached;
+  // Online asset delivery remains available even when Cache Storage is full or disabled.
   const response = await fetchWithTimeout(request);
   await storePublicResponse(cache, request, response);
   return response;
@@ -239,10 +251,11 @@ async function cacheFirst(request, cacheName) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(SHELL_CACHE);
+    const cache = await openCacheSafely(SHELL_CACHE);
     const shellUrl = new URL('index.html', APP_SCOPE).href;
     const response = await fetchWithTimeout(new Request(shellUrl, { cache: 'reload' }), 8000);
-    if (!response.ok) throw new Error('App shell could not be cached.');
+    if (!response.ok) throw new Error('App shell could not be fetched.');
+    // Service-worker installation should not fail solely because offline storage is full.
     await storePublicResponse(cache, shellUrl, response);
     await storePublicResponse(cache, APP_SCOPE.href, response);
     const html = await response.clone().text();
@@ -270,17 +283,18 @@ self.addEventListener('activate', (event) => {
 
 async function isOfflineCacheComplete(state) {
   if (state?.schema !== 2 || Number(state.requestedFiles) < 73) return false;
-  const shell = await caches.open(SHELL_CACHE);
-  const content = await caches.open(CONTENT_CACHE);
-  const manifestResponse = await shell.match(new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
+  const shell = await openCacheSafely(SHELL_CACHE);
+  const content = await openCacheSafely(CONTENT_CACHE);
+  if (!shell || !content) return false;
+  const manifestResponse = await matchCacheSafely(shell, new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
   if (!manifestResponse) return false;
   const manifest = await manifestResponse.json().catch(() => null);
   if (manifest?.schema !== 1 || manifest.version !== state.assetManifestVersion
     || !Array.isArray(manifest.files) || manifest.files.length < 1) return false;
-  if (!await shell.match(new URL('index.html', APP_SCOPE).href)) return false;
+  if (!await matchCacheSafely(shell, new URL('index.html', APP_SCOPE).href)) return false;
   for (const path of manifest.files) {
     const target = /^(content|assistant)\//.test(path) ? content : shell;
-    if (!await target.match(new URL(path, APP_SCOPE).href)) return false;
+    if (!await matchCacheSafely(target, new URL(path, APP_SCOPE).href)) return false;
   }
   return true;
 }
@@ -292,10 +306,10 @@ self.addEventListener('message', (event) => {
   }
   if (event.data?.type === 'PATH28_GET_OFFLINE_STATUS') {
     event.waitUntil((async () => {
-      const cache = await caches.open(CONTENT_CACHE);
-      const marker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
+      const cache = await openCacheSafely(CONTENT_CACHE);
+      const marker = await matchCacheSafely(cache, new URL(PREFETCH_KEY, APP_SCOPE).href);
       const state = marker ? await marker.json().catch(() => null) : null;
-      const ready = await isOfflineCacheComplete(state);
+      const ready = await isOfflineCacheComplete(state).catch(() => false);
       event.source?.postMessage({
         type: 'PATH28_OFFLINE_STATUS',
         status: ready ? 'ready' : 'pending',
