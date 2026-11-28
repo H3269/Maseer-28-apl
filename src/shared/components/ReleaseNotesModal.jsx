@@ -1,14 +1,22 @@
 import React from 'react';
-import { toPersianDigits } from '../releaseMetadata.js';
+import { formatPublishedAtFa, toPersianDigits } from '../releaseMetadata.js';
 
 export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
   const version = toPersianDigits(metadata.version);
+  const isPreview = metadata.channel === 'preview';
+  const publishedDate = !isPreview && metadata.publishedAt
+    ? formatPublishedAtFa(metadata.publishedAt)
+    : '';
   return (
     <div className="validationModal releaseNotesModal" id="releaseNotesModal" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
       <section className="validationCard releaseNotesCard">
-        <span className="badge">نسخه تازه منتشر شده</span>
+        <span className="badge">{isPreview ? 'پیش‌نمایش نسخه آزمایشی' : 'نسخه تازه منتشر شده'}</span>
         <h2 id="releaseNotesTitle">تغییرات نسخه جدید مسیر ۲۸</h2>
-        <p className="muted">نسخه {version} منتشر شده است. در این نسخه:</p>
+        <p className="muted">
+          {isPreview
+            ? `پیش‌نمایش نسخه ${version}؛ تغییرات این نسخه:`
+            : `نسخه ${version} منتشر شده است${publishedDate ? ` در ${publishedDate}` : ''}. تغییرات این نسخه:`}
+        </p>
         <ul className="releaseNotesList">
           {metadata.releaseNotes.map((note, index) => <li key={`${metadata.sourceCommit}-${index}`}>{note}</li>)}
         </ul>
