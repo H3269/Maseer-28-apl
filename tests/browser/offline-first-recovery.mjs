@@ -172,8 +172,8 @@ try {
     const shell = await caches.open('path28-public-shell-v2');
     const response = await shell.match(new URL('offline-assets.json', location.href).href);
     const manifest = await response.json();
-    const path = manifest.files.find((item) => !/^(content|assistant)\\//.test(item));
-    const cache = /^(content|assistant)\\//.test(path)
+    const path = manifest.files.find((item) => !/^(content|assistant)\//.test(item));
+    const cache = /^(content|assistant)\//.test(path)
       ? await caches.open('path28-public-content-v2') : shell;
     await cache.delete(new URL(path, location.href).href);
     return path;
