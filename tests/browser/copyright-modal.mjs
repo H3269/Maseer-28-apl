@@ -38,7 +38,6 @@ try {
 
   const telegram = modal.getByRole('link', { name: 'http://t.me/Hypnotherapy_admin' });
   assert.equal(await telegram.getAttribute('href'), 'http://t.me/Hypnotherapy_admin');
-  const card = modal.locator('.copyrightCard');
   assert.ok(await card.evaluate((el) => el.scrollHeight > el.clientHeight),
     'the copyright card must scroll when its content is taller than a small viewport');
 
