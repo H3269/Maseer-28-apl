@@ -268,6 +268,23 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+async function isOfflineCacheComplete(state) {
+  if (state?.schema !== 2 || Number(state.requestedFiles) < 73) return false;
+  const shell = await caches.open(SHELL_CACHE);
+  const content = await caches.open(CONTENT_CACHE);
+  const manifestResponse = await shell.match(new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
+  if (!manifestResponse) return false;
+  const manifest = await manifestResponse.json().catch(() => null);
+  if (manifest?.schema !== 1 || manifest.version !== state.assetManifestVersion
+    || !Array.isArray(manifest.files) || manifest.files.length < 1) return false;
+  if (!await shell.match(new URL('index.html', APP_SCOPE).href)) return false;
+  for (const path of manifest.files) {
+    const target = /^(content|assistant)\\//.test(path) ? content : shell;
+    if (!await target.match(new URL(path, APP_SCOPE).href)) return false;
+  }
+  return true;
+}
+
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'PATH28_PREFETCH_OFFLINE') {
     event.waitUntil(prefetchOfflineContent());
@@ -278,10 +295,14 @@ self.addEventListener('message', (event) => {
       const cache = await caches.open(CONTENT_CACHE);
       const marker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
       const state = marker ? await marker.json().catch(() => null) : null;
+      const ready = await isOfflineCacheComplete(state);
       event.source?.postMessage({
         type: 'PATH28_OFFLINE_STATUS',
-        status: state?.schema === 2 ? 'ready' : 'pending',
+        status: ready ? 'ready' : 'pending',
       });
+      // Repair an evicted or incomplete cache automatically when connectivity
+      // is available; never advertise readiness from a stale marker alone.
+      if (!ready && self.navigator.onLine !== false) prefetchOfflineContent().catch(() => {});
     })());
   }
 });
