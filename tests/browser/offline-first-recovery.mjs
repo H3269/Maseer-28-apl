@@ -179,7 +179,7 @@ try {
     const index = indexResponse ? await indexResponse.json() : null;
     const library = libraryResponse ? await libraryResponse.json() : null;
     const lazyAsset = (assetManifest?.files || []).find((path) =>
-      !/^(content|assistant)\\//.test(path) && /\\.(js|css)$/i.test(path));
+      !/^(content|assistant)\//.test(path) && /\.(js|css)$/i.test(path));
     const cases = [
       { name: 'topic base file', path: 'content/runtime-v1/' + index.topics[0].basePath, cache: content },
       { name: 'exercise overlay', path: 'content/runtime-v1/' + index.topics[0].overridePath, cache: content },
@@ -194,17 +194,28 @@ try {
       const deleted = await item.cache.delete(new URL(item.path, scope).href);
       const status = await new Promise((resolve) => {
         const controller = navigator.serviceWorker.controller;
+        if (!controller) { resolve('no-controller'); return; }
+        let timeoutId;
+        const cleanup = () => {
+          navigator.serviceWorker.removeEventListener('message', onMessage);
+          if (timeoutId) clearTimeout(timeoutId);
+        };
         const onMessage = (event) => {
           if (event.data?.type !== 'PATH28_OFFLINE_STATUS') return;
-          navigator.serviceWorker.removeEventListener('message', onMessage);
+          cleanup();
           resolve(event.data.status);
         };
         navigator.serviceWorker.addEventListener('message', onMessage);
-        controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' });
-        setTimeout(() => {
-          navigator.serviceWorker.removeEventListener('message', onMessage);
+        timeoutId = setTimeout(() => {
+          cleanup();
           resolve('timeout');
         }, 10000);
+        try {
+          controller.postMessage({ type: 'PATH28_GET_OFFLINE_STATUS' });
+        } catch {
+          cleanup();
+          resolve('message-error');
+        }
       });
       results.push({ name: item.name, path: item.path, deleted, status });
     }
