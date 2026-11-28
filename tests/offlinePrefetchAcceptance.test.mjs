@@ -23,7 +23,9 @@ test('offline hydration targets all 34 topic base files and overlays', () => {
   assert.ok(serviceWorker.includes('const targetCache = await caches.open(cacheNameForOfflinePath(path));'));
   assert.ok(serviceWorker.includes('previousState?.schema === 2'));
   assert.ok(serviceWorker.includes('if (self.navigator.onLine === false)'));
-  assert.ok(serviceWorker.includes('const cached = await cache.match(request, { ignoreSearch: true });'));
+  assert.ok(serviceWorker.includes('async function matchCachedPublicResource(cache, request)'));
+  assert.ok(serviceWorker.includes('return cache.match(request, { ignoreSearch: true, ignoreVary: true });'));
+  assert.ok(serviceWorker.includes('const cached = await matchCachedPublicResource(cache, request);'));
   assert.ok(serviceWorker.includes('if (books.length !== 5) { await notifyOfflineStatus(\'pending\'); return; }'));
   assert.ok(serviceWorker.includes('let offlinePrefetchInFlight = null;'));
   assert.ok(serviceWorker.includes('offlinePrefetchInFlight = performOfflinePrefetch().finally'));
