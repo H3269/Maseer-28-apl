@@ -76,3 +76,25 @@ test('library start-reading icon and label share the white primary-action foregr
   assert.match(actionTheme, /\.app \.libraryBook button[\s\S]*?color: #FFFFFF !important/);
   assert.match(actionTheme, /\.app \.libraryBook button svg,[\s\S]*?stroke: currentColor !important/);
 });
+
+test('daily next-day button has no arrow icon or text glyph', () => {
+  assert.match(screens, /onClick=\{\(\) => onNext\(day \+ 1\)\}>رفتن به روز \{fa\(day \+ 1\)\}/);
+  assert.doesNotMatch(screens, /onClick=\{\(\) => onNext\(day \+ 1\)\}><AppIcon name="arrow"/);
+});
+
+test('all start-new-path labels are rendered without an arrow suffix or mapped arrow icon', async () => {
+  assert.doesNotMatch(screens, /شروع مسیر تازه\s*→/u);
+  assert.doesNotMatch(await readFile(new URL('../src/shared/buttonLabel.jsx', import.meta.url), 'utf8'), /\['شروع مسیر تازه',\s*'arrow'\]/);
+});
+
+test('library reading action uses white icon, label, and an explicit white divider', async () => {
+  const page = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /className="m28IconAction libraryStartReadingAction"/);
+  assert.match(page, /className="m28ActionIcon"><AppIcon name="bookOpen"/);
+  assert.match(actionTheme, /libraryStartReadingAction > \.m28ActionIcon[\s\S]*?border-inline-end: 1px solid #FFFFFF !important/);
+  assert.match(actionTheme, /libraryStartReadingAction > \.m28ActionText[\s\S]*?color: #FFFFFF !important/);
+});
+
+test('guide return buttons retain the shared secondary foreground color', () => {
+  assert.match(actionTheme, /\.guidePage button\.secondary[\s\S]*?color: #173E62 !important/);
+});
