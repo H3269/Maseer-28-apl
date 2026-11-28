@@ -117,7 +117,7 @@ try {
 
   // Exercise the real version.json emitted by the Pages build, not a mocked
   // preview payload. Each deployment must carry its own commit-based identity.
-  await firstRunPage.unroute(/version\\.json/);
+  await firstRunPage.unroute(/version\.json/);
   const previewMetadataResponse = await firstRunPage.request.get(new URL('version.json', baseURL).toString());
   assert.equal(previewMetadataResponse.status(), 200, 'the deployed preview version.json must be available');
   const previewMetadata = await previewMetadataResponse.json();
