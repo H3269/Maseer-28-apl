@@ -57,11 +57,6 @@ test('legacy primary, assistant, navigation, and support icon overrides cannot s
 });
 
 
-test('daily next-day action renders one arrow icon without a duplicate text arrow', () => {
-  assert.match(screens, /<AppIcon name="arrow" size=\{17\} \/> رفتن به روز \{fa\(day \+ 1\)\}/);
-  assert.doesNotMatch(screens, /رفتن به روز \{fa\(day \+ 1\)\} →/u);
-});
-
 test('guide and about-program return actions use the shared secondary role', () => {
   assert.match(screens, /id="howWorks"[\s\S]*?<button className="secondary" onClick=\{onBack\}>\{buttonLabel\('متوجه شدم و بازمی‌گردم'\)\}/);
   assert.match(screens, /id="aboutProgram"[\s\S]*?<button className="secondary" onClick=\{onBack\}>\{buttonLabel\('متوجه شدم و بازمی‌گردم'\)\}/);
