@@ -189,12 +189,19 @@ function prefetchOfflineContent() {
   return offlinePrefetchInFlight;
 }
 
+async function matchCachedPublicResource(cache, request) {
+  // Browser script/style requests carry different negotiation headers from the
+  // background prefetch Request. Immutable, versioned app URLs must still match
+  // their verified cached response regardless of Vary metadata.
+  return cache.match(request, { ignoreSearch: true, ignoreVary: true });
+}
+
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   // Avoid a needless network timeout on known-offline launches. The cached
   // copy is the intended source of truth until connectivity returns.
   if (self.navigator.onLine === false) {
-    const cached = await cache.match(request, { ignoreSearch: true });
+    const cached = await matchCachedPublicResource(cache, request);
     if (cached) return cached;
   }
   try {
@@ -202,7 +209,7 @@ async function networkFirst(request, cacheName) {
     if (!response.ok || !isExpectedPublicResponse(request, response)) {
       // Filtering gateways may return 403/451/5xx or a synthetic HTML block page instead of the expected asset.
       // Prefer the last verified app-owned copy in those cases as well.
-      const cached = await cache.match(request, { ignoreSearch: true });
+      const cached = await matchCachedPublicResource(cache, request);
       if (cached) return cached;
       return response;
     }
@@ -215,7 +222,7 @@ async function networkFirst(request, cacheName) {
     }
     return response;
   } catch {
-    const cached = await cache.match(request, { ignoreSearch: true });
+    const cached = await matchCachedPublicResource(cache, request);
     if (cached) return cached;
     throw new Error('در حال حاضر اتصال در دسترس نیست و این فایل قبلاً روی دستگاه ذخیره نشده است.');
   }
@@ -223,7 +230,7 @@ async function networkFirst(request, cacheName) {
 
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request, { ignoreSearch: true });
+  const cached = await matchCachedPublicResource(cache, request);
   if (cached) return cached;
   const response = await fetchWithTimeout(request);
   await storePublicResponse(cache, request, response);
