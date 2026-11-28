@@ -1,4 +1,4 @@
-// Focused browser regression for production release announcements on the app's home screen.
+// Focused browser regression for release announcements on first-run and returning-user home screens.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
@@ -15,24 +15,35 @@ let metadata = {
   releaseNotes: ['بهبود نمایش تغییرات نسخه جدید', 'اصلاح خوانایی پیام‌های اطلاع‌رسانی'],
 };
 
-try {
-  const context = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: 'block' });
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(String(error)));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+async function installMetadataRoute(page) {
   await page.route(/version\.json/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify(metadata),
   }));
-  await page.addInitScript(() => {
-    localStorage.setItem('maseer28_copyright_v60', '1');
-  });
+}
 
-  await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  await page.locator('#home').waitFor({ state: 'visible' });
-  const modal = page.locator('#releaseNotesModal');
+try {
+  const errors = [];
+  const firstRunContext = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    serviceWorkers: 'block',
+  });
+  const firstRunPage = await firstRunContext.newPage();
+  firstRunPage.on('pageerror', (error) => errors.push(String(error)));
+  firstRunPage.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await installMetadataRoute(firstRunPage);
+
+  // A genuinely new installation must see the copyright notice first.
+  await firstRunPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  const copyrightModal = firstRunPage.locator('#copyrightModal');
+  await copyrightModal.waitFor({ state: 'visible' });
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
+    'release notes must remain hidden while the copyright notice is open');
+
+  await copyrightModal.getByRole('button', { name: 'متوجه شدم و ورود به مسیر را ادامه می‌دهم' }).click();
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  const modal = firstRunPage.locator('#releaseNotesModal');
   await modal.waitFor({ state: 'visible' });
   assert.equal(await modal.getAttribute('aria-modal'), 'true');
   assert.ok(await modal.getByRole('heading', { name: 'تغییرات نسخه جدید مسیر ۲۸' }).isVisible());
@@ -41,45 +52,92 @@ try {
 
   await modal.getByRole('button', { name: 'متوجه شدم' }).click();
   await modal.waitFor({ state: 'hidden' });
-  const savedId = await page.evaluate(() => localStorage.getItem('maseer28_release_ack_v1'));
+  const savedId = await firstRunPage.evaluate(() => localStorage.getItem('maseer28_release_ack_v1'));
   assert.equal(savedId, `9.8.7:${'a'.repeat(40)}`);
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#home').waitFor({ state: 'visible' });
-  await page.waitForTimeout(400);
-  assert.equal(await page.locator('#releaseNotesModal').count(), 0,
+  await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  await firstRunPage.waitForTimeout(400);
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
     'an acknowledged release must not appear again on the same browser profile');
 
+  // A later production release must be announced again.
   metadata = {
     ...metadata,
     version: '9.8.8',
     sourceCommit: 'b'.repeat(40),
     releaseNotes: ['نسخه تازه با تغییرات جدید'],
   };
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#home').waitFor({ state: 'visible' });
-  await page.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await page.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible());
+  await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  await firstRunPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
+  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible());
 
+  // Existing users who already accepted the copyright notice must see the
+  // announcement on their dashboard immediately after the published version loads.
+  const returningContext = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    serviceWorkers: 'block',
+  });
+  await returningContext.addInitScript(() => {
+    localStorage.setItem('maseer28_copyright_v60', '1');
+    localStorage.setItem('maseer28_onboarding_complete_v1', '1');
+    localStorage.setItem('maseer28_user_profile_v2', JSON.stringify({ name: 'کاربر' }));
+    localStorage.setItem('maseer28_state', JSON.stringify({
+      schema: 7,
+      started: true,
+      profile: true,
+      assessment: true,
+      completed: [],
+      answers: {},
+      daily: {},
+      profileData: {
+        problem: 'خشم',
+        durationYears: 1,
+        durationMonths: 0,
+        goal: 'هدف آزمون نمایش نسخه',
+      },
+      assessmentData: { answers: [2, 2, 2, 2, 2], total: 8, score: 4, motivation: 2, scaleMax: 4, version: 2 },
+      final: null,
+      archive: [],
+      pathId: 'release-announcement-returning-user',
+      startedAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+      lastView: 'dashboard',
+    }));
+  });
+  const returningPage = await returningContext.newPage();
+  returningPage.on('pageerror', (error) => errors.push(String(error)));
+  returningPage.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await installMetadataRoute(returningPage);
+  await returningPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  await returningPage.locator('#dashboard').waitFor({ state: 'visible' });
+  await returningPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
+  assert.ok(await returningPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible(),
+    'returning users must see the latest release notice on the dashboard');
+
+  // Preview builds remain hidden unless the explicit test-only URL flag is present.
   metadata = {
-    version: '9.8.8', channel: 'preview', publishedAt: null,
-    sourceCommit: 'c'.repeat(40), releaseNotes: ['پیش‌نمایش کادر تغییرات برای بررسی کاربر'],
+    version: '9.8.8',
+    channel: 'preview',
+    publishedAt: null,
+    sourceCommit: 'c'.repeat(40),
+    releaseNotes: ['پیش‌نمایش کادر تغییرات برای بررسی کاربر'],
   };
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#home').waitFor({ state: 'visible' });
-  await page.waitForTimeout(400);
-  assert.equal(await page.locator('#releaseNotesModal').count(), 0,
+  await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  await firstRunPage.waitForTimeout(400);
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
     'a preview build must not display the announcement without the explicit test-only URL flag');
 
-  await page.goto(`${baseURL}?release-notice-preview=1`, { waitUntil: 'domcontentloaded' });
-  await page.locator('#home').waitFor({ state: 'visible' });
-  await page.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await page.locator('#releaseNotesModal').getByText('پیش‌نمایش کادر تغییرات برای بررسی کاربر').isVisible(),
-    'the test-only URL flag must make the preview announcement available for manual browser review');
+  await firstRunPage.goto(`${baseURL}?release-notice-preview=1`, { waitUntil: 'domcontentloaded' });
+  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+  await firstRunPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
+  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('پیش‌نمایش کادر تغییرات برای بررسی کاربر').isVisible());
 
   assert.deepEqual(errors, [], 'release announcement flow must not produce browser errors');
-  console.log('PASS: production-only announcement, home-screen display, per-browser acknowledgement, repeat on next release, and preview suppression');
-  await context.close();
+  console.log('PASS: first-run copyright-before-release sequence, returning-user dashboard announcement, per-device acknowledgement, next-release repeat, and preview suppression');
+  await firstRunContext.close();
+  await returningContext.close();
 } finally {
   await browser.close();
 }
