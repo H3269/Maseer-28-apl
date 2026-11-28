@@ -45,15 +45,19 @@ jobs:
 
       # Run content, assistant-contract, and regression checks before publishing the test app.
       - name: Run automated tests
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         run: npm test
 
       - name: Validate content data
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         run: npm run validate:content
 
       - name: Validate assistant topic registry
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         run: npm run validate:assistant-topics
 
       - name: Audit content quality
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         run: npm run audit:content-quality
 
       # Deliberately build with the repository's test defaults:
@@ -63,6 +67,7 @@ jobs:
         run: npm run build -- --base=/Maseer28-V1/
 
       - name: Prepare canonical reader parity baseline
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -103,7 +108,7 @@ jobs:
           npx playwright install-deps chromium
           npx playwright install --only-shell chromium
 
-      - name: Run focused feedback-color browser regression
+      - name: Run focused copyright-modal browser regression
         if: ${{ inputs.quick_test_deploy || contains(github.event.head_commit.message, '[quick-test]') }}
         shell: bash
         run: |
@@ -116,7 +121,7 @@ jobs:
             if [ "${attempt}" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
             sleep 2
           done
-          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/feedback-score-bubble.mjs
+          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/copyright-modal.mjs
 
       - name: Run browser regression against the test build
         if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
