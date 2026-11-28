@@ -28,6 +28,9 @@ test('only a production release with a commit identity and user-facing notes can
   assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, channel: 'preview' }, memoryStorage()), false);
   assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, releaseNotes: [] }, memoryStorage()), false);
   assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, sourceCommit: '' }, memoryStorage()), false);
+  const preview = { ...firstRelease, channel: 'preview' };
+  assert.equal(shouldShowReleaseAnnouncement(preview, memoryStorage()), false);
+  assert.equal(shouldShowReleaseAnnouncement(preview, memoryStorage(), { allowPreview: true }), true);
 });
 
 test('acknowledgement is persisted against the exact published release identity', () => {

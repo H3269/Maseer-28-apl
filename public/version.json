@@ -1,5 +1,10 @@
 {
   "version": "1.2.2",
   "publishedAt": null,
-  "channel": "preview"
+  "channel": "preview",
+  "sourceCommit": "6fbdacff9673ada8a679dcead2f028c15593f627",
+  "releaseNotes": [
+    "نمایش آزمایشی کادر تغییرات نسخه جدید در صفحه اصلی",
+    "این پیام فقط برای بررسی نسخه آزمایشی است؛ پس از انتشار واقعی، توضیحات همان نسخه نمایش داده می‌شود."
+  ]
 }

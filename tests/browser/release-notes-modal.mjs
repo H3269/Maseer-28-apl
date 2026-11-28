@@ -61,12 +61,21 @@ try {
   await page.locator('#releaseNotesModal').waitFor({ state: 'visible' });
   assert.ok(await page.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible());
 
-  metadata = { version: '9.8.8', channel: 'preview', publishedAt: null };
+  metadata = {
+    version: '9.8.8', channel: 'preview', publishedAt: null,
+    sourceCommit: 'c'.repeat(40), releaseNotes: ['پیش‌نمایش کادر تغییرات برای بررسی کاربر'],
+  };
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#home').waitFor({ state: 'visible' });
   await page.waitForTimeout(400);
   assert.equal(await page.locator('#releaseNotesModal').count(), 0,
-    'a preview build must never display a production release announcement');
+    'a preview build must not display the announcement without the explicit test-only URL flag');
+
+  await page.goto(`${baseURL}?release-notice-preview=1`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#home').waitFor({ state: 'visible' });
+  await page.locator('#releaseNotesModal').waitFor({ state: 'visible' });
+  assert.ok(await page.locator('#releaseNotesModal').getByText('پیش‌نمایش کادر تغییرات برای بررسی کاربر').isVisible(),
+    'the test-only URL flag must make the preview announcement available for manual browser review');
 
   assert.deepEqual(errors, [], 'release announcement flow must not produce browser errors');
   console.log('PASS: production-only announcement, home-screen display, per-browser acknowledgement, repeat on next release, and preview suppression');

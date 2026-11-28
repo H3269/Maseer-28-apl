@@ -1,7 +1,9 @@
 export const RELEASE_ACKNOWLEDGEMENT_KEY = 'maseer28_release_ack_v1';
 
-export function getReleaseAnnouncementId(metadata) {
-  if (!metadata || metadata.channel !== 'production'
+export function getReleaseAnnouncementId(metadata, { allowPreview = false } = {}) {
+  const allowedChannel = metadata?.channel === 'production'
+    || (allowPreview && metadata?.channel === 'preview');
+  if (!metadata || !allowedChannel
     || typeof metadata.version !== 'string'
     || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(metadata.version)
     || typeof metadata.sourceCommit !== 'string'
@@ -15,8 +17,8 @@ export function getReleaseAnnouncementId(metadata) {
   return `${metadata.version}:${metadata.sourceCommit.toLowerCase()}`;
 }
 
-export function shouldShowReleaseAnnouncement(metadata, storage = globalThis.localStorage) {
-  const releaseId = getReleaseAnnouncementId(metadata);
+export function shouldShowReleaseAnnouncement(metadata, storage = globalThis.localStorage, options = {}) {
+  const releaseId = getReleaseAnnouncementId(metadata, options);
   if (!releaseId) return false;
   try {
     return storage?.getItem(RELEASE_ACKNOWLEDGEMENT_KEY) !== releaseId;
@@ -26,8 +28,8 @@ export function shouldShowReleaseAnnouncement(metadata, storage = globalThis.loc
   }
 }
 
-export function acknowledgeReleaseAnnouncement(metadata, storage = globalThis.localStorage) {
-  const releaseId = getReleaseAnnouncementId(metadata);
+export function acknowledgeReleaseAnnouncement(metadata, storage = globalThis.localStorage, options = {}) {
+  const releaseId = getReleaseAnnouncementId(metadata, options);
   if (!releaseId || !storage) return false;
   try {
     storage.setItem(RELEASE_ACKNOWLEDGEMENT_KEY, releaseId);

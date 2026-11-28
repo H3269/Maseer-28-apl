@@ -164,7 +164,9 @@ function MainApp() {
         return response.json();
       })
       .then((metadata) => {
-        if (!cancelled && shouldShowReleaseAnnouncement(metadata)) setReleaseNotice(metadata);
+        const allowPreview = APP_CONFIG.TEST_MODE
+          && new URLSearchParams(window.location.search).get('release-notice-preview') === '1';
+        if (!cancelled && shouldShowReleaseAnnouncement(metadata, globalThis.localStorage, { allowPreview })) setReleaseNotice(metadata);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -886,7 +888,9 @@ function navigate(next) {
   }
 
   function acceptReleaseNotice() {
-    const saved = acknowledgeReleaseAnnouncement(releaseNotice);
+    const allowPreview = APP_CONFIG.TEST_MODE
+      && new URLSearchParams(window.location.search).get('release-notice-preview') === '1';
+    const saved = acknowledgeReleaseAnnouncement(releaseNotice, globalThis.localStorage, { allowPreview });
     setReleaseNotice(null);
     if (!saved) {
       showValidation(['تأیید این نسخه در حافظه این دستگاه ذخیره نشد؛ در صورت بارگذاری دوباره ممکن است پیام دوباره نمایش داده شود.'], 'ذخیره تأیید انجام نشد');
