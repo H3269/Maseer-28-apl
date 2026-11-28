@@ -55,3 +55,24 @@ test('legacy primary, assistant, navigation, and support icon overrides cannot s
   assert.match(highSpecificityContract, /html body \.app \.bottomNav button\.active \.navIcon svg,[\s\S]*?color: inherit !important/);
   assert.match(highSpecificityContract, /\.app > section\.card#support \.contactActions svg,[\s\S]*?color: inherit !important/);
 });
+
+
+test('daily next-day action renders one arrow icon without a duplicate text arrow', () => {
+  assert.match(screens, /<AppIcon name="arrow" size=\{17\} \/> رفتن به روز \{fa\(day \+ 1\)\}/);
+  assert.doesNotMatch(screens, /رفتـن به روز[^<]*→/u);
+});
+
+test('guide and about-program return actions use the shared secondary role', () => {
+  assert.match(screens, /id="howWorks"[\s\S]*?<button className="secondary" onClick=\{onBack\}>\{buttonLabel\('متوجه شدم و بازمی‌گردم'\)\}/);
+  assert.match(screens, /id="aboutProgram"[\s\S]*?<button className="secondary" onClick=\{onBack\}>\{buttonLabel\('متوجه شدم و بازمی‌گردم'\)\}/);
+});
+
+test('start-new-path actions do not inject or display a redundant arrow', () => {
+  assert.doesNotMatch(screens, /buttonLabel\('شروع مسیر تازه →'\)/);
+  assert.doesNotMatch(await readFile(new URL('../src/shared/buttonLabel.jsx', import.meta.url), 'utf8'), /\['شروع مسیر تازه', 'arrow'\]/);
+});
+
+test('library start-reading icon and label share the white primary-action foreground', () => {
+  assert.match(actionTheme, /\.app \.libraryBook button[\s\S]*?color: #FFFFFF !important/);
+  assert.match(actionTheme, /\.app \.libraryBook button svg,[\s\S]*?stroke: currentColor !important/);
+});
