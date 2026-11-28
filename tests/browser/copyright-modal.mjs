@@ -20,11 +20,15 @@ try {
 
   const modal = page.locator('#copyrightModal');
   await modal.waitFor({ state: 'visible' });
-  await assert.doesNotReject(async () => {
-    await modal.getByText('طبق قانون جبران و احترام به حقوق صاحب اثر؛', { exact: false }).waitFor();
-    await modal.getByText('ارسال کد M28 به شماره ۰۹۱۹۰۸۸۹۰۶۲', { exact: true }).waitFor();
-    await modal.getByText('ارسال کد M28 به آدرس تلگرام', { exact: true }).waitFor();
-  });
+  const noticeText = await modal.locator('.copyrightCard').innerText();
+  assert.ok(noticeText.includes('طبق قانون جبران و احترام به حقوق صاحب اثر؛'),
+    'the legal notice paragraph must be visible');
+  assert.ok(noticeText.includes('ارسال کد M28 به شماره'),
+    'the mobile contact instruction must be visible');
+  assert.ok(noticeText.includes('۰۹۱۹۰۸۸۹۰۶۲'),
+    'the contact phone number must be visible');
+  assert.ok(noticeText.includes('ارسال کد M28 به آدرس تلگرام'),
+    'the Telegram instruction must be visible');
 
   const telegram = modal.getByRole('link', { name: 'http://t.me/Hypnotherapy_admin' });
   assert.equal(await telegram.getAttribute('href'), 'http://t.me/Hypnotherapy_admin');
