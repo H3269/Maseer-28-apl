@@ -1,0 +1,28 @@
+.releaseNotesCard {
+  width: min(92vw, 560px);
+  max-height: min(84vh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: right;
+  direction: rtl;
+}
+
+.releaseNotesCard h2 {
+  margin-block: 12px 10px;
+}
+
+.releaseNotesList {
+  margin: 14px 0 22px;
+  padding-inline-start: 1.35rem;
+  text-align: right;
+}
+
+.releaseNotesList li {
+  margin-block: 8px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.releaseNotesCard > button {
+  width: 100%;
+}

@@ -108,7 +108,7 @@ jobs:
           npx playwright install-deps chromium
           npx playwright install --only-shell chromium
 
-      - name: Run focused copyright-modal browser regression
+      - name: Run focused release-announcement browser regression
         if: ${{ inputs.quick_test_deploy || contains(github.event.head_commit.message, '[quick-test]') }}
         shell: bash
         run: |
@@ -121,7 +121,8 @@ jobs:
             if [ "${attempt}" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
             sleep 2
           done
-          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/copyright-modal.mjs
+          node --test tests/releaseMetadata.test.js tests/releaseAcknowledgement.test.js
+          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/release-notes-modal.mjs
 
       - name: Run browser regression against the test build
         if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}

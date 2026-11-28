@@ -40,14 +40,27 @@ test('creates production metadata with a normalized UTC timestamp', () => {
     previousMetadata: null,
     publishedAt: '2026-11-07T12:44:47Z',
     sourceCommit: 'abc123',
+    releaseNotes: 'اصلاح خوانایی متن | بهبود نمایش نسخه',
   });
   assert.deepEqual(metadata, {
     version: '1.2.3',
     publishedAt: '2026-11-07T12:44:47.000Z',
     channel: 'production',
     sourceCommit: 'abc123',
+    releaseNotes: ['اصلاح خوانایی متن', 'بهبود نمایش نسخه'],
   });
   assert.equal(isValidReleaseMetadata(metadata), true);
+});
+
+test('requires one to eight concise user-facing release notes', () => {
+  assert.throws(() => createReleaseMetadata({
+    packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
+    sourceCommit: 'a'.repeat(40), releaseNotes: '',
+  }), /release_notes/);
+  assert.throws(() => createReleaseMetadata({
+    packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
+    sourceCommit: 'a'.repeat(40), releaseNotes: Array(9).fill('تغییر'),
+  }), /release_notes/);
 });
 
 test('accepts preview metadata without inventing a release date', () => {

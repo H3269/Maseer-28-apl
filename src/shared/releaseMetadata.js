@@ -22,7 +22,16 @@ export function nextReleaseVersion(packageVersion, previousVersion) {
   return `${previous[0]}.${previous[1]}.${previous[2] + 1}`;
 }
 
-export function createReleaseMetadata({ packageVersion, previousMetadata, publishedAt, sourceCommit }) {
+export function normalizeReleaseNotes(value) {
+  const source = Array.isArray(value) ? value : String(value ?? '').split(/[|\r\n]+/);
+  const notes = source.map((item) => String(item ?? '').trim()).filter(Boolean);
+  if (!notes.length || notes.length > 8 || notes.some((note) => note.length > 220)) {
+    throw new TypeError('release_notes_must_contain_1_to_8_items_of_at_most_220_characters');
+  }
+  return notes;
+}
+
+export function createReleaseMetadata({ packageVersion, previousMetadata, publishedAt, sourceCommit, releaseNotes }) {
   const timestamp = new Date(publishedAt);
   if (!Number.isFinite(timestamp.getTime())) throw new TypeError('published_at_must_be_valid');
   const previousVersion = previousMetadata?.version;
@@ -31,6 +40,7 @@ export function createReleaseMetadata({ packageVersion, previousMetadata, publis
     publishedAt: timestamp.toISOString(),
     channel: 'production',
     sourceCommit: typeof sourceCommit === 'string' ? sourceCommit : '',
+    releaseNotes: normalizeReleaseNotes(releaseNotes),
   };
 }
 

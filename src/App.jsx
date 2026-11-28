@@ -56,6 +56,8 @@ import { mergeDailyTextOverrides } from './features/content/dailyTextOverrides.j
 import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
 import VersionFooter from './shared/components/VersionFooter.jsx';
+import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
+import { acknowledgeReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
 const PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2';
 const DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples';
 const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
@@ -144,12 +146,29 @@ function MainApp() {
   const [copyrightOpen, setCopyrightOpen] = useState(() => {
     try { return localStorage.getItem(COPYRIGHT_KEY) !== '1'; } catch { return true; }
   });
+  const [releaseNotice, setReleaseNotice] = useState(null);
   const [readerState, setReaderState] = useState(null);
   const [preview, setPreview] = useState(null);
   const [openingBook, setOpeningBook] = useState(false);
   const libraryNeeded = screen === 'books' || screen === 'bookReader' || screen === 'dailyResult';
   const { books, loading: libraryLoading, error: libraryError, refresh: refreshLibrary } = useLibrary(libraryNeeded);
 
+  // Production release metadata is written only by the explicit Publish action.
+  // Preview builds carry channel=preview and can never open this announcement.
+  useEffect(() => {
+    let cancelled = false;
+    const url = `${import.meta.env.BASE_URL}version.json?refresh=${Date.now()}`;
+    fetch(url, { cache: 'no-store' })
+      .then((response) => {
+        if (!response.ok) throw new Error('release_metadata_unavailable');
+        return response.json();
+      })
+      .then((metadata) => {
+        if (!cancelled && shouldShowReleaseAnnouncement(metadata)) setReleaseNotice(metadata);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // Do not expose the assistant launcher until the app's core content and
   // onboarding state are ready. Load its UI chunk immediately at that point,
@@ -866,6 +885,14 @@ function navigate(next) {
     setCopyrightOpen(false);
   }
 
+  function acceptReleaseNotice() {
+    const saved = acknowledgeReleaseAnnouncement(releaseNotice);
+    setReleaseNotice(null);
+    if (!saved) {
+      showValidation(['تأیید این نسخه در حافظه این دستگاه ذخیره نشد؛ در صورت بارگذاری دوباره ممکن است پیام دوباره نمایش داده شود.'], 'ذخیره تأیید انجام نشد');
+    }
+  }
+
   if (!content || !splashLogoRevealComplete || !splashProgressComplete || loadError) return (
     <div className="app appLoading" role="status" aria-live="polite" aria-busy="true" data-content-ready={content ? 'true' : 'false'} data-reveal-complete={splashLogoRevealComplete && splashProgressComplete ? 'true' : 'false'} data-logo-reveal-complete={splashLogoRevealComplete ? 'true' : 'false'} data-progress-complete={splashProgressComplete ? 'true' : 'false'}>
       <div className="loadingBrand">
@@ -959,6 +986,7 @@ function navigate(next) {
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
       {preview && <BookPreviewModal preview={preview} onClose={() => setPreview(null)} onOpen={() => { const item = preview; setPreview(null); openBook(item.book, item.sourcePage, { day: item.day, sourcePage: item.sourcePage, reason: item.reason, sourceTitle: item.sourceTitle }); }} />}
       {copyrightOpen && <CopyrightModal onAccept={acceptCopyright} />}
+      {!copyrightOpen && !validation && ['home', 'dashboard'].includes(screen) && releaseNotice && <ReleaseNotesModal metadata={releaseNotice} onAcknowledge={acceptReleaseNotice} />}
       {validation && <ValidationModal data={validation} onClose={() => setValidation(null)} />}
       {incompleteArchiveNoticeOpen && <div className="validationModal" role="dialog" aria-modal="true" aria-labelledby="incompleteArchiveNoticeTitle"><section className="validationCard"><span className="badge">یادآوری مهم</span><h2 id="incompleteArchiveNoticeTitle">مسیر ناتمام</h2><p className="muted">{APP_CONFIG.TEST_MODE ? 'مسیر قبلی هنوز کامل نشده است؛ در نسخه آزمایشی ممکن است برای بررسی در آرشیو ذخیره شود. اگر می‌خواهی مسیر تازه‌ای آغاز کنی، پس از بستن این پیام دوباره دکمه شروع مسیر تازه را بزن.' : 'مسیر قبلی هنوز کامل نشده است؛ بنابراین در آرشیو ذخیره نمی‌شود. اگر می‌خواهی مسیر تازه‌ای آغاز کنی، پس از بستن این پیام دوباره دکمه شروع مسیر تازه را بزن.'}</p><button className="primary" onClick={closeIncompleteArchiveNotice}><AppIcon name="check" size={17} /> متوجه شدم</button></section></div>}
       {archiveResetNoticeOpen && <div className="validationModal" role="dialog" aria-modal="true" aria-labelledby="archiveResetNoticeTitle"><section className="validationCard"><span className="badge">تکمیل اطلاعات</span><h2 id="archiveResetNoticeTitle">ظرفیت آرشیو تکمیل شده است</h2><p className="muted">آرشیو به سقف {MAX_ARCHIVED_JOURNEYS} مسیر رسیده است. برای جلوگیری از حذف خودکار پاسخ‌ها و گزارش‌های حساس، مسیر تازه شروع نشد. اگر به مسیر جدید نیاز داری، ابتدا یک آرشیو مشخص را با انتخاب خودت حذف کن. مسیر فعال و سایر آرشیوها حفظ شده‌اند.</p><button className="primary" onClick={closeArchiveResetNotice}><AppIcon name="check" size={17} /> متوجه شدم</button></section></div>}

@@ -1,0 +1,38 @@
+export const RELEASE_ACKNOWLEDGEMENT_KEY = 'maseer28_release_ack_v1';
+
+export function getReleaseAnnouncementId(metadata) {
+  if (!metadata || metadata.channel !== 'production'
+    || typeof metadata.version !== 'string'
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(metadata.version)
+    || typeof metadata.sourceCommit !== 'string'
+    || !/^[a-f0-9]{40}$/i.test(metadata.sourceCommit)
+    || !Array.isArray(metadata.releaseNotes)
+    || metadata.releaseNotes.length < 1
+    || metadata.releaseNotes.length > 8
+    || metadata.releaseNotes.some((note) => typeof note !== 'string' || !note.trim() || note.length > 220)) {
+    return null;
+  }
+  return `${metadata.version}:${metadata.sourceCommit.toLowerCase()}`;
+}
+
+export function shouldShowReleaseAnnouncement(metadata, storage = globalThis.localStorage) {
+  const releaseId = getReleaseAnnouncementId(metadata);
+  if (!releaseId) return false;
+  try {
+    return storage?.getItem(RELEASE_ACKNOWLEDGEMENT_KEY) !== releaseId;
+  } catch {
+    // Fail open: a storage restriction must not hide an important release notice.
+    return true;
+  }
+}
+
+export function acknowledgeReleaseAnnouncement(metadata, storage = globalThis.localStorage) {
+  const releaseId = getReleaseAnnouncementId(metadata);
+  if (!releaseId || !storage) return false;
+  try {
+    storage.setItem(RELEASE_ACKNOWLEDGEMENT_KEY, releaseId);
+    return storage.getItem(RELEASE_ACKNOWLEDGEMENT_KEY) === releaseId;
+  } catch {
+    return false;
+  }
+}

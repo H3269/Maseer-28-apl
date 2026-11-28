@@ -7,6 +7,7 @@ import './styles/iranian-turquoise-preview.css';
 import './styles/soft-motion.css';
 import './styles/page-identity-icons.css';
 import './styles/copyright-modal-typography.css';
+import './styles/release-notes-modal.css';
 
 // Apply layout compatibility rules only inside Bale's Android WebView.
 // Telegram and ordinary browsers keep their existing DOM classes and styles.

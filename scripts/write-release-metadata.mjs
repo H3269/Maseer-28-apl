@@ -20,6 +20,7 @@ const metadata = createReleaseMetadata({
   previousMetadata,
   publishedAt: new Date(),
   sourceCommit: process.env.GITHUB_SHA || '',
+  releaseNotes: process.env.RELEASE_NOTES || '',
 });
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 fs.writeFileSync(outputPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');

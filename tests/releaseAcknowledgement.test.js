@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RELEASE_ACKNOWLEDGEMENT_KEY,
+  acknowledgeReleaseAnnouncement,
+  getReleaseAnnouncementId,
+  shouldShowReleaseAnnouncement,
+} from '../src/shared/releaseAcknowledgement.js';
+
+const firstRelease = {
+  version: '1.2.17',
+  channel: 'production',
+  publishedAt: '2026-11-29T10:00:00.000Z',
+  sourceCommit: 'a'.repeat(40),
+  releaseNotes: ['بهبود نمایش تغییرات نسخه', 'اصلاح خوانایی بخش‌های اطلاع‌رسانی'],
+};
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+  };
+}
+
+test('only a production release with a commit identity and user-facing notes can open the announcement', () => {
+  assert.equal(shouldShowReleaseAnnouncement(firstRelease, memoryStorage()), true);
+  assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, channel: 'preview' }, memoryStorage()), false);
+  assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, releaseNotes: [] }, memoryStorage()), false);
+  assert.equal(shouldShowReleaseAnnouncement({ ...firstRelease, sourceCommit: '' }, memoryStorage()), false);
+});
+
+test('acknowledgement is persisted against the exact published release identity', () => {
+  const storage = memoryStorage();
+  const releaseId = getReleaseAnnouncementId(firstRelease);
+  assert.equal(acknowledgeReleaseAnnouncement(firstRelease, storage), true);
+  assert.equal(storage.getItem(RELEASE_ACKNOWLEDGEMENT_KEY), releaseId);
+  assert.equal(shouldShowReleaseAnnouncement(firstRelease, storage), false);
+});
+
+test('a later production release is shown again after an earlier release was acknowledged', () => {
+  const storage = memoryStorage();
+  acknowledgeReleaseAnnouncement(firstRelease, storage);
+  const nextRelease = {
+    ...firstRelease,
+    version: '1.2.18',
+    sourceCommit: 'b'.repeat(40),
+    releaseNotes: ['یک اصلاح تازه'],
+  };
+  assert.notEqual(getReleaseAnnouncementId(firstRelease), getReleaseAnnouncementId(nextRelease));
+  assert.equal(shouldShowReleaseAnnouncement(nextRelease, storage), true);
+});
+
+test('a storage failure does not suppress the notice and is reported when acknowledgement cannot be saved', () => {
+  const blocked = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+  };
+  assert.equal(shouldShowReleaseAnnouncement(firstRelease, blocked), true);
+  assert.equal(acknowledgeReleaseAnnouncement(firstRelease, blocked), false);
+});
