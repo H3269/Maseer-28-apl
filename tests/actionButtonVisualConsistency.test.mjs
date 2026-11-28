@@ -21,3 +21,23 @@ test('shared action styles render a visible icon/text divider', () => {
   assert.match(styles, /\.m28ActionIcon[\s\S]*border-inline-end: 1px solid currentColor/);
   assert.match(styles, /\.m28ActionText/);
 });
+
+
+const actionTheme = await readFile(new URL('../src/styles/iranian-turquoise-preview.css', import.meta.url), 'utf8');
+
+test('primary action icons inherit the same foreground color as their labels', () => {
+  assert.match(actionTheme, /\.app button svg[\s\S]*?color: currentColor !important/);
+  assert.match(actionTheme, /\.app button\.primary[\s\S]*?color: #FFFFFF !important/);
+  assert.match(actionTheme, /\.app button\.globalAssistantLauncher[\s\S]*?color: #FFFFFF !important/);
+});
+
+test('secondary and return action icons inherit the same foreground color as their labels', () => {
+  assert.match(actionTheme, /\.app button\.secondary[\s\S]*?color: #173E62 !important/);
+  assert.match(actionTheme, /\.app button\.libraryBack[\s\S]*?color: #173E62 !important/);
+  assert.match(actionTheme, /\.app \.m28IconAction \.m28ActionIcon,[\s\S]*?color: inherit !important/);
+});
+
+test('navigation, semantic actions, and reader controls keep icon and label colors unified', () => {
+  assert.match(actionTheme, /\.app \.bottomNav button \.navIcon,[\s\S]*?\.app #dashboard \.quickAction b[\s\S]*?color: inherit !important/);
+  assert.match(actionTheme, /body #bookReader button svg[\s\S]*?color: currentColor !important/);
+});
