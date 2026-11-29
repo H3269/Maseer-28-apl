@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      quick_test_deploy:
-        description: "Run fast validation and the focused feedback-color browser check before deploying the test app"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -43,22 +37,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Run content, assistant-contract, and regression checks before publishing the test app.
-      - name: Run automated tests
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
-        run: npm test
-
-      - name: Validate content data
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
-        run: npm run validate:content
-
-      - name: Validate assistant topic registry
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
-        run: npm run validate:assistant-topics
-
-      - name: Audit content quality
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
-        run: npm run audit:content-quality
+      # All test deployments must pass the same canonical source-integrity gate.
+      - name: Run canonical integrity gates
+        run: npm run verify:integrity
 
       # Deliberately build with the repository's test defaults:
       # TEST_MODE=true and TIME_LOCK_ENABLED=false.
@@ -90,7 +71,6 @@ jobs:
           NODE
 
       - name: Prepare canonical reader parity baseline
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -119,8 +99,6 @@ jobs:
           test -s dist/test-fixtures/readerEngine-baseline.js
           node --check dist/test-fixtures/readerEngine-baseline.js
 
-      # A quick manual deploy is available after the PR's focused checks pass.
-      # It keeps the targeted feedback browser test but skips unrelated long-running stress suites.
       - name: Install pinned Playwright browser runner
         run: npm install --no-save --package-lock=false playwright@1.65.1
 
@@ -131,66 +109,8 @@ jobs:
           npx playwright install-deps chromium
           npx playwright install --only-shell chromium
 
-      - name: Run focused release-announcement browser regression
-        if: ${{ inputs.quick_test_deploy || contains(github.event.head_commit.message, '[quick-test]') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:4173/Maseer28-V1/ > /dev/null; then break; fi
-            if [ "${attempt}" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
-            sleep 2
-          done
-          node --test tests/releaseMetadata.test.js tests/releaseAcknowledgement.test.js tests/releaseNotesGenerator.test.js
-          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/release-notes-modal.mjs
-
-      - name: Run browser regression against the test build
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:4173/Maseer28-V1/ > /dev/null; then
-              break
-            fi
-            if [ "${attempt}" -eq 40 ]; then
-              cat /tmp/path28-preview.log
-              exit 1
-            fi
-            sleep 2
-          done
-          export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
-          mkdir -p /tmp/path28-browser-logs
-          browser_test_status=0
-          if printf '%s\0' tests/browser/*.mjs | xargs -0 -P 3 -I '{}' bash -c '
-            script="$1"
-            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            {
-              echo "Running $script"
-              node "$script"
-            } > "$log_file" 2>&1
-          ' _ '{}'; then
-            browser_test_status=0
-          else
-            browser_test_status=$?
-          fi
-          for script in tests/browser/*.mjs; do
-            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            echo "===== $script ====="
-            if [ -f "$log_file" ]; then
-              cat "$log_file"
-            else
-              echo "No log was produced for $script."
-              browser_test_status=1
-            fi
-          done
-          exit "$browser_test_status"
+      - name: Run canonical browser regression
+        run: npm run test:browser
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
