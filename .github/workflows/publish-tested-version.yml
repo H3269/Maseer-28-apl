@@ -55,8 +55,11 @@ jobs:
           cache: npm
           cache-dependency-path: test-source/package-lock.json
 
-      # Validate the checked-out main commit directly. Publication has no
-      # dependency on a separate validation workflow or its workflow filename.
+      - name: Install dependencies
+        working-directory: test-source
+        run: npm ci
+
+      # Validate the checked-out commit directly; no separate workflow dependency.
       - name: Run canonical integrity gates on the exact release source
         working-directory: test-source
         run: npm run verify:integrity
