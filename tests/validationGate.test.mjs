@@ -34,7 +34,7 @@ test('release browser checks use headless-only Chromium, isolated sequential exe
   assert.doesNotMatch(publishWorkflow, /xargs|printf '%s\\\\0'/);
   assert.match(publishWorkflow, /timeout_seconds=900/);
   assert.match(publishWorkflow, /timeout --signal=TERM --kill-after=20s/);
-  assert.match(publishWorkflow, /failed_tests\+\+=\("\$script"\)/);
+  assert.match(publishWorkflow, /failed_tests\+=\("\$script"\)/);
   assert.match(publishWorkflow, /Browser regression failures/);
   assert.match(publishWorkflow, /exit 1/);
   assert.match(publishWorkflow, /cat "\$log_file"/);
