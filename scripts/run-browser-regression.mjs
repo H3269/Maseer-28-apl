@@ -41,21 +41,28 @@ function startPreviewServer() {
     cwd: root,
     env: process.env,
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
     shell: process.platform === 'win32' && invocation.command.endsWith('.cmd'),
   });
   const stdout = [];
   const stderr = [];
+  let spawnError = null;
+  child.on('error', (error) => { spawnError = error; });
   collectOutput(child.stdout, stdout);
   collectOutput(child.stderr, stderr);
   return {
     child,
     getLog: () => stdout.join('') + stderr.join(''),
+    getSpawnError: () => spawnError,
   };
 }
 
 async function waitForPreview(server) {
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    if (server.child.exitCode !== null) {
+    if (server.getSpawnError()) {
+      throw new Error(`Preview server could not start: ${server.getSpawnError().message}\n${server.getLog()}`);
+    }
+    if (server.child.exitCode !== null || server.child.signalCode !== null) {
       throw new Error(`Preview server exited before becoming ready.\n${server.getLog()}`);
     }
     try {
@@ -84,6 +91,7 @@ function runBrowserTest(filePath, policy) {
       cwd: root,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
     });
     const stdout = [];
     const stderr = [];
@@ -94,8 +102,8 @@ function runBrowserTest(filePath, policy) {
     let killTimer;
     const timeout = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
-      killTimer = setTimeout(() => child.kill('SIGKILL'), 20_000);
+      terminateProcessTree(child, 'SIGTERM');
+      killTimer = setTimeout(() => terminateProcessTree(child, 'SIGKILL'), 20_000);
     }, policy.timeoutMs);
 
     child.on('error', (error) => {
@@ -122,14 +130,24 @@ function runBrowserTest(filePath, policy) {
   });
 }
 
+function terminateProcessTree(child, signal) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch {
+    try { child.kill(signal); } catch { /* The process may already have exited. */ }
+  }
+}
+
 async function stopPreviewServer(server) {
-  if (!server || server.child.exitCode !== null) return;
-  server.child.kill('SIGTERM');
+  if (!server || server.child.exitCode !== null || server.child.signalCode !== null) return;
+  terminateProcessTree(server.child, 'SIGTERM');
   await Promise.race([
     new Promise((resolve) => server.child.once('close', resolve)),
     new Promise((resolve) => setTimeout(resolve, 5_000)),
   ]);
-  if (server.child.exitCode === null) server.child.kill('SIGKILL');
+  terminateProcessTree(server.child, 'SIGKILL');
 }
 
 async function main() {
