@@ -41,6 +41,8 @@ test('Telegram publication validates the exact checked-out source before accessi
   const destinationPosition = publishWorkflow.indexOf('Checkout Telegram repository');
   assert.ok(validationPosition >= 0 && destinationPosition > validationPosition);
   assert.match(publishWorkflow, /persist-credentials: false/);
+  assert.match(publishWorkflow, /group: publish-path28-telegram-\\$\\{\\{ github\\.event_name == 'pull_request' && github\\.event\\.pull_request\\.number \\|\\| github\\.ref \\}\\}/);
+  assert.match(publishWorkflow, /cancel-in-progress: \\$\\{\\{ github\\.event_name == 'pull_request' \\}\\}/);
   assert.match(publishWorkflow, /if: \$\{\{ needs\.validate-and-test\.result == 'success' && github\.event_name == 'workflow_dispatch' && inputs\.publish == 'publish' && github\.ref == 'refs\/heads\/main' \}\}/);
 });
 
