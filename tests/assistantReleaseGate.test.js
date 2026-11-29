@@ -12,6 +12,7 @@ const topicRegistry = JSON.parse(await readFile(new URL('../public/assistant/kno
 const catalogSchema = JSON.parse(await readFile(new URL('../public/assistant/schemas/knowledge-catalog.v1.schema.json', import.meta.url), 'utf8'));
 const knowledgeCatalog = JSON.parse(await readFile(new URL('../public/assistant/knowledge/items.v1.json', import.meta.url), 'utf8'));
 const publishWorkflow = await readFile(new URL('../.github/workflows/publish-tested-version.yml', import.meta.url), 'utf8');
+const integrityRunner = await readFile(new URL('../scripts/run-integrity-gates.mjs', import.meta.url), 'utf8');
 
 
 test('global assistant launcher is mounted across navigable screens, including support', async () => {
@@ -84,10 +85,14 @@ test('production publication does not depend on review metadata', () => {
   assert.doesNotMatch(publishWorkflow, /assert:production-content/);
   assert.doesNotMatch(publishWorkflow, /expert approval|specialist approval|reviewer approval/i);
   assert.doesNotMatch(publishWorkflow, /validate-content\.yml|assert-validation-run\.mjs/);
-  for (const command of ['npm run validate:content', 'npm run validate:assistant-topics', 'npm test', 'npm run build -- --base=/Maseer28-V1/']) {
-    assert.ok(publishWorkflow.includes(command), `release workflow must run its own ${command} gate`);
-  }
-  assert.match(publishWorkflow, /tests\/browser\/\*\.mjs/);
+  assert.match(publishWorkflow, /npm run verify:integrity/);
+  assert.match(publishWorkflow, /npm run build -- --base=\/Maseer28-V1\//);
+  assert.match(publishWorkflow, /npm run test:browser/);
+  assert.match(publishWorkflow, /npm ci/);
+  assert.match(integrityRunner, /args: \['test'\]/);
+  assert.match(integrityRunner, /args: \['run', 'validate:content'\]/);
+  assert.match(integrityRunner, /args: \['run', 'validate:assistant-topics'\]/);
+  assert.match(integrityRunner, /args: \['run', 'audit:content-quality'\]/);
   assert.match(publishWorkflow, /npm run prepare:production/);
 });
 
@@ -186,7 +191,8 @@ test('V1 test deployment is main-only, test-mode, and separate from manual Teleg
   const testDeployWorkflow = await readFile(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   assert.match(testDeployWorkflow, /on:\s+push:\s+branches: \[main\]/, 'the browser preview deploys automatically only from main');
   assert.doesNotMatch(testDeployWorkflow, /^\s+pull_request:/m, 'pull requests must not deploy the public test preview');
-  assert.match(testDeployWorkflow, /run: npm test/, 'tests must pass before the preview is built');
+  assert.match(testDeployWorkflow, /run: npm run verify:integrity/, 'all integrity checks must pass before the preview is built');
+  assert.match(testDeployWorkflow, /run: npm run test:browser/, 'all browser regressions must pass before the preview is deployed');
   assert.match(testDeployWorkflow, /npm run build -- --base=\/Maseer28-V1\//, 'the preview uses the repository Pages base path');
   assert.match(testDeployWorkflow, /TEST_MODE=true|test defaults|TEST_MODE:\\s*true/i, 'the deployment remains a test build');
   assert.doesNotMatch(testDeployWorkflow, /prepare-production-build|telegram-site|TELEGRAM_BOT_TOKEN|publish-tested-version/, 'the preview workflow must not prepare or publish a production Telegram build');
