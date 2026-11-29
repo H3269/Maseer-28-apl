@@ -9,6 +9,10 @@ const checks = [
     args: ['test'],
   },
   {
+    name: 'Cloudflare Worker integration and security tests',
+    args: ['run', 'test:workers'],
+  },
+  {
     name: 'Daily content structure and safety validation',
     args: ['run', 'validate:content'],
   },
