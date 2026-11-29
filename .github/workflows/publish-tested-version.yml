@@ -248,6 +248,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: test-source
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Download tested production build
