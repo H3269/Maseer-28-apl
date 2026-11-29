@@ -16,7 +16,8 @@
     "audit:content-template-sample": "node scripts/audit-content-template-sample.mjs",
     "prebuild": "node scripts/prepare-library-cover-thumbnails.mjs && node scripts/prepare-splash-logo.mjs",
     "verify:integrity": "node scripts/run-integrity-gates.mjs",
-    "test:browser": "node scripts/run-browser-regression.mjs"
+    "test:browser": "node scripts/run-browser-regression.mjs",
+    "test:workers": "node --test --test-concurrency=1 tests/workers/*.integration.mjs"
   },
   "dependencies": {
     "react": "18.3.1",
