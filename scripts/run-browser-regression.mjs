@@ -122,12 +122,14 @@ function runBrowserTest(filePath, policy) {
       clearTimeout(timeout);
       if (killTimer) clearTimeout(killTimer);
       const output = stdout.join('') + stderr.join('');
+      const timeoutMessage = timedOut
+        ? `Timed out after ${Math.round(policy.timeoutMs / 1000)} seconds (signal: ${signal || 'none'}).`
+        : null;
       resolve({
         ok: !timedOut && code === 0,
-        output: timedOut
-          ? `Timed out after ${Math.round(policy.timeoutMs / 1000)} seconds (signal: ${signal || 'none'}).\n${output}`
-          : output,
+        output: timeoutMessage ? `${timeoutMessage}\n${output}` : output,
         outputStreamed: true,
+        timeoutMessage,
         exitCode: code,
         signal,
       });
@@ -179,6 +181,7 @@ async function main() {
       const logPath = path.join(logDirectory, `${fileName}.log`);
       await writeFile(logPath, result.output, 'utf8');
       if (result.output && !result.outputStreamed) process.stdout.write(result.output);
+      if (result.timeoutMessage) process.stderr.write(`${result.timeoutMessage}\n`);
       if (!result.ok) {
         failures.push({ fileName, logPath, exitCode: result.exitCode });
         process.stderr.write(`FAILED: ${fileName}; full log: ${logPath}\n`);
