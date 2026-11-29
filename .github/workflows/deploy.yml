@@ -17,7 +17,7 @@ concurrency:
 jobs:
   deploy-test-app:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry_1.outputs.page_url || steps.deployment_retry_2.outputs.page_url }}
