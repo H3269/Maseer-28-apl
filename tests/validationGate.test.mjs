@@ -23,7 +23,7 @@ test('all existing release paths use the same canonical integrity and browser ga
   }
   assert.equal(pkg.scripts['verify:integrity'], 'node scripts/run-integrity-gates.mjs');
   assert.equal(pkg.scripts['test:browser'], 'node scripts/run-browser-regression.mjs');
-  assert.equal(pkg.scripts['test:workers'], 'node --test --test-concurrency=1 tests/workers/*.integration.mjs');
+  assert.equal(pkg.scripts['test:workers'], 'node --test --test-concurrency=1 tests/workers/assistantBootstrap.integration.mjs tests/workers/replayMarker.integration.mjs tests/workers/semanticConversation.integration.mjs');
   assert.match(await read('../scripts/run-integrity-gates.mjs'), /args: \['run', 'test:workers'\]/);
 });
 
