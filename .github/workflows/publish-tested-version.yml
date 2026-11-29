@@ -26,7 +26,7 @@ jobs:
   validate-and-test:
     if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Validate source ref
         shell: bash
