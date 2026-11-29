@@ -2,40 +2,56 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
-const publishWorkflow = await fs.readFile(
-  new URL('../.github/workflows/publish-tested-version.yml', import.meta.url),
-  'utf8',
-);
+const read = async (path) => fs.readFile(new URL(path, import.meta.url), 'utf8');
+const [deployWorkflow, browserWorkflow, publishWorkflow, packageJson] = await Promise.all([
+  read('../.github/workflows/deploy.yml'),
+  read('../.github/workflows/browser-regression.yml'),
+  read('../.github/workflows/publish-tested-version.yml'),
+  read('../package.json'),
+]);
+const pkg = JSON.parse(packageJson);
 
-test('Telegram publication validates the exact checked-out source without a separate workflow dependency', () => {
-  assert.doesNotMatch(publishWorkflow, /validate-content\.yml|assert-validation-run\.mjs/);
-  assert.match(publishWorkflow, /ref: \$\{\{ github\.sha \}\}/);
-  assert.match(publishWorkflow, /npm run validate:content/);
-  assert.match(publishWorkflow, /npm run validate:assistant-topics/);
-  assert.match(publishWorkflow, /npm test/);
-  assert.match(publishWorkflow, /npm run build -- --base=\/Maseer28-V1\//);
-  assert.match(publishWorkflow, /tests\/browser\/\*\.mjs/);
-  assert.match(publishWorkflow, /\"sw\.js\"/);
-  assert.match(publishWorkflow, /dist\/sw\.js telegram-site\/sw\.js/);
-  assert.match(publishWorkflow, /version\.json sw\.js/);
+test('all existing release paths use the same canonical integrity and browser gates', () => {
+  for (const [name, workflow] of [
+    ['Pages test deployment', deployWorkflow],
+    ['PR browser regression', browserWorkflow],
+    ['Telegram/Bale release preflight', publishWorkflow],
+  ]) {
+    assert.match(workflow, /npm run verify:integrity/, name);
+    assert.match(workflow, /npm run test:browser/, name);
+    assert.doesNotMatch(workflow, /xargs|printf '%s\\0'/, name);
+  }
+  assert.equal(pkg.scripts['verify:integrity'], 'node scripts/run-integrity-gates.mjs');
+  assert.equal(pkg.scripts['test:browser'], 'node scripts/run-browser-regression.mjs');
 });
 
-test('release validation happens before the Telegram destination secret is used', () => {
-  const validationPosition = publishWorkflow.indexOf('Install dependencies and validate release source');
+test('test deployment cannot bypass the full integrity gate with a quick-test switch', () => {
+  assert.match(deployWorkflow, /branches: \[main\]/);
+  assert.doesNotMatch(deployWorkflow, /quick_test_deploy|\[quick-test\]/);
+  assert.match(deployWorkflow, /Run canonical integrity gates/);
+  assert.match(deployWorkflow, /Run canonical browser regression/);
+});
+
+test('Telegram publication validates the exact checked-out source before accessing destination credentials', () => {
+  assert.match(publishWorkflow, /ref: \$\{\{ github\.sha \}\}/);
+  const validationPosition = publishWorkflow.indexOf('Run canonical integrity gates on the exact release source');
   const destinationPosition = publishWorkflow.indexOf('Checkout Telegram repository');
   assert.ok(validationPosition >= 0 && destinationPosition > validationPosition);
   assert.match(publishWorkflow, /persist-credentials: false/);
+  assert.match(publishWorkflow, /if: \$\{\{ needs\.validate-and-test\.result == 'success' && github\.event_name == 'workflow_dispatch' && inputs\.publish == 'publish' && github\.ref == 'refs\/heads\/main' \}\}/);
 });
 
-test('release browser checks use headless-only Chromium, isolated sequential execution, bounded timeouts, and failure aggregation', () => {
+test('release browser runner is installed as a pinned, headless-only dependency', () => {
+  assert.match(publishWorkflow, /playwright@1\.65\.1/);
   assert.match(publishWorkflow, /playwright install-deps chromium/);
   assert.match(publishWorkflow, /playwright install --only-shell chromium/);
-  assert.match(publishWorkflow, /for script in "\$\{browser_tests\[@\]\}"; do/);
-  assert.doesNotMatch(publishWorkflow, /xargs|printf '%s\\\\0'/);
-  assert.match(publishWorkflow, /timeout_seconds=900/);
-  assert.match(publishWorkflow, /timeout --signal=TERM --kill-after=20s/);
-  assert.match(publishWorkflow, /failed_tests\+=\("\$script"\)/);
-  assert.match(publishWorkflow, /Browser regression failures/);
-  assert.match(publishWorkflow, /exit 1/);
-  assert.match(publishWorkflow, /cat "\$log_file"/);
+  assert.match(publishWorkflow, /npm run test:browser/);
+});
+
+test('production artifact is checked against an explicit allowlist before publication', () => {
+  assert.match(publishWorkflow, /Verify build output allowlist/);
+  assert.match(publishWorkflow, /Unexpected build output entries/);
+  assert.match(publishWorkflow, /Required build output entries missing/);
+  assert.match(publishWorkflow, /dist\/sw\.js telegram-site\/sw\.js/);
+  assert.match(publishWorkflow, /version\.json sw\.js/);
 });
