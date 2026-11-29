@@ -20,13 +20,16 @@ function npmInvocation(args) {
   };
 }
 
-function collectOutput(stream, chunks) {
+function collectOutput(stream, chunks, liveOutput = null) {
   stream.setEncoding('utf8');
+  let retainedCharacters = 0;
   stream.on('data', (chunk) => {
     chunks.push(chunk);
-    while (chunks.reduce((total, item) => total + item.length, 0) > 4_000_000) {
-      chunks.shift();
+    retainedCharacters += chunk.length;
+    while (retainedCharacters > 4_000_000 && chunks.length > 1) {
+      retainedCharacters -= chunks.shift().length;
     }
+    if (liveOutput) liveOutput.write(chunk);
   });
 }
 
@@ -95,8 +98,8 @@ function runBrowserTest(filePath, policy) {
     });
     const stdout = [];
     const stderr = [];
-    collectOutput(child.stdout, stdout);
-    collectOutput(child.stderr, stderr);
+    collectOutput(child.stdout, stdout, process.stdout);
+    collectOutput(child.stderr, stderr, process.stderr);
 
     let timedOut = false;
     let killTimer;
@@ -112,6 +115,7 @@ function runBrowserTest(filePath, policy) {
       resolve({
         ok: false,
         output: `Could not start test: ${error.message}\n${stdout.join('')}${stderr.join('')}`,
+        outputStreamed: false,
       });
     });
     child.on('close', (code, signal) => {
@@ -123,6 +127,7 @@ function runBrowserTest(filePath, policy) {
         output: timedOut
           ? `Timed out after ${Math.round(policy.timeoutMs / 1000)} seconds (signal: ${signal || 'none'}).\n${output}`
           : output,
+        outputStreamed: true,
         exitCode: code,
         signal,
       });
@@ -173,7 +178,7 @@ async function main() {
       const result = await runBrowserTest(filePath, policy);
       const logPath = path.join(logDirectory, `${fileName}.log`);
       await writeFile(logPath, result.output, 'utf8');
-      if (result.output) process.stdout.write(result.output);
+      if (result.output && !result.outputStreamed) process.stdout.write(result.output);
       if (!result.ok) {
         failures.push({ fileName, logPath, exitCode: result.exitCode });
         process.stderr.write(`FAILED: ${fileName}; full log: ${logPath}\n`);
