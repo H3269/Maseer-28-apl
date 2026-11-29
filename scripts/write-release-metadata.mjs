@@ -13,7 +13,7 @@ let previousCommit = previousMetadata?.sourceCommit;
 
 function hasCommit(commit) {
   try {
-    execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${commit}^{commit}`], { stdio: 'ignore' });
+    execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', \`\${commit}^{commit}\`], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
@@ -26,7 +26,7 @@ function resolveCommitFromPublicationDate() {
     throw new Error('last_published_version_has_no_source_commit_or_valid_publication_date');
   }
   const cutoff = new Date(publishedAt).toISOString();
-  return execFileSync('git', ['-C', sourceRoot, 'log', '--first-parent', `--before=${cutoff}`, '-1', '--format=%H'], { encoding: 'utf8' }).trim();
+  return execFileSync('git', ['-C', sourceRoot, 'log', '--first-parent', \`--before=\${cutoff}\`, '-1', '--format=%H'], { encoding: 'utf8' }).trim();
 }
 
 if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) {
@@ -64,11 +64,11 @@ try {
   throw new Error('last_published_source_commit_is_not_an_ancestor_of_the_tested_source; refusing_to_generate_an_unreliable_release_diff');
 }
 
-const diff = execFileSync('git', ['-C', sourceRoot, 'diff', '--name-status', '--find-renames', `${previousCommit}...${sourceCommit}`], { encoding: 'utf8' });
-const changedFiles = diff.split(/\\r?\\n/).filter(Boolean).map(line => { const [status, ...paths] = line.split('\\t'); return { status, path: paths.at(-1) || '' }; });
-const commitSubjects = execFileSync('git', ['-C', sourceRoot, 'log', '--format=%s', `${previousCommit}..${sourceCommit}`], { encoding: 'utf8' }).split(/\\r?\\n/).filter(Boolean);
+const diff = execFileSync('git', ['-C', sourceRoot, 'diff', '--name-status', '--find-renames', \`\${previousCommit}...\${sourceCommit}\`], { encoding: 'utf8' });
+const changedFiles = diff.split(/\r?\n/).filter(Boolean).map(line => { const [status, ...paths] = line.split('\t'); return { status, path: paths.at(-1) || '' }; });
+const commitSubjects = execFileSync('git', ['-C', sourceRoot, 'log', '--format=%s', \`\${previousCommit}..\${sourceCommit}\`], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
 const releaseNotes = generateReleaseNotes({ changedFiles, commitSubjects });
 const metadata = createReleaseMetadata({ packageVersion: packageJson.version, previousMetadata, publishedAt: new Date(), sourceCommit, releaseNotes });
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-fs.writeFileSync(outputPath, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
-process.stdout.write(`Prepared release metadata ${metadata.version}; ${releaseNotes.length} user-facing note(s)\\n`);
+fs.writeFileSync(outputPath, \`\${JSON.stringify(metadata, null, 2)}\n\`, 'utf8');
+process.stdout.write(\`Prepared release metadata \${metadata.version}; \${releaseNotes.length} user-facing note(s)\n\`);
