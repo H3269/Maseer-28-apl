@@ -37,23 +37,18 @@ const sourceCommit = process.env.GITHUB_SHA || execFileSync('git', ['-C', source
 if (!/^[a-f0-9]{40}$/i.test(previousCommit || '')) throw new Error('could_not_resolve_last_published_source_commit_from_release_metadata_and_history');
 if (!/^[a-f0-9]{40}$/i.test(sourceCommit)) throw new Error('current_source_commit_is_invalid');
 
-// A published source commit can still exist on GitHub without being reachable
-// from the checked-out main history (for example, after history was rewritten).
-// Fetch that exact object before computing the release diff; never silently
-// replace a valid published baseline with a different commit.
+// The published source commit may exist on GitHub but be absent from this
+// checkout's object database. Fetch that exact baseline before diffing.
 if (!hasCommit(previousCommit)) {
   try {
     execFileSync('git', ['-C', sourceRoot, 'fetch', '--no-tags', 'origin', previousCommit], { stdio: 'inherit' });
   } catch {
-    // The guarded date-based fallback below is used only if the exact object
-    // cannot be fetched and a valid publication timestamp is available.
+    // Keep the release blocked: substituting a date-derived baseline for a
+    // valid published SHA could create inaccurate or duplicate release notes.
   }
 }
 if (!hasCommit(previousCommit)) {
-  previousCommit = resolveCommitFromPublicationDate();
-}
-if (!/^[a-f0-9]{40}$/i.test(previousCommit || '') || !hasCommit(previousCommit)) {
-  throw new Error('last_published_source_commit_unavailable_and_date_fallback_failed');
+  throw new Error('last_published_source_commit_not_available_locally_or_fetchable_from_origin; refusing_to_generate_an_unreliable_release_diff');
 }
 
 const actualHead = execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
