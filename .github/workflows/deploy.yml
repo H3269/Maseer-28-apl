@@ -207,7 +207,7 @@ jobs:
 
           if [ "${#failed_tests[@]}" -gt 0 ]; then
             echo "Browser regression failures (${#failed_tests[@]}/${#browser_tests[@]}):"
-            printf ' - %s\\n' "${failed_tests[@]}"
+            printf ' - %s\n' "${failed_tests[@]}"
             exit 1
           fi
           echo "PASS: all ${#browser_tests[@]} browser regression scripts completed successfully."
