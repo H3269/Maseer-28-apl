@@ -17,7 +17,7 @@
     "prebuild": "node scripts/prepare-library-cover-thumbnails.mjs && node scripts/prepare-splash-logo.mjs",
     "verify:integrity": "node scripts/run-integrity-gates.mjs",
     "test:browser": "node scripts/run-browser-regression.mjs",
-    "test:workers": "node --test --test-concurrency=1 tests/workers/*.integration.mjs"
+    "test:workers": "node --test --test-concurrency=1 tests/workers/assistantBootstrap.integration.mjs tests/workers/replayMarker.integration.mjs tests/workers/semanticConversation.integration.mjs"
   },
   "dependencies": {
     "react": "18.3.1",
