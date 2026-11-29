@@ -27,11 +27,15 @@ test('release validation happens before the Telegram destination secret is used'
   assert.match(publishWorkflow, /persist-credentials: false/);
 });
 
-test('release browser checks use headless-only Chromium and bounded parallel execution with failure propagation', () => {
+test('release browser checks use headless-only Chromium, isolated sequential execution, bounded timeouts, and failure aggregation', () => {
   assert.match(publishWorkflow, /playwright install-deps chromium/);
   assert.match(publishWorkflow, /playwright install --only-shell chromium/);
-  assert.match(publishWorkflow, /xargs -0 -P 3/);
-  assert.match(publishWorkflow, /browser_test_status=\$\?/);
-  assert.match(publishWorkflow, /exit "\$browser_test_status"/);
+  assert.match(publishWorkflow, /for script in "\$\{browser_tests\[@\]\}"; do/);
+  assert.doesNotMatch(publishWorkflow, /xargs|printf '%s\\\\0'/);
+  assert.match(publishWorkflow, /timeout_seconds=900/);
+  assert.match(publishWorkflow, /timeout --signal=TERM --kill-after=20s/);
+  assert.match(publishWorkflow, /failed_tests\+\+=\("\$script"\)/);
+  assert.match(publishWorkflow, /Browser regression failures/);
+  assert.match(publishWorkflow, /exit 1/);
   assert.match(publishWorkflow, /cat "\$log_file"/);
 });
