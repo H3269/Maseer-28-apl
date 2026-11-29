@@ -65,7 +65,7 @@ jobs:
           if (metadata.channel !== 'preview') throw new Error('Expected preview release metadata.');
           if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) throw new Error('Invalid GITHUB_SHA.');
           metadata.sourceCommit = sourceCommit.toLowerCase();
-          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\\n`, 'utf8');
+          writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
           NODE
 
       - name: Prepare canonical reader parity baseline
@@ -167,7 +167,7 @@ jobs:
 
           if [ "${#failed_tests[@]}" -gt 0 ]; then
             echo "Browser regression failures (${#failed_tests[@]}/${#browser_tests[@]}):"
-            printf ' - %s\\n' "${failed_tests[@]}"
+            printf ' - %s\n' "${failed_tests[@]}"
             exit 1
           fi
           echo "PASS: all ${#browser_tests[@]} browser regression scripts completed successfully."
