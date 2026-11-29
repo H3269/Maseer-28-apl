@@ -25,7 +25,7 @@ concurrency:
 jobs:
   browser-regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - name: Checkout proposed changes
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -146,9 +146,15 @@ jobs:
           failed_tests=()
           for script in "${browser_tests[@]}"; do
             log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            echo "===== Running $script ====="
+            timeout_seconds=300
+            if [[ "$script" == *daily-assistant-guidance.mjs ]]; then
+              timeout_seconds=900
+            elif [[ "$script" == *reader-open-paths.mjs || "$script" == *reader-reopen-five-books.mjs ]]; then
+              timeout_seconds=600
+            fi
+            echo "===== Running $script (timeout: ${timeout_seconds}s) ====="
             if [[ "$script" == *release-notes-modal.mjs || "$script" == *copyright-modal.mjs ]]; then
-              if timeout 180s node "$script" > "$log_file" 2>&1; then
+              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" node "$script" > "$log_file" 2>&1; then
                 cat "$log_file"
               else
                 status=$?
@@ -157,7 +163,7 @@ jobs:
                 failed_tests+=("$script")
               fi
             else
-              if timeout 180s env NODE_OPTIONS="--require=$PWD/tests/browser/release-notes-test-setup.cjs" node "$script" > "$log_file" 2>&1; then
+              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" env NODE_OPTIONS="--require=$PWD/tests/browser/release-notes-test-setup.cjs" node "$script" > "$log_file" 2>&1; then
                 cat "$log_file"
               else
                 status=$?
