@@ -166,31 +166,52 @@ jobs:
             sleep 2
           done
           export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
+          export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
           mkdir -p /tmp/path28-browser-logs
-          browser_test_status=0
-          if printf '%s\0' tests/browser/*.mjs | xargs -0 -P 3 -I '{}' bash -c '
-            script="$1"
-            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            {
-              echo "Running $script"
-              node "$script"
-            } > "$log_file" 2>&1
-          ' _ '{}'; then
-            browser_test_status=0
-          else
-            browser_test_status=$?
+          shopt -s nullglob
+          browser_tests=(tests/browser/*.mjs)
+          if [ "${#browser_tests[@]}" -eq 0 ]; then
+            echo "No browser regression scripts were found."
+            exit 1
           fi
-          for script in tests/browser/*.mjs; do
+
+          failed_tests=()
+          for script in "${browser_tests[@]}"; do
             log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            echo "===== $script ====="
-            if [ -f "$log_file" ]; then
-              cat "$log_file"
+            timeout_seconds=300
+            if [[ "$script" == *daily-assistant-guidance.mjs ]]; then
+              timeout_seconds=900
+            elif [[ "$script" == *reader-open-paths.mjs || "$script" == *reader-reopen-five-books.mjs ]]; then
+              timeout_seconds=600
+            fi
+            echo "===== Running $script (timeout: ${timeout_seconds}s) ====="
+            if [[ "$script" == *release-notes-modal.mjs || "$script" == *copyright-modal.mjs ]]; then
+              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" node "$script" > "$log_file" 2>&1; then
+                cat "$log_file"
+              else
+                status=$?
+                cat "$log_file"
+                echo "FAILED: $script (exit $status)"
+                failed_tests+=("$script")
+              fi
             else
-              echo "No log was produced for $script."
-              browser_test_status=1
+              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" env NODE_OPTIONS="--require=$PWD/tests/browser/release-notes-test-setup.cjs" node "$script" > "$log_file" 2>&1; then
+                cat "$log_file"
+              else
+                status=$?
+                cat "$log_file"
+                echo "FAILED: $script (exit $status)"
+                failed_tests+=("$script")
+              fi
             fi
           done
-          exit "$browser_test_status"
+
+          if [ "${#failed_tests[@]}" -gt 0 ]; then
+            echo "Browser regression failures (${#failed_tests[@]}/${#browser_tests[@]}):"
+            printf ' - %s\\n' "${failed_tests[@]}"
+            exit 1
+          fi
+          echo "PASS: all ${#browser_tests[@]} browser regression scripts completed successfully."
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
