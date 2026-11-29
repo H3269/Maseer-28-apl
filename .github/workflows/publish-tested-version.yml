@@ -57,16 +57,9 @@ jobs:
 
       # Validate the checked-out main commit directly. Publication has no
       # dependency on a separate validation workflow or its workflow filename.
-      - name: Install dependencies and validate release source
+      - name: Run canonical integrity gates on the exact release source
         working-directory: test-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run validate:content
-          npm run validate:assistant-topics
-          npm run audit:content-quality
-          npm test
+        run: npm run verify:integrity
 
       - name: Build test version for browser regression
         working-directory: test-source
@@ -133,79 +126,9 @@ jobs:
           npx playwright install-deps chromium
           npx playwright install --only-shell chromium
 
-      - name: Run browser regression against the test build
+      - name: Run canonical browser regression against the exact tested build
         working-directory: test-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-
-          preview_ready=false
-          for attempt in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:4173/Maseer28-V1/ > /dev/null; then
-              preview_ready=true
-              break
-            fi
-            if ! kill -0 "$preview_pid" 2>/dev/null; then
-              cat /tmp/path28-preview.log
-              exit 1
-            fi
-            sleep 2
-          done
-          if [ "$preview_ready" != true ]; then
-            cat /tmp/path28-preview.log
-            echo "Preview server did not become ready within 80 seconds."
-            exit 1
-          fi
-          export PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/
-
-          mkdir -p /tmp/path28-browser-logs
-          shopt -s nullglob
-          browser_tests=(tests/browser/*.mjs)
-          if [ "${#browser_tests[@]}" -eq 0 ]; then
-            echo "No browser regression scripts were found."
-            exit 1
-          fi
-
-          failed_tests=()
-          for script in "${browser_tests[@]}"; do
-            log_file="/tmp/path28-browser-logs/$(basename "$script").log"
-            timeout_seconds=300
-            if [[ "$script" == *daily-assistant-guidance.mjs ]]; then
-              timeout_seconds=900
-            elif [[ "$script" == *reader-open-paths.mjs || "$script" == *reader-reopen-five-books.mjs ]]; then
-              timeout_seconds=600
-            fi
-            echo "===== Running $script (timeout: ${timeout_seconds}s) ====="
-            if [[ "$script" == *release-notes-modal.mjs || "$script" == *copyright-modal.mjs ]]; then
-              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" node "$script" > "$log_file" 2>&1; then
-                cat "$log_file"
-              else
-                status=$?
-                cat "$log_file"
-                echo "FAILED: $script (exit $status)"
-                failed_tests+=("$script")
-              fi
-            else
-              if timeout --signal=TERM --kill-after=20s "${timeout_seconds}s" env NODE_OPTIONS="--require=$PWD/tests/browser/release-notes-test-setup.cjs" node "$script" > "$log_file" 2>&1; then
-                cat "$log_file"
-              else
-                status=$?
-                cat "$log_file"
-                echo "FAILED: $script (exit $status)"
-                failed_tests+=("$script")
-              fi
-            fi
-          done
-
-          if [ "${#failed_tests[@]}" -gt 0 ]; then
-            echo "Browser regression failures (${#failed_tests[@]}/${#browser_tests[@]}):"
-            printf ' - %s\n' "${failed_tests[@]}"
-            exit 1
-          fi
-          echo "PASS: all ${#browser_tests[@]} browser regression scripts completed successfully."
+        run: npm run test:browser
 
       - name: Prepare production-only copy
         working-directory: test-source
