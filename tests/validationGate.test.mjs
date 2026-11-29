@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
 const read = async (path) => fs.readFile(new URL(path, import.meta.url), 'utf8');
-const [deployWorkflow, browserWorkflow, publishWorkflow, packageJson] = await Promise.all([
+const [deployWorkflow, browserWorkflow, publishWorkflow, packageJson, integrityRunner] = await Promise.all([
   read('../.github/workflows/deploy.yml'),
   read('../.github/workflows/browser-regression.yml'),
   read('../.github/workflows/publish-tested-version.yml'),
   read('../package.json'),
+  read('../scripts/run-integrity-gates.mjs'),
 ]);
 const pkg = JSON.parse(packageJson);
 
@@ -24,7 +25,7 @@ test('all existing release paths use the same canonical integrity and browser ga
   assert.equal(pkg.scripts['verify:integrity'], 'node scripts/run-integrity-gates.mjs');
   assert.equal(pkg.scripts['test:browser'], 'node scripts/run-browser-regression.mjs');
   assert.equal(pkg.scripts['test:workers'], 'node --test --test-concurrency=1 tests/workers/assistantBootstrap.integration.mjs tests/workers/replayMarker.integration.mjs tests/workers/semanticConversation.integration.mjs');
-  assert.match(await read('../scripts/run-integrity-gates.mjs'), /args: \['run', 'test:workers'\]/);
+  assert.match(integrityRunner, /args: \['run', 'test:workers'\]/);
 });
 
 test('test deployment cannot bypass the full integrity gate with a quick-test switch', () => {
