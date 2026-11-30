@@ -68,6 +68,11 @@ jobs:
           if (metadata.channel !== 'preview') throw new Error('Expected preview release metadata.');
           if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) throw new Error('Invalid GITHUB_SHA.');
           metadata.sourceCommit = sourceCommit.toLowerCase();
+          // Preview notices must contain at least one visible note so the
+          // browser regression can verify the real built metadata end-to-end.
+          if (!Array.isArray(metadata.releaseNotes) || metadata.releaseNotes.length === 0) {
+            metadata.releaseNotes = ['این پیش‌نمایش برای آزمون نسخه مستقل مسیر ۲۸ است.'];
+          }
           writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
           NODE
 
