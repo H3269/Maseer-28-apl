@@ -11,7 +11,7 @@ const knowledgeGateway = await readFile(new URL('../src/features/assistant/knowl
 const topicRegistry = JSON.parse(await readFile(new URL('../public/assistant/knowledge/topics.v1.json', import.meta.url), 'utf8'));
 const catalogSchema = JSON.parse(await readFile(new URL('../public/assistant/schemas/knowledge-catalog.v1.schema.json', import.meta.url), 'utf8'));
 const knowledgeCatalog = JSON.parse(await readFile(new URL('../public/assistant/knowledge/items.v1.json', import.meta.url), 'utf8'));
-const publishWorkflow = await readFile(new URL('../.github/workflows/publish-tested-version.yml', import.meta.url), 'utf8');
+const browserWorkflow = await readFile(new URL('../.github/workflows/browser-regression.yml', import.meta.url), 'utf8');
 
 
 test('global assistant launcher is mounted across navigable screens, including support', async () => {
@@ -80,15 +80,13 @@ test('assistant runtime does not claim clinical validation or diagnostic capabil
   assert.match(engine, /cloud_processing:\s*false/);
 });
 
-test('production publication does not depend on review metadata', () => {
-  assert.doesNotMatch(publishWorkflow, /assert:production-content/);
-  assert.doesNotMatch(publishWorkflow, /expert approval|specialist approval|reviewer approval/i);
-  assert.doesNotMatch(publishWorkflow, /validate-content\.yml|assert-validation-run\.mjs/);
-  for (const command of ['npm run validate:content', 'npm run validate:assistant-topics', 'npm test', 'npm run build -- --base=/Maseer28-V1/']) {
-    assert.ok(publishWorkflow.includes(command), `release workflow must run its own ${command} gate`);
-  }
-  assert.match(publishWorkflow, /tests\/browser\/\*\.mjs/);
-  assert.match(publishWorkflow, /npm run prepare:production/);
+test('Android CI validates changes without publishing to external destinations', () => {
+  assert.match(browserWorkflow, /npm run validate:content/);
+  assert.match(browserWorkflow, /npm run validate:assistant-topics/);
+  assert.match(browserWorkflow, /npm test/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.match(browserWorkflow, /PATH28_BASE_URL=http:\/\/127\.0\.0\.1:4173\//);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|TELEGRAM_BOT_TOKEN|publish-tested-version/);
 });
 
 test('assistant conversation remains in-memory only in this prototype', () => {
@@ -181,22 +179,16 @@ test('global assistant conversation is one right-to-left transcript', async () =
   assert.match(css, /\.globalAssistantChat \.assistantMessage,\s*\.globalAssistantChat \.userMessage\s*\{[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*none !important;/);
 });
 
-test('V1 test deployment is main-only, test-mode, and separate from manual Telegram release', async () => {
+test('Android repository keeps pull-request validation separate from all publication', async () => {
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
-  const testDeployWorkflow = await readFile(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-  assert.match(testDeployWorkflow, /on:\s+push:\s+branches: \[main\]/, 'the browser preview deploys automatically only from main');
-  assert.doesNotMatch(testDeployWorkflow, /^\s+pull_request:/m, 'pull requests must not deploy the public test preview');
-  assert.match(testDeployWorkflow, /run: npm test/, 'tests must pass before the preview is built');
-  assert.match(testDeployWorkflow, /npm run build -- --base=\/Maseer28-V1\//, 'the preview uses the repository Pages base path');
-  assert.match(testDeployWorkflow, /TEST_MODE=true|test defaults|TEST_MODE:\\s*true/i, 'the deployment remains a test build');
-  assert.doesNotMatch(testDeployWorkflow, /prepare-production-build|telegram-site|TELEGRAM_BOT_TOKEN|publish-tested-version/, 'the preview workflow must not prepare or publish a production Telegram build');
-  assert.match(publishWorkflow, /on:\s+pull_request:\s+branches: \[main\][\s\S]*?workflow_dispatch:/, 'pull requests may validate but cannot publish');
-  assert.match(publishWorkflow, /github\.event_name == 'workflow_dispatch'[\s\S]*?inputs\.publish == 'publish'[\s\S]*?github\.ref == 'refs\/heads\/main'/, 'Telegram publishing remains manual and main-only');
-  assert.doesNotMatch(publishWorkflow, /^\s+push:/m, 'Telegram publication must never run automatically on push');
+  assert.match(browserWorkflow, /pull_request:/);
+  assert.doesNotMatch(browserWorkflow, /^\s+push:/m);
+  assert.match(browserWorkflow, /run: npm test/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version|Telegram publication/i);
   assert.match(journeyStore, /TEST_MODE:\s*true/);
   assert.match(journeyStore, /TIME_LOCK_ENABLED:\s*false/);
 });
-
 
 test('free-form assessment assistant stays disconnected; all three hosts use the prepared-question launcher', async () => {
   const appUi = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
@@ -218,16 +210,13 @@ test('free-form assessment assistant stays disconnected; all three hosts use the
 
   // Test and production builds share the same assistant UI. Production prep may
   // change journey timing/base-path flags, never assistant visibility or mode.
-  assert.match(publishWorkflow, /npm run build -- --base=\/Maseer28-V1\//);
-  assert.match(publishWorkflow, /npm run prepare:production/);
-  assert.match(publishWorkflow, /npm run build/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version/);
   assert.doesNotMatch(productionPrep, /VITE_ENABLE_EXPERIMENTAL_ASSISTANT|assistantVisible|AssessmentAssistant/);
   assert.doesNotMatch(appUi, /VITE_ENABLE_EXPERIMENTAL_ASSISTANT/);
 
-  // Bale's User-Agent branch is presentation-only; it must not select another
-  // assistant component or enable a free-text conversation mode.
-  assert.match(mainEntry, /\/bale\/i\.test\(navigator\.userAgent/);
-  assert.match(mainEntry, /classList\.add\('bale-webview'\)/);
+  // The Android entry point must not select a Mini App host-specific runtime.
+  assert.doesNotMatch(mainEntry, /bale-webview|Telegram\.WebApp|Bale\.WebApp/);
   assert.doesNotMatch(mainEntry, /AssessmentAssistant|GlobalAssistantLauncher|VITE_ENABLE_EXPERIMENTAL_ASSISTANT/);
 });
 
@@ -270,7 +259,7 @@ test('prepared assistant answers reveal word by word and the gold speaker icon b
 });
 
 
-test('v1 keeps every generative assistant runtime fail-closed while prepared questions remain active', async () => {
+test('the app keeps every generative assistant runtime fail-closed while prepared questions remain active', async () => {
   const localModel = await readFile(new URL('../src/features/assistant/localNeuralAssistant.js', import.meta.url), 'utf8');
   const localClient = await readFile(new URL('../src/features/assistant/localNeuralModelClient.js', import.meta.url), 'utf8');
   const worker = await readFile(new URL('../workers/assistant-api/src/index.js', import.meta.url), 'utf8');
