@@ -69,7 +69,11 @@ test('incomplete prefetch is not marked ready and can be retried', () => {
 
 test('runtime content requests have bounded timeouts and retry handling', () => {
   assert.ok(repository.includes('new AbortController()'));
-  assert.ok(repository.includes('setTimeout(() => controller.abort(), 8000)'));
+  assert.ok(repository.includes('timeoutMs = 8000'));
+  assert.ok(repository.includes('setTimeout(() => controller.abort(), timeoutMs)'));
+  assert.ok(repository.includes('return await response.json();'));
+  assert.ok(repository.includes('finally {\n          clearTimeout(timeout);'));
+
   assert.ok(repository.includes('attempt <= retries'));
   assert.ok(app.includes('بررسی اتصال و تلاش دوباره'));
   assert.ok(app.includes('setStartupAttempt((attempt) => attempt + 1)'));
