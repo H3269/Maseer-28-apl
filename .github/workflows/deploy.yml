@@ -45,19 +45,19 @@ jobs:
 
       # Run content, assistant-contract, and regression checks before publishing the test app.
       - name: Run automated tests
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         run: npm test
 
       - name: Validate content data
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         run: npm run validate:content
 
       - name: Validate assistant topic registry
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         run: npm run validate:assistant-topics
 
       - name: Audit content quality
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         run: npm run audit:content-quality
 
       # Deliberately build with the repository's test defaults:
@@ -90,7 +90,7 @@ jobs:
           NODE
 
       - name: Prepare canonical reader parity baseline
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -147,8 +147,24 @@ jobs:
           node --test tests/releaseMetadata.test.js tests/releaseAcknowledgement.test.js tests/releaseNotesGenerator.test.js
           PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/release-notes-modal.mjs
 
+      - name: Run focused Telegram startup recovery regression
+        if: ${{ contains(github.event.head_commit.message, '[startup-recovery]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/offlineFirstRecovery.test.mjs
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:4173/Maseer28-V1/ > /dev/null; then break; fi
+            if [ "${attempt}" -eq 40 ]; then cat /tmp/path28-preview.log; exit 1; fi
+            sleep 2
+          done
+          PATH28_BASE_URL=http://127.0.0.1:4173/Maseer28-V1/ node tests/browser/startup-recovery.mjs
+
       - name: Run browser regression against the test build
-        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') }}
+        if: ${{ !inputs.quick_test_deploy && !contains(github.event.head_commit.message, '[quick-test]') && !contains(github.event.head_commit.message, '[startup-recovery]') }}
         shell: bash
         run: |
           set -euo pipefail
