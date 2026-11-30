@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign, randomUUID, webcrypto } from 'node:crypto';
+import {
+  createActivationPayload,
+  serializeActivationPayload,
+  verifyActivationCode,
+  getOrCreateInstallationId,
+} from '../src/features/access/activationCode.js';
+import {
+  canAccessResource,
+  validateAccessPolicy,
+} from '../src/features/access/accessPolicy.js';
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const publicDer = publicKey.export({ type: 'spki', format: 'der' });
+const publicKeyBase64Url = publicDer.subarray(publicDer.length - 32).toString('base64url');
+
+function issueCode({ targetId, issuedAt = new Date().toISOString(), expiresAt = null } = {}) {
+  const payload = createActivationPayload({
+    targetId,
+    codeId: randomUUID(),
+    issuedAt,
+    expiresAt,
+  });
+  const bytes = Buffer.from(serializeActivationPayload(payload), 'utf8');
+  return `p28a1.${bytes.toString('base64url')}.${sign(null, bytes, privateKey).toString('base64url')}`;
+}
+
+test('valid signed code activates full access for its exact installation', async () => {
+  const targetId = '12345678-1234-4234-8234-123456789abc';
+  const code = issueCode({ targetId });
+  const result = await verifyActivationCode(code, publicKeyBase64Url, {
+    targetId,
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.entitlement.level, 'full');
+  assert.equal(result.entitlement.targetId, targetId);
+});
+
+test('signed code cannot be transferred to another installation identifier', async () => {
+  const code = issueCode({ targetId: '12345678-1234-4234-8234-123456789abc' });
+  const result = await verifyActivationCode(code, publicKeyBase64Url, {
+    targetId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, 'wrong_target');
+});
+
+test('tampered payload and invalid signature are rejected', async () => {
+  const code = issueCode({ targetId: '12345678-1234-4234-8234-123456789abc' });
+  const parts = code.split('.');
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  payload.level = 'full-plus';
+  parts[1] = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const result = await verifyActivationCode(parts.join('.'), publicKeyBase64Url, {
+    targetId: payload.targetId,
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, false);
+});
+
+test('expired activation code is rejected', async () => {
+  const issuedAt = '2026-01-01T00:00:00.000Z';
+  const code = issueCode({
+    targetId: '12345678-1234-4234-8234-123456789abc',
+    issuedAt,
+    expiresAt: '2026-01-02T00:00:00.000Z',
+  });
+  const result = await verifyActivationCode(code, publicKeyBase64Url, {
+    targetId: '12345678-1234-4234-8234-123456789abc',
+    now: Date.parse('2026-01-03T00:00:00.000Z'),
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, 'code_expired');
+});
+
+test('missing public key fails closed instead of granting access', async () => {
+  const result = await verifyActivationCode('anything', '', {
+    targetId: '12345678-1234-4234-8234-123456789abc',
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, 'activation_not_configured');
+});
+
+test('free-access decisions are centralized and full entitlement unlocks all supported resources', () => {
+  const policy = {
+    version: 1,
+    free: {
+      topicDays: { anxiety: [1, 2, 3] },
+      assistantDays: { anxiety: [1] },
+      bookIds: [1],
+    },
+  };
+  assert.equal(validateAccessPolicy(policy).valid, true);
+  assert.deepEqual(canAccessResource({
+    policy, resource: { type: 'topic-day', topicKey: 'anxiety', day: 2 },
+  }), { allowed: true, reason: 'free_policy' });
+  assert.deepEqual(canAccessResource({
+    policy, resource: { type: 'topic-day', topicKey: 'anxiety', day: 4 },
+  }), { allowed: false, reason: 'upgrade_required' });
+  assert.deepEqual(canAccessResource({
+    policy,
+    entitlement: { productId: 'maseer28', level: 'full', status: 'active' },
+    resource: { type: 'book', bookId: 5 },
+  }), { allowed: true, reason: 'full_access' });
+});
+
+test('installation identifier persists and is generated only once', () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const first = getOrCreateInstallationId(storage, webcrypto);
+  const second = getOrCreateInstallationId(storage, webcrypto);
+  assert.match(first, /^[a-f0-9-]{36}$/i);
+  assert.equal(second, first);
+});
