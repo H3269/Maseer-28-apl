@@ -158,7 +158,7 @@ function MainApp() {
   const { books, loading: libraryLoading, error: libraryError, refresh: refreshLibrary } = useLibrary(libraryNeeded);
 
   // Production metadata is written only by the explicit Publish action.
-  // V1 test builds may preview their own notes; production builds accept production metadata only.
+  // Preview builds may show their own release notes; production builds accept production metadata only.
   useEffect(() => {
     let cancelled = false;
     const url = `${import.meta.env.BASE_URL}version.json?refresh=${Date.now()}`;
