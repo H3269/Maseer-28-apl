@@ -1,3 +1,4 @@
+// Exact parity remains a hard gate; diagnostics only improve failure visibility.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readdir } from 'node:fs/promises';
