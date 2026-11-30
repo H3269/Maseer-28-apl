@@ -15,7 +15,7 @@ try {
   page.setDefaultTimeout(120000);
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   const comparisons = await page.evaluate(async ({ baseURL: appBase, engineFile: optimizedFile }) => {
-    const optimized = await import(new URL(\`assets/\${optimizedFile}\`, appBase).href);
+    const optimized = await import(new URL('assets/' + optimizedFile, appBase).href);
     const baseline = await import(new URL('test-fixtures/readerEngine-baseline.js', appBase).href);
     const digest = async (value) => {
       const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -30,11 +30,10 @@ try {
       const differences = [];
       const visit = (a, b, path = '$') => {
         if (differences.length >= limit || Object.is(a, b)) return;
-        if (a && b && typeof a === 'object' && typeof b === 'object'
-          && Array.isArray(a) === Array.isArray(b)) {
+        if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
           const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
           for (const key of keys) {
-            visit(a[key], b[key], Array.isArray(a) ? \`\${path}[\${key}]\` : \`\${path}.\${key}\`);
+            visit(a[key], b[key], Array.isArray(a) ? path + '[' + key + ']' : path + '.' + key);
             if (differences.length >= limit) return;
           }
           return;
@@ -51,8 +50,8 @@ try {
     const results = [];
     for (const viewport of [{ width: 340, fontPx: 18 }, { width: 850, fontPx: 20 }]) {
       for (let bookId = 1; bookId <= 5; bookId += 1) {
-        const response = await fetch(new URL(\`content/books/book\${bookId}.json\`, appBase));
-        if (!response.ok) throw new Error(\`book \${bookId} could not be loaded for parity check (\${response.status})\`);
+        const response = await fetch(new URL('content/books/book' + bookId + '.json', appBase));
+        if (!response.ok) throw new Error('book ' + bookId + ' could not be loaded for parity check (' + response.status + ')');
         const book = await response.json();
         const input = { book, bookId, cover: '', width: viewport.width, fontPx: viewport.fontPx, fontFamily: 'Tahoma, Arial, sans-serif' };
         baseline.buildLegacyReaderLayout(input);
@@ -81,14 +80,10 @@ try {
         const oldSignature = await digest(oldLayout);
         const newSignature = await digest(newLayout);
         results.push({
-          bookId,
-          width: viewport.width,
-          oldPageCount: oldLayout.pageCount,
-          newPageCount: newLayout.pageCount,
+          bookId, width: viewport.width, oldPageCount: oldLayout.pageCount, newPageCount: newLayout.pageCount,
           baselineMs: { p50: Number(percentile(baselineSamples, 50).toFixed(2)), p95: Number(percentile(baselineSamples, 95).toFixed(2)) },
           optimizedMs: { p50: Number(percentile(optimizedSamples, 50).toFixed(2)), p95: Number(percentile(optimizedSamples, 95).toFixed(2)) },
-          oldSignature,
-          newSignature,
+          oldSignature, newSignature,
           differences: oldSignature === newSignature ? [] : firstDifferences(oldLayout, newLayout),
         });
       }
@@ -98,20 +93,14 @@ try {
 
   for (const result of comparisons) {
     if (result.newSignature !== result.oldSignature) {
-      console.error('Reader layout parity mismatch details:', JSON.stringify({
-        bookId: result.bookId, width: result.width, differences: result.differences,
-      }, null, 2));
+      console.error('Reader layout parity mismatch details:', JSON.stringify({ bookId: result.bookId, width: result.width, differences: result.differences }, null, 2));
     }
-    assert.equal(result.newPageCount, result.oldPageCount, \`book \${result.bookId}, width \${result.width}: page count changed\`);
-    assert.equal(result.newSignature, result.oldSignature, \`book \${result.bookId}, width \${result.width}: rendered page structure or text changed\`);
+    assert.equal(result.newPageCount, result.oldPageCount, 'book ' + result.bookId + ', width ' + result.width + ': page count changed');
+    assert.equal(result.newSignature, result.oldSignature, 'book ' + result.bookId + ', width ' + result.width + ': rendered page structure or text changed');
   }
-  console.log(\`PASS: exact reader-layout parity for all five canonical books at mobile and desktop widths (\${comparisons.length} comparisons).\`);
+  console.log('PASS: exact reader-layout parity for all five canonical books at mobile and desktop widths (' + comparisons.length + ' comparisons).');
   console.log('Reader layout timing diagnostics (5 measured runs per implementation after warm-up; headless Chromium only):');
-  console.table(comparisons.map(({ bookId, width, oldPageCount, baselineMs, optimizedMs }) => ({
-    bookId, width, pageCount: oldPageCount,
-    baselineP50Ms: baselineMs.p50, optimizedP50Ms: optimizedMs.p50,
-    baselineP95Ms: baselineMs.p95, optimizedP95Ms: optimizedMs.p95,
-  })));
+  console.table(comparisons.map(({ bookId, width, oldPageCount, baselineMs, optimizedMs }) => ({ bookId, width, pageCount: oldPageCount, baselineP50Ms: baselineMs.p50, optimizedP50Ms: optimizedMs.p50, baselineP95Ms: baselineMs.p95, optimizedP95Ms: optimizedMs.p95 })));
   console.log(JSON.stringify(comparisons, null, 2));
 } finally {
   await browser.close();
