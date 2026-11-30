@@ -20,5 +20,76 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
 <body>
 <div id="root"></div>
 <script type="module" src="/src/main.jsx"></script>
+<script>
+(() => {
+  const root = document.getElementById('root');
+  const moduleScript = document.querySelector('script[type="module"][src]');
+  let mounted = false;
+  let fallbackVisible = false;
+  let probeRunning = false;
+  const retryKey = 'path28-boot-recovery-attempts';
+  const showFallback = (reason) => {
+    if (mounted || fallbackVisible) return;
+    fallbackVisible = true;
+    const panel = document.createElement('main');
+    panel.id = 'path28-boot-recovery';
+    panel.dir = 'rtl';
+    panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:28px;background:#F5F8FC;color:#17324D;font:16px/1.9 sans-serif;text-align:center';
+    panel.innerHTML = '<div style="max-width:420px"><div style="font-size:22px;font-weight:700;margin-bottom:12px">اتصال برنامه کامل نشده است</div><p style="margin:0 0 20px">به نظر می‌رسد تلگرام هنوز به اینترنت متصل نشده یا بارگذاری برنامه ناتمام مانده است. پس از وصل شدن پروکسی، بدون بستن مینی‌اپ می‌توانی دوباره تلاش کنی.</p><button id="path28-boot-retry" type="button" style="border:0;border-radius:12px;background:#167D8D;color:white;padding:12px 26px;font:inherit;font-weight:700">تلاش مجدد</button><p id="path28-boot-detail" style="font-size:12px;color:#627D98;margin-top:12px"></p></div>';
+    document.body.appendChild(panel);
+    const detail = panel.querySelector('#path28-boot-detail');
+    if (reason) detail.textContent = 'بارگذاری اولیه کامل نشد.';
+    panel.querySelector('#path28-boot-retry').addEventListener('click', recover);
+    probe();
+  };
+  const recover = async () => {
+    if (probeRunning || mounted) return;
+    probeRunning = true;
+    const button = document.getElementById('path28-boot-retry');
+    if (button) { button.disabled = true; button.textContent = 'در حال بررسی اتصال…'; }
+    try {
+      const target = moduleScript ? new URL(moduleScript.src, location.href) : new URL('./version.json', location.href);
+      target.searchParams.set('path28_recovery_probe', String(Date.now()));
+      const response = await fetch(target.href, { cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('module_unavailable');
+      try {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration) {
+          await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 1800))]);
+          await registration.unregister();
+        }
+      } catch (_) { /* Recovery must also work when service-worker APIs are restricted. */ }
+      let attempts = 0;
+      try { attempts = Number(sessionStorage.getItem(retryKey) || 0); } catch (_) {}
+      if (attempts >= 2) throw new Error('retry_limit');
+      try { sessionStorage.setItem(retryKey, String(attempts + 1)); } catch (_) {}
+      location.reload();
+    } catch (_) {
+      if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
+      const detail = document.getElementById('path28-boot-detail');
+      if (detail) detail.textContent = 'اتصال هنوز آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
+      probeRunning = false;
+    }
+  };
+  window.__PATH28_MARK_READY__ = () => {
+    mounted = true;
+    try { sessionStorage.removeItem(retryKey); } catch (_) {}
+    document.getElementById('path28-boot-recovery')?.remove();
+  };
+  window.addEventListener('error', () => { if (!mounted) showFallback('script_error'); }, true);
+  window.addEventListener('unhandledrejection', () => { if (!mounted) showFallback('startup_rejection'); });
+  setTimeout(() => { if (!mounted) showFallback('startup_timeout'); }, 12000);
+  const probe = () => {
+    if (!fallbackVisible || probeRunning || mounted) return;
+    recover();
+  };
+  window.addEventListener('online', () => setTimeout(probe, 700));
+  window.addEventListener('pageshow', () => setTimeout(probe, 700));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) setTimeout(probe, 700);
+  });
+  setInterval(probe, 5000);
+})();
+</script>
 </body>
 </html>
