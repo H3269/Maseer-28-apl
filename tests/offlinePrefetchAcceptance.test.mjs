@@ -77,6 +77,10 @@ test('runtime content requests have bounded timeouts and retry handling', () => 
   assert.ok(repository.includes('attempt <= retries'));
   assert.ok(app.includes('بررسی اتصال و تلاش دوباره'));
   assert.ok(app.includes('setStartupAttempt((attempt) => attempt + 1)'));
+  assert.ok(app.includes("window.addEventListener('online', retryWhenOnline)"));
+  assert.ok(app.includes('const fetchJsonWithTimeout = async (url, options = {})'));
+  assert.ok(app.includes('setTimeout(() => controller.abort(), 8000)'));
+  assert.ok(app.includes('const data = response.ok ? await response.json() : null'));
 });
 
 test('lazy first-party screens are warmed without blocking online startup indefinitely', () => {
