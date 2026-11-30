@@ -87,6 +87,27 @@ test('runtime repository retries server failures and does not cache failed topic
   assert.equal(calls.filter((call) => call.path === 'topics/T01.json').length, 2);
 });
 
+test('runtime repository aborts a response body that stalls after headers arrive', async () => {
+  let bodyReadStarted = false;
+  const repository = createRuntimeContentRepository({
+    retries: 0,
+    timeoutMs: 15,
+    fetchImpl: async (_url, options) => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise((_resolve, reject) => {
+        bodyReadStarted = true;
+        options.signal.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted', 'AbortError'));
+        }, { once: true });
+      }),
+    }),
+  });
+
+  await assert.rejects(repository.loadContentIndex(), /abort/i);
+  assert.equal(bodyReadStarted, true, 'The test must stall while reading the response body, not while waiting for headers');
+});
+
 test('runtime repository rejects invalid index and retries loading it on a later call', async () => {
   const { artifacts } = await makeFixture();
   let attempts = 0;
