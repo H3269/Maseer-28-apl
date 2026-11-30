@@ -115,6 +115,10 @@ export default function App() {
 }
 
 function MainApp() {
+  // Notify the document-start recovery guard only after React has committed.
+  useEffect(() => {
+    window.__PATH28_MARK_READY__?.();
+  }, []);
   const initial = useMemo(initialSnapshot, []);
   const runtimeRepository = useMemo(() => createRuntimeContentRepository({ baseUrl: import.meta.env.BASE_URL }), []);
   const [content, setContent] = useState(null);
