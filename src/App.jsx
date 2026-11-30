@@ -241,8 +241,31 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
+    if (!loadError || content) return undefined;
+    const retryWhenOnline = () => {
+      if (navigator.onLine === false) return;
+      setLoadError('');
+      setStartupAttempt((attempt) => attempt + 1);
+    };
+    window.addEventListener('online', retryWhenOnline);
+    return () => window.removeEventListener('online', retryWhenOnline);
+  }, [loadError, content]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoadError('');
+
+    const fetchJsonWithTimeout = async (url, options = {}) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(url, { ...options, signal: controller.signal });
+        const data = response.ok ? await response.json() : null;
+        return { response, data };
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
 
     // Startup downloads only the compact topic index. The selected topic is
     // fetched separately after the profile/path is known.
@@ -259,22 +282,22 @@ function MainApp() {
           let data = null;
           for (let attempt = 0; attempt <= 2; attempt += 1) {
             try {
-              const response = await fetch(pathUrl, { cache: attempt === 0 ? 'no-cache' : 'reload', priority: 'high' });
+              const { response, data: responseData } = await fetchJsonWithTimeout(pathUrl, { cache: attempt === 0 ? 'no-cache' : 'reload', priority: 'high' });
               if (!response.ok) {
                 if (response.status >= 500 && attempt < 2) continue;
                 throw new Error(response.status === 404
                   ? 'فایل محتوای مسیر در نشانی انتشار پیدا نشد.'
                   : `دریافت محتوای مسیر ناموفق بود (کد ${response.status}).`);
               }
-              data = await response.json();
+              data = responseData;
               if (!data?.categories || !Object.keys(data.categories).length) throw new Error('فایل محتوای مسیر ناقص است.');
               break;
             } catch (error) {
               if (attempt >= 2 || error instanceof SyntaxError) throw error;
             }
           }
-          const overrides = await fetch(`${import.meta.env.BASE_URL}content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}`, { cache: 'no-cache', priority: 'low' })
-            .then((response) => response.ok ? response.json() : null)
+          const overrides = await fetchJsonWithTimeout(`${import.meta.env.BASE_URL}content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}`, { cache: 'no-cache', priority: 'low' })
+            .then(({ response, data: overridesData }) => response.ok ? overridesData : null)
             .catch(() => null);
           if (cancelled) return;
           setContent(overrides ? mergeDailyTextOverrides(data, overrides) : data);
