@@ -9,13 +9,6 @@ import './styles/page-identity-icons.css';
 import './styles/copyright-modal-typography.css';
 import './styles/release-notes-modal.css';
 
-// Apply layout compatibility rules only inside Bale's Android WebView.
-// Telegram and ordinary browsers keep their existing DOM classes and styles.
-if (typeof navigator !== 'undefined' && /bale/i.test(navigator.userAgent || '')) {
-  document.documentElement.classList.add('bale-webview');
-  document.body.classList.add('bale-webview');
-}
-
 const appRoot = document.getElementById('root');
 installPersianDigitDisplay(appRoot);
 createRoot(appRoot).render(<App />);
