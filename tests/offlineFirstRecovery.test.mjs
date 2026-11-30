@@ -33,3 +33,20 @@ test('service worker registration is scoped and non-blocking', () => {
   assert.match(app, /navigator\.serviceWorker\.register\(`\$\{import\.meta\.env\.BASE_URL\}sw\.js`/);
   assert.match(app, /must never prevent normal online startup/);
 });
+
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+
+test('document-start recovery never reloads automatically from passive probes', () => {
+  const recovery = html.slice(html.indexOf("const probe = async"), html.indexOf("window.__PATH28_MARK_READY__"));
+  assert.match(recovery, /inspectModuleAvailability\(\)/);
+  assert.doesNotMatch(recovery, /recover\(\)/);
+  assert.match(html, /addEventListener\('online', \(\) => setTimeout\(probe, 700\)\)/);
+});
+
+test('explicit recovery validates the JavaScript response and keeps service-worker registration', () => {
+  assert.match(html, /contentType\)\)/);
+  assert.match(html, /module_invalid_content_type/);
+  assert.match(html, /registration\.update\(\)/);
+  assert.doesNotMatch(html, /registration\.unregister\(\)/);
+  assert.match(html, /addEventListener\('click', recover\)/);
+});
