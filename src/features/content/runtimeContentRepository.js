@@ -46,6 +46,7 @@ export function createRuntimeContentRepository({
   baseUrl = '/',
   fetchImpl = globalThis.fetch,
   retries = 2,
+  timeoutMs = 8000,
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new Error('تابع دریافت فایل در دسترس نیست.');
   const topicPromises = new Map();
@@ -56,25 +57,26 @@ export function createRuntimeContentRepository({
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        let response;
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
         try {
-          response = await fetchImpl(joinBaseUrl(baseUrl, relativePath), {
+          const response = await fetchImpl(joinBaseUrl(baseUrl, relativePath), {
             cache: attempt === 0 ? 'default' : 'reload',
             priority: relativePath === 'index.json' ? 'high' : 'low',
             signal: controller.signal,
           });
+          if (!response?.ok) {
+            const status = Number(response?.status || 0);
+            if (status >= 500 && attempt < retries) continue;
+            const error = new Error(`دریافت محتوای برنامه ناموفق بود (کد ${status}).`);
+            error.permanent = status > 0 && status < 500;
+            throw error;
+          }
+          // Keep the timeout active until the response body has been fully read.
+          // Some WebViews receive headers but stall while downloading the body.
+          return await response.json();
         } finally {
           clearTimeout(timeout);
         }
-        if (!response?.ok) {
-          const status = Number(response?.status || 0);
-          if (status >= 500 && attempt < retries) continue;
-          const error = new Error(`دریافت محتوای برنامه ناموفق بود (کد ${status}).`);
-          error.permanent = status > 0 && status < 500;
-          throw error;
-        }
-        return await response.json();
       } catch (error) {
         lastError = error;
         if (error instanceof SyntaxError || error?.permanent || attempt >= retries) break;
