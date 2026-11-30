@@ -38,8 +38,15 @@ function offlineAssetManifest() {
   };
 }
 
+const basePath = process.env.VITE_BASE_PATH || './';
+if (basePath !== './' && basePath !== '/' && !/^\/[A-Za-z0-9/_-]*\/$/.test(basePath)) {
+  throw new Error('VITE_BASE_PATH must be ./, /, or a safe absolute path ending in /.');
+}
+
 export default defineConfig({
-  base: '/Maseer28-V1/',
+  // Relative assets work in Android WebView and remain portable across host paths.
+  // Set VITE_BASE_PATH only when a deployment explicitly requires a subpath.
+  base: basePath,
   plugins: [react(), offlineAssetManifest()],
   build: { target: 'es2020', sourcemap: false },
 });
