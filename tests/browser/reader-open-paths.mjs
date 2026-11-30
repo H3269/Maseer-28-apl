@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/Maseer28/';
+const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/';
 const browser = await chromium.launch({ headless: true });
 
 const makeState = () => {
