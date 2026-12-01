@@ -89,11 +89,12 @@ test('missing public key fails closed instead of granting access', async () => {
 
 test('free-access decisions are centralized and full entitlement unlocks all supported resources', () => {
   const policy = {
-    version: 1,
+    version: 2,
     free: {
       topicDays: { anxiety: [1, 2, 3] },
-      assistantDays: { anxiety: [1] },
-      bookIds: [1],
+      assistantDays: { anxiety: [1, 2, 3] },
+      readingRecommendationDays: { anxiety: [1, 2, 3] },
+      bookIds: [1, 2, 3, 4, 5],
     },
   };
   assert.equal(validateAccessPolicy(policy).valid, true);
@@ -104,9 +105,12 @@ test('free-access decisions are centralized and full entitlement unlocks all sup
     policy, resource: { type: 'topic-day', topicKey: 'anxiety', day: 4 },
   }), { allowed: false, reason: 'upgrade_required' });
   assert.deepEqual(canAccessResource({
+    policy, resource: { type: 'book-page', bookId: 5, pageNumber: 11, pageCount: 100 },
+  }), { allowed: false, reason: 'upgrade_required' });
+  assert.deepEqual(canAccessResource({
     policy,
     entitlement: { productId: 'maseer28', level: 'full', status: 'active' },
-    resource: { type: 'book', bookId: 5 },
+    resource: { type: 'book-page', bookId: 5, pageNumber: 100, pageCount: 100 },
   }), { allowed: true, reason: 'full_access' });
 });
 
