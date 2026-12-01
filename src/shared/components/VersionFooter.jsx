@@ -29,7 +29,8 @@ export default function VersionFooter() {
 
   const version = toPersianDigits(metadata.version);
   const isPublished = metadata.channel === 'production';
-  const date = formatPublishedAtFa(isPublished ? metadata.publishedAt : metadata.buildAt);
+  const dateValue = isPublished ? metadata.publishedAt : metadata.buildAt;
+  const date = dateValue ? formatPublishedAtFa(dateValue) : '';
 
   return (
     <aside className="releaseFooter" dir="rtl" aria-label="اطلاعات نسخه برنامه">
