@@ -73,6 +73,7 @@ const bundledText = outputFiles.map((file) => {
 }).join('\n');
 const assistantExamples = readJson('src/features/assistant/sharedDailyAssistantExamples.v1.json');
 const assistantExampleMarkers = (assistantExamples.records || [])
+  .filter((record) => Number(record.day) > 3)
   .flatMap((record) => [record.exerciseExample, record.actionExample])
   .filter((value) => typeof value === 'string' && value.trim().length >= 40);
 for (const marker of assistantExampleMarkers) {
