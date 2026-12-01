@@ -53,7 +53,7 @@ jobs:
 
       - name: Audit packaged paid-content boundary
         run: |
-          npm run build -- --base=./
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
           npm run audit:build-content
 
       - name: Validate optional production API configuration
@@ -80,8 +80,11 @@ jobs:
           VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
         run: |
-          npm run build -- --base=./
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          node --input-type=module -e "import fs from 'node:fs'; const file='dist/version.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); value.buildAt=new Date().toISOString(); fs.writeFileSync(file, JSON.stringify(value,null,2)+'\\n');"
           npx cap add android
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p "android/app/src/main/res/mipmap-${density}"; cp public/Label.png "android/app/src/main/res/mipmap-${density}/ic_launcher.png"; cp public/Label.png "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"; done
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           npx cap sync android
 
       - name: Build installable debug APK
@@ -97,7 +100,7 @@ jobs:
           if [ -n "${VITE_CONTENT_API_URL:-}" ]; then
             printf '%s\n' 'Build profile: API-configured test build.' 'Signing: Android debug key (not a production release key).' 'Paid access: requires the configured API server and matching activation public key.' > delivery/BUILD-NOTES.txt
           else
-            printf '%s\n' 'Build profile: preview APK.' 'Signing: Android debug key (not a production release key).' 'Paid online content and assistant services are not configured in this build.' 'Free bundled content and local app features are included subject to device testing.' > delivery/BUILD-NOTES.txt
+            printf '%s\n' 'Build profile: preview APK.' 'Signing: Android debug key (not a production release key).' 'Paid online content requires the separately configured API server and a valid activation code.' 'The first three daily assistant guidance days use the bundled local prepared-answer engine.' 'Free bundled content is included subject to device testing.' > delivery/BUILD-NOTES.txt
           fi
 
       - name: Upload APK artifact
