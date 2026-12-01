@@ -361,7 +361,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
   if (!visible || screen === 'bookReader') return null;
 
   function restrictLibraryAssistantContent(content) {
-    if (libraryContext?.fullAccess || !Array.isArray(content?.pages)) return content;
+    if (libraryContext?.fullAccess || content?.access?.tier === 'free-preview' || !Array.isArray(content?.pages)) return content;
     const freePageLimit = getFreeBookPageLimit(
       content.pages.length,
       Number(libraryContext?.freeBookPercent) || 10,
@@ -376,8 +376,9 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         let rows = await libraryRepository.listBooks();
         const expectedCatalogueSize = libraryContext?.titles?.length || 0;
         if (libraryContext?.loadBooks && (rows.length === 0 || (expectedCatalogueSize > 0 && rows.length < expectedCatalogueSize))) {
-          await libraryContext.loadBooks();
-          rows = await libraryRepository.listBooks();
+          const loadedCatalogue = await libraryContext.loadBooks();
+          if (Array.isArray(loadedCatalogue) && loadedCatalogue.length) rows = loadedCatalogue;
+          else rows = await libraryRepository.listBooks();
         }
         const freeBookIds = Array.isArray(libraryContext?.freeBookIds) ? libraryContext.freeBookIds.map(Number) : [];
         rows = rows.filter((book) => freeBookIds.includes(Number(book.legacyId)));
@@ -391,6 +392,15 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         const booksToHydrate = plan.books.filter((book) => !cachedByLegacyId.has(Number(book.legacyId)));
         const hydrated = await Promise.all(booksToHydrate.map(async (book) => {
           try {
+            if (book?.content?.pages?.length) {
+              return { title: book.title, legacyId: book.legacyId, content: restrictLibraryAssistantContent(book.content) };
+            }
+            const loaded = typeof libraryContext?.loadBookContent === 'function'
+              ? await libraryContext.loadBookContent(book)
+              : null;
+            if (loaded?.content?.pages?.length) {
+              return { title: loaded.title || book.title, legacyId: loaded.legacyId || book.legacyId, content: restrictLibraryAssistantContent(loaded.content) };
+            }
             const { book: readyBook, version } = await ensureSeedBookContent(book);
             return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: restrictLibraryAssistantContent(version.content) } : null;
           } catch (error) {
