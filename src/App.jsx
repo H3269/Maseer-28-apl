@@ -1,9 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppIcon from './shared/components/AppIcon.jsx';
-import { accessStateReady, getAccessSnapshot, subscribeAccessState } from './features/access/accessService.js';
+import { accessStateReady, getAccessSnapshot, getStoredActivationCode, subscribeAccessState } from './features/access/accessService.js';
 import { buildFreeAccessPolicy, canAccessResource, getFreeBookPageLimit, isFullAccessEntitlement } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, useLibrary } from './features/library/useLibrary.js';
+import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
+import { libraryRepository } from './features/library/libraryRepository.js';
+import { fetchPremiumBookContent, fetchPremiumTopicContent } from './features/content/contentApi.js';
 import {
   APP_CONFIG,
   COPYRIGHT_KEY,
@@ -54,14 +57,11 @@ import {
 import { getRelationshipSafetyGate, isRelationshipSafetyConfirmed } from './features/journey/relationshipSafetyGate.js';
 import { isCompleteDailyContentCategory, selectCanonicalDailyRecord, selectDailyContentCategory } from './features/content/dailyContentSelector.js';
 import { createRuntimeContentRepository } from './features/content/runtimeContentRepository.js';
-import { mergeDailyTextOverrides } from './features/content/dailyTextOverrides.js';
 import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
 import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
-const PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2';
-const DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples';
 const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
 const loadLibraryPage = () => import('./features/library/LibraryPage.jsx');
 const loadReader = () => import('./features/library/Reader.jsx');
@@ -276,55 +276,15 @@ function MainApp() {
     let cancelled = false;
     setLoadError('');
 
-    const fetchJsonWithTimeout = async (url, options = {}) => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(url, { ...options, signal: controller.signal });
-        const data = response.ok ? await response.json() : null;
-        return { response, data };
-      } finally {
-        clearTimeout(timeout);
-      }
-    };
-
-    // Startup downloads only the compact topic index. The selected topic is
-    // fetched separately after the profile/path is known.
+    // Startup downloads only the compact free-preview index. Full source files
+    // are never used as a fallback because they must not be part of the app bundle.
     runtimeRepository.loadContentIndex()
       .then((index) => {
         if (cancelled) return;
         setContent({ ...(index.metadata || {}), categories: {}, topics: index.topics });
       })
-      .catch(async () => {
-        // Compatibility fallback: if the generated runtime index is unavailable,
-        // retain the canonical full-content path rather than blocking the app.
-        try {
-          const pathUrl = `${import.meta.env.BASE_URL}content/path-content.json?v=${PATH_CONTENT_CACHE_VERSION}`;
-          let data = null;
-          for (let attempt = 0; attempt <= 2; attempt += 1) {
-            try {
-              const { response, data: responseData } = await fetchJsonWithTimeout(pathUrl, { cache: attempt === 0 ? 'no-cache' : 'reload', priority: 'high' });
-              if (!response.ok) {
-                if (response.status >= 500 && attempt < 2) continue;
-                throw new Error(response.status === 404
-                  ? 'فایل محتوای مسیر در نشانی انتشار پیدا نشد.'
-                  : `دریافت محتوای مسیر ناموفق بود (کد ${response.status}).`);
-              }
-              data = responseData;
-              if (!data?.categories || !Object.keys(data.categories).length) throw new Error('فایل محتوای مسیر ناقص است.');
-              break;
-            } catch (error) {
-              if (attempt >= 2 || error instanceof SyntaxError) throw error;
-            }
-          }
-          const overrides = await fetchJsonWithTimeout(`${import.meta.env.BASE_URL}content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}`, { cache: 'no-cache', priority: 'low' })
-            .then(({ response, data: overridesData }) => response.ok ? overridesData : null)
-            .catch(() => null);
-          if (cancelled) return;
-          setContent(overrides ? mergeDailyTextOverrides(data, overrides) : data);
-        } catch (error) {
-          if (!cancelled) setLoadError(error?.message || 'خطا در بارگذاری برنامه');
-        }
+      .catch((error) => {
+        if (!cancelled) setLoadError(error?.message || 'فهرست محتوای رایگان بارگذاری نشد.');
       });
 
     return () => { cancelled = true; };
@@ -380,13 +340,24 @@ function MainApp() {
 
   const problemKey = journey.profileData?.problem;
   const loadTopicForScreen = useCallback(async (topicKey) => {
-    const loadedCategory = await runtimeRepository.loadTopicContent(topicKey);
+    const freePreview = await runtimeRepository.loadTopicContent(topicKey);
+    let loadedCategory = freePreview;
+    if (hasFullCatalogAccess()) {
+      const remote = await fetchPremiumTopicContent(topicKey, {
+        installationId: accessSnapshot.installationId,
+        activationCode: getStoredActivationCode(),
+      });
+      if (!remote?.category || remote.topicKey !== topicKey) {
+        throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
+      }
+      loadedCategory = remote.category;
+    }
     setContent((previous) => previous ? {
       ...previous,
       categories: { ...(previous.categories || {}), [topicKey]: loadedCategory },
     } : previous);
     return loadedCategory;
-  }, [runtimeRepository]);
+  }, [runtimeRepository, accessSnapshot]);
 
   // Treat the online event as a retry signal only; the content request itself
   // must succeed before the app is considered recovered.
@@ -442,7 +413,7 @@ function MainApp() {
 
   function getAccessibleBookVersion(version) {
     if (!version?.content || !Array.isArray(version.content.pages)) return version;
-    if (hasFullCatalogAccess()) return version;
+    if (version.content.access?.tier === 'free-preview' || hasFullCatalogAccess()) return version;
     const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent);
     return {
       ...version,
@@ -451,12 +422,47 @@ function MainApp() {
   }
 
   function isBookPageFree(bookId, version, pageNumber) {
-    const pageCount = version?.content?.pages?.length || 0;
+    const pageCount = Number(version?.content?.access?.totalPages) || version?.content?.pages?.length || 0;
     return canAccessResource({
       policy: freeAccessPolicy,
       entitlement: accessSnapshot.entitlement,
       resource: { type: 'book-page', bookId: Number(bookId), pageNumber: Number(pageNumber), pageCount },
     }).allowed;
+  }
+
+  async function loadBookContent(book) {
+    const legacyId = Number(book?.legacyId);
+    const isBuiltInBook = Number.isInteger(legacyId) && legacyId >= 1 && legacyId <= 5;
+    if (!isBuiltInBook) {
+      const localVersion = book?.activeVersionId
+        ? await libraryRepository.getVersion(book.activeVersionId)
+        : null;
+      if (!localVersion?.content) throw new Error('نسخه محلی این کتاب پیدا نشد.');
+      return { book, version: localVersion };
+    }
+    if (!hasResourceAccess({ type: 'book', bookId: legacyId })) {
+      throw new Error('این کتاب در سهمیه رایگان قرار ندارد.');
+    }
+    if (!hasFullCatalogAccess()) return ensureSeedBookContent(book);
+
+    const response = await fetchPremiumBookContent(legacyId, {
+      installationId: accessSnapshot.installationId,
+      activationCode: getStoredActivationCode(),
+    });
+    if (Number(response?.bookId) !== legacyId || !response?.content?.pages?.length
+      || response?.access?.tier !== 'full') {
+      throw new Error('سرویس امن، نسخه کامل کتاب را تأیید نکرد.');
+    }
+    const normalized = normalizeBookContent(response.content, book.title);
+    const version = createVersionRecord({
+      bookId: book.id,
+      versionLabel: normalized.version || '1.0',
+      filename: `book${legacyId}.json`,
+      mimeType: 'application/json',
+      content: normalized,
+      source: 'remote',
+    });
+    return { book, version };
   }
 
   function requestUpgrade(resourceLabel) {
@@ -636,6 +642,10 @@ function navigate(next) {
         'امکان ادامه مسیر نیست'
       );
     }
+    const selectedDayRecord = selectCanonicalDailyRecord(category, day);
+    if (!selectedDayRecord || selectedDayRecord.locked) {
+      return showValidation(['محتوای کامل این روز از سرویس امن دریافت نشده است. اتصال را بررسی کن و دوباره تلاش کن.'], 'محتوای روز هنوز در دسترس نیست');
+    }
     if (!isDayUnlockedAt(journey, day, trustedNow)) {
       return showValidation(
         ['هر روز فقط یک مرحله از مسیر باز می‌شود.', 'فردا دوباره برگرد و مسیرت را ادامه بده.'],
@@ -785,6 +795,9 @@ function navigate(next) {
     }
 
     const chosen = activeDay;
+    if (!chosen || chosen.locked) {
+      return showValidation(['محتوای کامل روز جاری دریافت نشده است.'], 'ثبت تمرین ممکن نیست');
+    }
     const completedDay = currentDay;
     const activePathId = journey.pathId;
     // Persist the user's result and open it immediately. Book-page matching is
@@ -828,7 +841,9 @@ function navigate(next) {
   }
 
   async function openBook(book, sourcePage = null, target = null) {
-    if (!hasResourceAccess({ type: 'book', bookId: Number(book?.legacyId) })) {
+    const legacyBookId = Number(book?.legacyId);
+    const isBuiltInBook = Number.isInteger(legacyBookId) && legacyBookId >= 1 && legacyBookId <= 5;
+    if (isBuiltInBook && !hasResourceAccess({ type: 'book', bookId: legacyBookId })) {
       requestUpgrade('این کتاب و کتاب‌خوان آن');
       return;
     }
@@ -838,7 +853,7 @@ function navigate(next) {
       // The same dynamic import is cached by React.lazy, so Reader can mount
       // without waiting for a second network round trip.
       const [{ book: readyBook, version }] = await Promise.all([
-        ensureSeedBookContent(book),
+        loadBookContent(book),
         loadReader(),
       ]);
       if (!version?.content) throw new Error('متن کتاب آماده نشد.');
@@ -873,7 +888,7 @@ function navigate(next) {
       const book = availableBooks.find((item) => Number(item.legacyId) === Number(recommendation.bookId)) || availableBooks[Number(recommendation.bookId) - 1];
       if (!book) throw new Error('book missing');
       const [{ book: readyBook, version }, { previewPageText }] = await Promise.all([
-        ensureSeedBookContent(book),
+        loadBookContent(book),
         import('./features/library/readerEngine.js'),
       ]);
       if (!version?.content) throw new Error('book missing');
@@ -1116,7 +1131,10 @@ function navigate(next) {
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
         } : null}
-        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true' ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary } : null}
+        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true' ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary, loadBookContent: async (book) => {
+          const { book: readyBook, version } = await loadBookContent(book);
+          return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: version.content } : null;
+        } } : null}
         onRelationshipSafetyResponse={(response) => setRelationshipSafetyState({ dayKey: relationshipSafetyDayKey, response })}
       /></Suspense>}
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
