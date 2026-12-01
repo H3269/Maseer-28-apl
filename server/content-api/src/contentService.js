@@ -6,6 +6,8 @@ import { mergeDailyTextOverrides } from '../../../src/features/content/dailyText
 import { routeAssistantTurn } from '../../../src/features/assistant/assistantTurnEngine.js';
 import { makeDailyAssistantTurn } from '../../../src/features/assistant/dailyAssistantTurn.js';
 import { getDailyAssistantQuestionById } from '../../../src/features/assistant/dailyAssistantQuestions.js';
+import { getRelationshipSafetyGate } from '../../../src/features/journey/relationshipSafetyGate.js';
+import { getDailySafetyMode } from '../../../src/features/content/dailySafety.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT_ID = 'maseer28';
@@ -203,6 +205,25 @@ export function createContentService({
 
     if (relationshipSafetyResponse !== '' && !['safe', 'unsafe'].includes(relationshipSafetyResponse)) {
       fail('invalid_relationship_safety_response', 400);
+    }
+    const relationshipGate = getRelationshipSafetyGate(source);
+    if (relationshipGate && getDailySafetyMode(source) !== 'blocked') {
+      if (relationshipSafetyResponse === 'unsafe') {
+        return {
+          topicKey, day: dayNumber, questionId,
+          status: 'relationship_safety_blocked',
+          message: relationshipGate.blockedMessage,
+          access: { tier: access.premium ? 'full' : 'free-preview', freeDays: FREE_TOPIC_DAYS },
+        };
+      }
+      if (relationshipSafetyResponse !== 'safe') {
+        return {
+          topicKey, day: dayNumber, questionId,
+          status: 'relationship_safety_confirmation_required',
+          message: relationshipGate.question + '\n\n' + relationshipGate.disclaimer,
+          access: { tier: access.premium ? 'full' : 'free-preview', freeDays: FREE_TOPIC_DAYS },
+        };
+      }
     }
     const topic = (topicsRegistry.topics || []).find((item) => item.name === topicKey);
     const question = getDailyAssistantQuestionById(topic?.topic_id, questionId);
