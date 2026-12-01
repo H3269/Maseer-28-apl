@@ -22,7 +22,8 @@ async function requestJson(path, credentials, {
   testFullAccess = false,
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس محتوای امن در دسترس نیست.');
-  const base = String(apiBaseUrl || '/api').replace(/\/+$/, '');
+  let base = String(apiBaseUrl || '/api');
+  while (base.endsWith('/')) base = base.slice(0, -1);
   const response = await fetchImpl(`${base}${path}`, {
     method: 'GET',
     headers: buildAuthorizationHeaders(credentials, testFullAccess),
