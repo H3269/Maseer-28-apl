@@ -779,6 +779,7 @@ export async function getTrustedNowMs() {
   return serverMs;
 }
 
+// First-day access is a narrow onboarding recovery path; all later days still require trusted server time.
 export function canOpenPendingFirstDay(state, day) {
   return state?.timeLockPendingVerification === true
     && Number(day) === 1
