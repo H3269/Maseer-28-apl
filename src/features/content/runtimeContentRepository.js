@@ -21,8 +21,9 @@ function assertTopicCategory(category, topicKey) {
 }
 
 function validateIndex(index) {
-  if (!index || index.schema_version !== '1.0.0' || !Array.isArray(index.topics)
-    || index.topics.length !== EXPECTED_TOPIC_COUNT) {
+  if (!index || index.schema_version !== '1.0.0' || index.access_policy_version !== 2
+    || index.free_percent !== 10 || index.free_days_per_topic !== 3
+    || !Array.isArray(index.topics) || index.topics.length !== EXPECTED_TOPIC_COUNT) {
     throw new Error('فهرست محتوای برنامه معتبر نیست.');
   }
   const keys = new Set();
@@ -31,7 +32,6 @@ function validateIndex(index) {
     if (!topic || typeof topic.key !== 'string' || !topic.key.trim()
       || typeof topic.topic_id !== 'string' || !/^T\d{2}$/.test(topic.topic_id)
       || !/^topics\/T\d{2}\.json$/.test(topic.basePath)
-      || !/^overrides\/T\d{2}\.json$/.test(topic.overridePath)
       || keys.has(topic.key) || ids.has(topic.topic_id)) {
       throw new Error('نگاشت موضوع‌ها در فهرست محتوای برنامه معتبر نیست.');
     }
