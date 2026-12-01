@@ -16,6 +16,6 @@ export function cleanDailyCopy(value, categoryName = '') {
 export function contextualDailyAction(value, categoryName = '') {
   const text = cleanDailyCopy(String(value || ''), categoryName);
   return text && categoryName && !text.includes(categoryName)
-    ? \`برای مسئله «\${categoryName}»، \${text.charAt(0).toLowerCase()}\${text.slice(1)}\`
+    ? 'برای مسئله «' + categoryName + '»، ' + text.charAt(0).toLowerCase() + text.slice(1)
     : text;
 }
