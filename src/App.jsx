@@ -435,9 +435,14 @@ function MainApp() {
     return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
   }
 
+  function hasFullCatalogAccess() {
+    return isFullAccessEntitlement(accessSnapshot.entitlement)
+      || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true');
+  }
+
   function getAccessibleBookVersion(version) {
     if (!version?.content || !Array.isArray(version.content.pages)) return version;
-    if (isFullAccessEntitlement(accessSnapshot.entitlement)) return version;
+    if (hasFullCatalogAccess()) return version;
     const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent);
     return {
       ...version,
@@ -839,7 +844,7 @@ function navigate(next) {
       if (!version?.content) throw new Error('متن کتاب آماده نشد.');
       const accessibleVersion = getAccessibleBookVersion(version);
       const requestedPage = Number(target?.sourcePage || sourcePage || 1);
-      if (!isFullAccessEntitlement(accessSnapshot.entitlement)
+      if (!hasFullCatalogAccess()
         && requestedPage > 1 && !isBookPageFree(readyBook.legacyId, version, requestedPage)) {
         requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
         return;
@@ -873,7 +878,7 @@ function navigate(next) {
       ]);
       if (!version?.content) throw new Error('book missing');
       const sourcePage = Number(recommendation.page) || 1;
-      if (!isFullAccessEntitlement(accessSnapshot.entitlement)
+      if (!hasFullCatalogAccess()
         && !isBookPageFree(readyBook.legacyId, version, sourcePage)) {
         requestUpgrade('این پیشنهاد مطالعه در بخش پولی کتاب قرار دارد');
         return;
