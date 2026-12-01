@@ -369,6 +369,8 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           await libraryContext.loadBooks();
           rows = await libraryRepository.listBooks();
         }
+        const freeBookIds = Array.isArray(libraryContext?.freeBookIds) ? libraryContext.freeBookIds.map(Number) : [];
+        rows = rows.filter((book) => freeBookIds.includes(Number(book.legacyId)));
         const plan = planLibraryBookLoad({ books: rows, message, conversationState });
         if (plan.kind === 'none' || plan.kind === 'clarify') {
           setLoadedLibraryBooks([]);
