@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { getDailySafetyMode } from '../../src/features/content/dailySafety.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -480,7 +481,18 @@ try {
     'T31 must expose all fourteen prepared questions');
   assert.equal(await controlPrompt.locator('[data-prompt-option]:not(:disabled)').count(), 14,
     'T31 must keep all prepared questions available when only control-context metadata is incomplete');
-  assert.match(await controlPanel.innerText(), /این روز نیازمند احتیاط است/u);
+  const controlDayRecord = canonicalPathContent.categories?.['کنترل‌گری']?.days?.find((day) => Number(day?.day) === 1);
+  assert.ok(controlDayRecord, 'the canonical T31 day-one record must exist for safety verification');
+  const controlDaySafetyMode = getDailySafetyMode({ ...controlDayRecord, topic_id: 'T31' });
+  assert.equal(getDailySafetyMode({ topic_id: 'T31' }), 'caution',
+    'T31 records with missing safety-context metadata must default to caution');
+  if (controlDaySafetyMode === 'caution') {
+    assert.match(await controlPanel.innerText(), /این روز نیازمند احتیاط است/u,
+      'the UI must display caution when the canonical T31 day record has incomplete or elevated safety context');
+  } else {
+    assert.doesNotMatch(await controlPanel.innerText(), /این روز نیازمند احتیاط است/u,
+      'a fully classified routine T31 day must not be mislabeled as requiring caution');
+  }
   for (const [questionIndex, question] of questions.entries()) {
     if (questionIndex > 0) {
       await controlTrigger.click();
