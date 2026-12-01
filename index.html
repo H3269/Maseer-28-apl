@@ -81,16 +81,15 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
     if (button) { button.disabled = true; button.textContent = 'در حال بررسی اتصال…'; }
     try {
       await inspectModuleAvailability();
-      // Updating is safe; unregistering would unnecessarily remove the app's
-      // offline controller and is not required for a network-first shell reload.
+      // Service Worker APIs are optional and must not hold startup recovery open.
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        if (registration) {
-          await Promise.race([
-            registration.update(),
-            new Promise(resolve => setTimeout(resolve, 1800)),
-          ]);
-        }
+        await Promise.race([
+          (async () => {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration) await registration.update();
+          })(),
+          new Promise(resolve => setTimeout(resolve, 1800)),
+        ]);
       } catch (_) { /* A restricted Service Worker API must not block recovery. */ }
       if (detail) detail.textContent = 'اتصال برقرار شد؛ برنامه در حال بارگذاری دوباره است.';
       location.reload();
