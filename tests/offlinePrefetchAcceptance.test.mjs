@@ -31,6 +31,7 @@ test('offline hydration caches only 34 free topic preview shards and five book p
   assert.ok(serviceWorker.includes("bookPaths.push(book.file, book.cover, book.libraryCover)"));
   assert.ok(serviceWorker.includes('path28-public-content-v3'));
   assert.ok(serviceWorker.includes('path28-public-shell-v3'));
+  assert.match(serviceWorker, /path28-\(\?:public-\(\?:shell\|content\)\|offline-prefetch\)-v\[12\]/);
 });
 
 test('Vite never copies full source content into public build output', () => {
