@@ -3,6 +3,7 @@ import { createContentService } from './contentService.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
+const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 const MAX_REQUESTS_PER_MINUTE = 120;
 const rateWindows = new Map();
 const service = createContentService();
@@ -27,7 +28,9 @@ function send(response, status, payload, origin) {
   response.end(JSON.stringify(payload));
 }
 function clientKey(request) {
-  const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const forwarded = TRUST_PROXY
+    ? String(request.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    : '';
   return forwarded || request.socket.remoteAddress || 'unknown';
 }
 function rateLimited(request) {
