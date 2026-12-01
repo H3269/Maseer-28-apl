@@ -26,6 +26,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
   let mounted = false;
   let fallbackVisible = false;
   let probeRunning = false;
+  let recoveryRunning = false;
 
   const showFallback = (reason) => {
     if (mounted || fallbackVisible) return;
@@ -72,8 +73,9 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
   };
 
   const recover = async () => {
-    if (probeRunning || mounted) return;
-    probeRunning = true;
+    // A slow passive probe must never consume or discard the user's explicit retry.
+    if (recoveryRunning || mounted) return;
+    recoveryRunning = true;
     const button = document.getElementById('path28-boot-retry');
     const detail = document.getElementById('path28-boot-detail');
     if (button) { button.disabled = true; button.textContent = 'در حال بررسی اتصال…'; }
@@ -93,25 +95,25 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
       if (detail) detail.textContent = 'اتصال برقرار شد؛ برنامه در حال بارگذاری دوباره است.';
       location.reload();
     } catch (_) {
+      recoveryRunning = false;
       if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
       if (detail) detail.textContent = 'اتصال یا فایل اصلی برنامه هنوز آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
-      probeRunning = false;
     }
   };
 
   const probe = async () => {
-    if (!fallbackVisible || probeRunning || mounted) return;
+    if (!fallbackVisible || probeRunning || recoveryRunning || mounted) return;
     probeRunning = true;
     const button = document.getElementById('path28-boot-retry');
     const detail = document.getElementById('path28-boot-detail');
     try {
       await inspectModuleAvailability();
-      if (detail) detail.textContent = 'اتصال برقرار است؛ برای بارگذاری دوباره، دکمه تلاش مجدد را بزن.';
+      if (!recoveryRunning && detail) detail.textContent = 'اتصال برقرار است؛ برای بارگذاری دوباره، دکمه تلاش مجدد را بزن.';
     } catch (_) {
-      if (detail) detail.textContent = 'هنوز اتصال آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
+      if (!recoveryRunning && detail) detail.textContent = 'هنوز اتصال آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
     } finally {
       probeRunning = false;
-      if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
+      if (button && !recoveryRunning) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
     }
   };
 
