@@ -17,7 +17,8 @@ test('offline hydration caches only 34 free topic preview shards and five book p
   assert.ok(serviceWorker.includes('topicPaths.length !== 34'));
   assert.ok(serviceWorker.includes('expectedTopicFiles: 34'));
   assert.ok(serviceWorker.includes("content\\/free-preview\\/books\\/book[1-5]"));
-  assert.doesNotMatch(serviceWorker, /overridePath|content\\/books\\//);
+  assert.doesNotMatch(serviceWorker, /overridePath/);
+  assert.equal(serviceWorker.includes('content/books/'), false);
   assert.ok(serviceWorker.includes('OFFLINE_ASSET_MANIFEST'));
   assert.ok(serviceWorker.includes('assetManifest?.schema !== 2'));
   assert.ok(serviceWorker.includes('previousState?.schema === 3'));
@@ -53,7 +54,7 @@ test('offline manifests point to free book previews, never full book sources', (
   assert.ok(viteConfig.includes('path28-free-preview-assets-v2'));
   assert.equal(libraryManifest.revision, '2026-12-01-secure-content-v2');
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
-  assert.doesNotMatch(serviceWorker, /content\\/books\\//);
+  assert.equal(serviceWorker.includes('content/books/'), false);
 });
 
 test('offline cache excludes private user data and cross-origin resources', () => {
