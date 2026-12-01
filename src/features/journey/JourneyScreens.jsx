@@ -511,7 +511,8 @@ export function Archive({ journey, content, onLoadTopic, onDeleteArchive, onBack
       setExportMessage('ساخت یا تحویل فایل آرشیو انجام نشد؛ ممکن است مرورگر از Canvas یا دانلود فایل پشتیبانی نکند. داده‌های اصلی تغییری نکرده‌اند.');
     } finally { setExportBusy(false); }
   }
-  const list = journey.archive || [];
+  // Keep legacy test-only incomplete archive entries untouched but out of the live archive.
+  const list = (journey.archive || []).filter((item) => item?.completed?.length === 28 && Boolean(item?.final));
   const selectedArchive = selected == null ? null : list[selected];
   function confirmDelete(index) {
     // Run the synchronous storage transaction from the confirmation action.
