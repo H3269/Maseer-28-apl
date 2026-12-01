@@ -185,109 +185,17 @@ async function openDay(page, { assistantDayMode = 'routine', problem = null, loc
   }
 
   let t03RuntimeShardServed = false;
-  let t03RuntimeOverrideServed = false;
+  let t03PremiumTopicServed = false;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
-    // The app consumes generated runtime shards, not path-content.json.
-    // Inject this fixture into the real T03 override shard so the test covers
-    // both runtime loading and the shared safety-metadata merge contract.
-    if (url.pathname.endsWith('/content/runtime-v1/overrides/T31.json')) {
-      const payload = structuredClone(dailyTextOverrides.categories['کنترل‌گری']);
-      const safetyDay = payload.days?.find((item) => Number(item.day) === dayNumber);
-      assert.ok(safetyDay, 'the T31 runtime override shard must contain the selected day');
-      if (assistantDayMode === 'control-restricted') {
-        Object.assign(safetyDay, {
-          risk_level: 'moderate',
-          subtopic_ids: ['T31-S03'],
-          control_context: 'relationship_power_safety',
-          // Make the approved rest path explicit in this runtime fixture. The
-          // canonical topic shard also carries rest guidance, so asserting
-          // against the unmerged daily-text-overrides fixture was incorrect.
-          restExerciseText: controlRestrictedRestExercise,
-        });
-      } else {
-        delete safetyDay.subtopic_ids;
-        delete safetyDay.control_context;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json; charset=utf-8',
-        body: JSON.stringify(payload),
-      });
-      return;
-    }
     if (url.pathname.endsWith('/content/runtime-v1/topics/T03.json')) {
-      t03RuntimeShardServed = true;
+      if (topicKey === 'ترس') t03RuntimeShardServed = true;
       await route.continue();
       return;
     }
-    if (url.pathname.endsWith('/content/runtime-v1/overrides/T03.json')) {
-      t03RuntimeOverrideServed = true;
-      const payload = structuredClone(dailyTextOverrides.categories['ترس']);
-      const safetyDay = payload.days?.find((item) => Number(item.day) === 14);
-      assert.ok(safetyDay, 'the T03 runtime override shard must contain day 14');
-      Object.assign(safetyDay, {
-        risk_level: assistantDayMode === 'fear-caution' ? 'caution' : 'high',
-        safety_rule_ids: ['SR-T03-D14'],
-        when_to_seek_human_support: 'اگر فشار ادامه یافت، از متخصص سلامت روان یا فرد مورد اعتماد کمک بگیر.',
-        stop_conditions: ['اگر تمرین باعث افزایش محسوس ترس یا احساس ناایمنی شد، آن را متوقف کن.'],
-      });
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json; charset=utf-8',
-        body: JSON.stringify(payload),
-      });
-      return;
-    }
-    if (url.pathname.endsWith('/content/daily-text-overrides.v1.json')) {
-      const overrideDay = dailyTextOverrides.categories?.[topicKey]?.days?.find((item) => Number(item.day) === dayNumber);
-      if (assistantDayMode.startsWith('adaptedAnxiety') || assistantDayMode.startsWith('adaptedLegacy')) {
-        assert.ok(overrideDay, 'the deterministic browser fixture must contain the selected topic override');
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json; charset=utf-8',
-        body: JSON.stringify(dailyTextOverrides),
-      });
-      return;
-    }
-    if (url.pathname.endsWith('/content/path-content.json')) {
-      // Use the checked-in fixture directly: repeatedly proxying the large path JSON
-      // through Chromium's route.fetch caused intermittent preview-server socket resets.
-      const payload = structuredClone(canonicalPathContent);
-      const day = payload.categories?.[topicKey]?.days?.find((item) => Number(item.day) === dayNumber);
-      assert.ok(day, 'the deterministic browser fixture must contain the selected topic day');
-      if (isLegacyMode) {
-        // Recreate a pre-canonical legacy record from the canonical fixture.
-        // The checked-in source now contains these fields, so asserting their
-        // absence without stripping them made the browser fixture self-contradictory.
-        delete day.topic_id;
-        delete day.review_status;
-        delete day.risk_level;
-        assert.equal(Object.hasOwn(day, 'topic_id'), false);
-        assert.equal(Object.hasOwn(day, 'review_status'), false);
-        assert.equal(Object.hasOwn(day, 'risk_level'), false);
-      } else {
-        Object.assign(day, {
-          topic_id: ({ 'خشم':'T01','اضطراب':'T02','ترس':'T03','نفرت':'T04','حسادت':'T05','غم و سوگ':'T06','احساس گناه':'T07','وابستگی عاطفی':'T08','اهمال‌کاری':'T09','بی‌خوابی و مشکلات خواب':'T10','عادت‌های تکراری':'T11','مرزبندی و نه گفتن':'T12','تنهایی':'T13','کمبود انگیزه':'T14','اعتمادبه‌نفس پایین':'T15','افکار منفی و نشخوار فکری':'T16','مشکلات رابطه':'T17','نفرت از خود':'T18','خودسرزنشی':'T19','کمال‌گرایی':'T20','اجتناب':'T21','استرس':'T22','احساس بی‌ارزشی':'T23','مشکل در کنترل هیجان':'T24','رنجش و کینه':'T25','شرم':'T26','ترس از قضاوت':'T27','ترس از شکست':'T28','ترس از طرد شدن':'T29','شک و تردید':'T30','کنترل‌گری':'T31','بی‌انگیزگی':'T32','خودانتقادی':'T33','مشکل دیگر':'T34' })[topicKey] || 'T01',
-          day: dayNumber,
-          review_status: assistantDayMode === 'blocked' ? 'draft' : 'approved',
-          risk_level: assistantDayMode === 'fear-caution' ? 'caution'
-            : assistantDayMode === 'control-restricted' ? 'moderate' : 'routine',
-          ...(assistantDayMode === 'fear-caution' ? {
-            safety_rule_ids: ['SR-T03-D14'],
-            when_to_seek_human_support: 'اگر فشار ادامه یافت، از متخصص سلامت روان یا فرد مورد اعتماد کمک بگیر.',
-            stop_conditions: ['اگر تمرین باعث افزایش محسوس ترس یا احساس ناایمنی شد، آن را متوقف کن.'],
-          } : {}),
-          ...(assistantDayMode === 'control-restricted' ? {
-            subtopic_ids: ['T31-S02'],
-            control_context: 'interpersonal_coercive_control',
-            contraindications: ['در وضعیت تهدید یا احتمال تلافی، اقدام مستقیم بین‌فردی انجام نده.'],
-            stop_conditions: ['در صورت تهدید، اجبار یا افزایش خطر، تمرین را متوقف کن.'],
-          } : {}),
-        });
-      }
-      await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(payload) });
+    if (url.pathname.includes('/v1/topics/')) {
+      if (topicKey === 'ترس') t03PremiumTopicServed = true;
+      await route.continue();
       return;
     }
     if (url.searchParams.has('_m28_time')) {
@@ -305,9 +213,9 @@ async function openDay(page, { assistantDayMode = 'routine', problem = null, loc
   await page.locator('#day').waitFor({ state: 'visible' });
   if (topicKey === 'ترس' && ['fear-blocked', 'fear-caution'].includes(assistantDayMode)) {
     assert.equal(t03RuntimeShardServed, true,
-      'T03 safety browser scenarios must load the production runtime topic shard');
-    assert.equal(t03RuntimeOverrideServed, true,
-      'T03 safety browser scenarios must load the production runtime override shard');
+      'T03 safety browser scenarios must load the public free-preview topic shard');
+    assert.equal(t03PremiumTopicServed, true,
+      'T03 safety browser scenarios must obtain full canonical topic content from the protected API');
   }
   await page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' }).click();
   await page.getByRole('dialog', { name: 'دستیار راهنمای مسیر ۲۸' }).waitFor({ state: 'visible' });
