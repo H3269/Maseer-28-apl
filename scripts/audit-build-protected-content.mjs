@@ -70,6 +70,20 @@ const merged = mergeDailyTextOverrides(
 const bundledText = outputFiles.map((file) => {
   try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
 }).join('\n');
+const assistantExamples = readJson('src/features/assistant/sharedDailyAssistantExamples.v1.json');
+const assistantExampleMarkers = (assistantExamples.records || [])
+  .flatMap((record) => [record.exerciseExample, record.actionExample])
+  .filter((value) => typeof value === 'string' && value.trim().length >= 40);
+for (const marker of assistantExampleMarkers) {
+  if (bundledText.includes(marker)) fail('paid daily assistant example leaked into the client build.');
+}
+for (const serverOnlyMarker of [
+  'MIGRATED_EXAMPLES_BY_DAY',
+  'getMigratedDailyExamples',
+  'buildSharedDailyAssistantAnswerFromDailyContent',
+]) {
+  if (bundledText.includes(serverOnlyMarker)) fail(`server-only daily assistant engine was packaged: ${serverOnlyMarker}`);
+}
 for (const [topicKey, category] of Object.entries(merged.categories || {})) {
   const dayFour = category.days?.[3];
   for (const field of ['exercise', 'action', 'personalizedAction', 'text']) {
