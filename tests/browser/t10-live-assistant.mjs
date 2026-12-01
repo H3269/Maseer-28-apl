@@ -95,6 +95,39 @@ async function verifyDay(browser, dayNumber) {
       await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(runtimeT10Base) });
       return;
     }
+    // This browser suite is a fixture-level renderer check. The CI build enables
+    // full entitlement globally, so keep the premium fetch on the same audited
+    // T10 fixture instead of silently replacing it with the server's live corpus.
+    if (url.pathname.includes('/v1/topics/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          topicKey: topic,
+          access: { tier: 'full', freePercent: 10, freeDays: 3 },
+          category: runtimeT10Base,
+        }),
+      });
+      return;
+    }
+    if (url.pathname.endsWith('/v1/assistant/daily-turn') && route.request().method() === 'POST') {
+      const request = route.request().postDataJSON();
+      const sourceDay = runtimeT10Base.days.find((item) => Number(item.day) === Number(request.day));
+      if (!sourceDay) throw new Error('T10 assistant fixture day is missing.');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          topicKey: topic,
+          day: Number(request.day),
+          questionId: request.questionId,
+          status: 'answered',
+          message: `در روز ${request.day} این تمرین به این شکل انجام می‌شود: ${sourceDay.exercise}`,
+          access: { tier: 'full', freeDays: 3 },
+        }),
+      });
+      return;
+    }
     if (url.searchParams.has('_m28_time')) {
       await route.fulfill({ status: 200, headers: { date: new Date().toUTCString() } });
       return;
