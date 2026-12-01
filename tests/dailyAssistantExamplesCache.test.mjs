@@ -16,11 +16,11 @@ test('app startup no longer downloads canonical full content or daily answer ove
   assert.match(appSource, /runtimeRepository\.loadTopicContent\(topicKey\)/);
 });
 
-test('daily launcher uses lightweight questions and local prepared answers', () => {
+test('daily launcher answers free days locally and keeps paid turns on the server', () => {
   assert.match(launcher, /dailyAssistantQuestions\.js/);
-  assert.match(launcher, /buildPreparedDailyAssistantAnswer\(/);
-  assert.doesNotMatch(launcher, /postDailyAssistantTurn\(/);
-  assert.match(launcher, /dailyContent: dailyContext\?\.data/);
+  assert.match(launcher, /buildFreeDailyAssistantAnswer\(/);
+  assert.match(launcher, /postDailyAssistantTurn\(/);
+  assert.match(launcher, /Number\(dailyContext\?\.day\) <= 3/);
   assert.doesNotMatch(launcher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(questionCatalogue, /questionId/);
   assert.doesNotMatch(questionCatalogue, /exerciseExample|actionExample|MIGRATED_EXAMPLES/);
