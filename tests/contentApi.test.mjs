@@ -56,6 +56,55 @@ test('test-only bypass header is added only when explicitly requested by CI', as
   assert.equal(request.headers.Authorization, undefined);
 });
 
+test('daily assistant sends only canonical identifiers to the no-store server endpoint', async () => {
+  let request;
+  const result = await (await import('../src/features/content/contentApi.js')).postDailyAssistantTurn({
+    topicKey: 'خشم',
+    day: 2,
+    questionId: 'q01',
+    relationshipSafetyResponse: 'safe',
+  }, {
+    apiBaseUrl: 'https://api.example.test',
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true,
+        json: async () => ({
+          topicKey: 'خشم', day: 2, questionId: 'q01',
+          status: 'daily_guidance_available', message: 'پاسخ روزمحور',
+        }),
+      };
+    },
+  });
+  assert.equal(request.url, 'https://api.example.test/v1/assistant/daily-turn');
+  assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.cache, 'no-store');
+  assert.equal(request.options.credentials, 'omit');
+  assert.equal(request.options.headers.Authorization, undefined);
+  assert.deepEqual(JSON.parse(request.options.body), {
+    topicKey: 'خشم', day: 2, questionId: 'q01', relationshipSafetyResponse: 'safe',
+  });
+  assert.equal(result.message, 'پاسخ روزمحور');
+});
+
+test('daily assistant adds device-bound authorization only when credentials are present', async () => {
+  let request;
+  const { postDailyAssistantTurn } = await import('../src/features/content/contentApi.js');
+  await postDailyAssistantTurn({
+    topicKey: 'خشم', day: 4, questionId: 'q01',
+    credentials: { installationId: credentials.installationId, activationCode: credentials.activationCode },
+  }, {
+    fetchImpl: async (_url, options) => {
+      request = options;
+      return { ok: true, json: async () => ({
+        topicKey: 'خشم', day: 4, questionId: 'q01', status: 'daily_guidance_available', message: 'پاسخ',
+      }) };
+    },
+  });
+  assert.equal(request.headers.Authorization, `Bearer ${credentials.activationCode}`);
+  assert.equal(request.headers['X-Installation-ID'], credentials.installationId);
+});
+
 test('server authorization failures are not converted into local full access', async () => {
   await assert.rejects(
     fetchPremiumBookContent(1, credentials, {
