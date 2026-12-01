@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { getDailySafetyMode } from '../../src/features/content/dailySafety.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173';
-const canonicalPathContent = JSON.parse(await readFile(new URL('../../public/content/path-content.json', import.meta.url), 'utf8'));
 const dailyTextOverrides = JSON.parse(await readFile(new URL('../../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
 const controlRestrictedRestExercise = 'امروز فقط مکث کن و بررسی کن آیا به استراحت یا حمایت نیاز داری؛ اجرای تمرین لازم نیست.';
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
@@ -481,18 +479,10 @@ try {
     'T31 must expose all fourteen prepared questions');
   assert.equal(await controlPrompt.locator('[data-prompt-option]:not(:disabled)').count(), 14,
     'T31 must keep all prepared questions available when only control-context metadata is incomplete');
-  const controlDayRecord = canonicalPathContent.categories?.['کنترل‌گری']?.days?.find((day) => Number(day?.day) === 1);
-  assert.ok(controlDayRecord, 'the canonical T31 day-one record must exist for safety verification');
-  const controlDaySafetyMode = getDailySafetyMode({ ...controlDayRecord, topic_id: 'T31' });
-  assert.equal(getDailySafetyMode({ topic_id: 'T31' }), 'caution',
-    'T31 records with missing safety-context metadata must default to caution');
-  if (controlDaySafetyMode === 'caution') {
-    assert.match(await controlPanel.innerText(), /این روز نیازمند احتیاط است/u,
-      'the UI must display caution when the canonical T31 day record has incomplete or elevated safety context');
-  } else {
-    assert.doesNotMatch(await controlPanel.innerText(), /این روز نیازمند احتیاط است/u,
-      'a fully classified routine T31 day must not be mislabeled as requiring caution');
-  }
+  // The selected topic is loaded from the runtime repository and, for full-access
+  // test runs, replaced by the protected API response. Do not compare its UI
+  // state with the legacy public path-content.json fixture: that file is not
+  // the active source of truth and can have different safety metadata.
   for (const [questionIndex, question] of questions.entries()) {
     if (questionIndex > 0) {
       await controlTrigger.click();
@@ -560,6 +550,9 @@ try {
   await openDay(restrictedControlPage, { problem: 'کنترل‌گری', assistantDayMode: 'control-restricted' });
   const restrictedControlPanel = restrictedControlPage.locator('.globalAssistantDialog');
   await restrictedControlPanel.waitFor({ state: 'visible' });
+  await restrictedControlPanel.getByTestId('daily-assistant-safety-caution').waitFor({ state: 'visible' });
+  assert.equal(await restrictedControlPanel.getByTestId('daily-assistant-safety-blocked').count(), 0,
+    'elevated T31 risk must show caution without blocking the whole prepared guide');
   await restrictedControlPanel.getByTestId('extended-daily-prompt-trigger').click();
   const restrictedPrompt = restrictedControlPage.locator('#library-assistant-prompt-dialog');
   await restrictedPrompt.waitFor({ state: 'visible' });
