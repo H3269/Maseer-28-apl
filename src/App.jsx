@@ -1173,7 +1173,7 @@ function navigate(next) {
           // Attach the canonical topic identity from the selected profile key.
           // Some legacy daily records predate topic_id; safety classification must
           // not silently fall back to routine when their topic key is known.
-          data: { ...activeDay, topic_id: activeDay.topic_id || getCanonicalTopicIdForCategory(journey.profileData?.problem || '') },
+          data: { ...activeDay, topic_id: getCanonicalTopicIdForCategory(journey.profileData?.problem || '') || activeDay.topic_id },
           relationshipSafetyConfirmed,
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
