@@ -51,9 +51,17 @@ try {
     const results = [];
     for (const viewport of [{ width: 340, fontPx: 18 }, { width: 850, fontPx: 20 }]) {
       for (let bookId = 1; bookId <= 5; bookId += 1) {
-        const response = await fetch(new URL('content/books/book' + bookId + '.json', appBase));
-        if (!response.ok) throw new Error('book ' + bookId + ' could not be loaded for parity check (' + response.status + ')');
-        const book = await response.json();
+        const response = await fetch('http://127.0.0.1:8080/v1/books/' + bookId, {
+          headers: { 'X-Test-Full-Access': 'true' },
+          cache: 'no-store',
+          credentials: 'omit',
+        });
+        if (!response.ok) throw new Error('book ' + bookId + ' could not be loaded from the protected content API for parity check (' + response.status + ')');
+        const payload = await response.json();
+        if (payload?.access?.tier !== 'full' || Number(payload?.bookId) !== bookId) {
+          throw new Error('book ' + bookId + ' full-access API response failed entitlement validation');
+        }
+        const book = payload.content;
         const input = { book, bookId, cover: '', width: viewport.width, fontPx: viewport.fontPx, fontFamily: 'Tahoma, Arial, sans-serif' };
         baseline.buildLegacyReaderLayout(input);
         optimized.buildLegacyReaderLayout(input);
