@@ -163,7 +163,7 @@ async function performOfflinePrefetch() {
     const paths = [...requiredPaths];
     const previousMarker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
     const previousState = previousMarker ? await previousMarker.json().catch(() => null) : null;
-    if (previousState?.schema === 2
+    if (previousState?.schema === 3
       && previousState?.contentVersion === index.content_version
       && previousState?.libraryRevision === manifest.revision
       && previousState?.assetManifestVersion === assetManifest.version) {
