@@ -64,13 +64,7 @@ export async function activateAccessCode(code, {
     const result = await verifyActivationCode(String(code || '').trim(), publicKey, {
       targetId: installationId, cryptoProvider,
     });
-    if (!result.valid) {
-      publish({
-        status: ['activation_not_configured', 'crypto_unavailable'].includes(result.reason) ? 'unverified' : 'free',
-        installationId, entitlement: null, reason: result.reason,
-      });
-      return result;
-    }
+    if (!result.valid) return result;
     storage.setItem(ACTIVATION_STORAGE_KEY, String(code).trim());
     publish({ status: 'verified', installationId, entitlement: result.entitlement, reason: null });
     return result;
