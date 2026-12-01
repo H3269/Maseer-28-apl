@@ -86,7 +86,7 @@ async function seedLibrary(onCatalogReady = null) {
       createdAt: existingBook?.createdAt || now,
       updatedAt: existingBook?.updatedAt || now,
     };
-  });
+  }));
 
   // Publish lightweight catalogue metadata to the UI before IndexedDB writes
   // finish, so all five eager cover requests can start immediately on first entry.
