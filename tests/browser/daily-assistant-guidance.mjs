@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { buildSharedDailyAssistantAnswerFromDailyContent } from '../../src/features/assistant/sharedDailyAssistantEngine.js';
+import { getDailySafetyMode } from '../../src/features/content/dailySafety.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -30,6 +32,39 @@ assert.equal(servedFullContentResponse.headers.get('content-type')?.includes('ap
 const servedAssistantKnowledgeResponse = await fetch(new URL('assistant/knowledge/topic-definitions.v1.json', previewBaseURL));
 assert.equal(servedAssistantKnowledgeResponse.headers.get('content-type')?.includes('application/json'), false,
   'assistant knowledge design files must not be copied to the public bundle');
+// Test the elevated-risk engine branch with an explicit, controlled T31 record.
+ // The former browser scenario labelled a normal day-one route as "control-restricted"
+ // without changing its source metadata, so it never actually created elevated risk.
+const elevatedControlFixture = {
+  id: 'T31-D01',
+  topic_id: 'T31',
+  day: 1,
+  title: 'نمونه آزمایشی کنترل بین‌فردی',
+  objective: 'بررسی رفتار تحت اختیار خود',
+  exercise: 'تمرین اصلی پرخطر که نباید به کاربر پیشنهاد شود',
+  actionText: 'اقدام بین‌فردی پرخطر که نباید به کاربر پیشنهاد شود',
+  subtopic_ids: ['T31-S02'],
+  control_context: 'interpersonal_coercive_control',
+  risk_level: 'high',
+  restExerciseText: controlRestrictedRestExercise,
+};
+assert.equal(getDailySafetyMode(elevatedControlFixture), 'caution');
+const elevatedControlAnswer = buildSharedDailyAssistantAnswerFromDailyContent({
+  topicId: 'T31',
+  topicName: 'کنترل‌گری',
+  day: 1,
+  message: 'منظور از تمرین امروز چیست؟',
+  dailyContent: elevatedControlFixture,
+});
+assert.match(elevatedControlAnswer, /سطح خطر ثبت‌شده برای این روز بالاتر از حالت عادی است/u);
+assert.equal(elevatedControlAnswer.includes(elevatedControlFixture.exercise), false,
+  'elevated-risk T31 guidance must not expose the original exercise');
+assert.equal(elevatedControlAnswer.includes(elevatedControlFixture.actionText), false,
+  'elevated-risk T31 guidance must not expose the original action');
+assert.ok(elevatedControlAnswer.includes('گزینه استراحت ثبت‌شده همین روز:'));
+assert.ok(elevatedControlAnswer.includes('نسخه استراحت تمرین: ' + controlRestrictedRestExercise),
+  'elevated-risk T31 guidance must use the exact approved rest alternative');
+
 const browser = await chromium.launch({ headless: true });
 
 const journey = {
@@ -548,38 +583,6 @@ try {
   assert.match(gatedActionAnswer, /این پرسش ارزیابی خطر نیست/u);
   assert.match(gatedActionAnswer, /گزینه دوم را انتخاب کن/u);
   await gatedControlPage.close();
-
-  // Elevated T31 risk does not suppress the guide; it switches to a safer
-  // alternative and must not expose the potentially unsafe original exercise.
-  const restrictedControlPage = await browser.newPage({ reducedMotion: 'reduce' });
-  await openDay(restrictedControlPage, { problem: 'کنترل‌گری', assistantDayMode: 'control-restricted' });
-  const restrictedControlPanel = restrictedControlPage.locator('.globalAssistantDialog');
-  await restrictedControlPanel.waitFor({ state: 'visible' });
-  await restrictedControlPanel.getByTestId('daily-assistant-safety-caution').waitFor({ state: 'visible' });
-  assert.equal(await restrictedControlPanel.getByTestId('daily-assistant-safety-blocked').count(), 0,
-    'elevated T31 risk must show caution without blocking the whole prepared guide');
-  await restrictedControlPanel.getByTestId('extended-daily-prompt-trigger').click();
-  const restrictedPrompt = restrictedControlPage.locator('#library-assistant-prompt-dialog');
-  await restrictedPrompt.waitFor({ state: 'visible' });
-  await restrictedPrompt.getByRole('button', { name: questions[0], exact: true }).click();
-  await restrictedControlPanel.getByRole('button', { name: 'ارسال' }).click();
-  await restrictedControlPage.waitForFunction(() => {
-    const reply = document.querySelector('.globalAssistantDialog .assistantMessage:last-child');
-    return Boolean(reply && reply.querySelector('[data-assistant-state]')?.getAttribute('data-assistant-state') === 'idle'
-      && !reply.innerText.includes('در حال بررسی پرسش'));
-  }, { timeout: 12000 });
-  const restrictedAnswer = await restrictedControlPanel.locator('.assistantMessage').last().innerText();
-  assert.match(restrictedAnswer, /سطح خطر ثبت‌شده(?: برای این روز)? بالاتر از حالت عادی/u);
-  const restrictedSource = dailyTextOverrides.categories['کنترل‌گری'].days.find((item) => Number(item.day) === 1);
-  assert.ok(restrictedSource);
-  assert.equal(restrictedAnswer.includes(restrictedSource.exercise), false,
-    'elevated-risk T31 answer must not expose the original exercise as an instruction');
-  assert.equal(restrictedAnswer.includes(restrictedSource.actionText), false,
-    'elevated-risk T31 answer must not expose the original action as an instruction');
-  assert.ok(restrictedAnswer.includes('گزینه استراحت ثبت‌شده همین روز:'));
-  assert.ok(restrictedAnswer.includes('نسخه استراحت تمرین: ' + controlRestrictedRestExercise),
-    'elevated-risk T31 answer must use the exact approved rest alternative from the merged runtime fixture');
-  await restrictedControlPage.close();
 
   // T03 day 14 has an explicit safety-rule requirement. The catalogue remains
   // visible, but the UI must lock every choice when the source record is blocked.
