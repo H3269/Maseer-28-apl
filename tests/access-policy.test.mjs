@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   buildFreeAccessPolicy,
   canAccessResource,
@@ -65,4 +66,20 @@ test('invalid free percentages and day counts are rejected', () => {
   assert.throws(() => buildFreeAccessPolicy({ topicKeys, freePercent: 0 }), /free_percent/);
   assert.throws(() => buildFreeAccessPolicy({ topicKeys, freePercent: 101 }), /free_percent/);
   assert.throws(() => buildFreeAccessPolicy({ topicKeys, dayCount: 29 }), /day_count/);
+});
+
+test('daily, assistant, library, and reader entry points use the shared access decision', async () => {
+  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const library = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
+
+  assert.match(app, /type: 'topic-day'/);
+  assert.match(app, /type: 'assistant-day'/);
+  assert.match(app, /type: 'book'/);
+  assert.match(app, /async function completeDay[\s\S]*?hasResourceAccess/);
+  assert.match(app, /async function openBook[\s\S]*?hasResourceAccess/);
+  assert.match(assistant, /if \(!accessAllowed\)/);
+  assert.match(assistant, /freeBookIds/);
+  assert.match(library, /isBookAccessible/);
+  assert.match(library, /'قفل است · ارتقای دسترسی'/);
 });
