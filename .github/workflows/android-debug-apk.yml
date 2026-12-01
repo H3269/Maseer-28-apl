@@ -81,7 +81,7 @@ jobs:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
         run: |
           VITE_ANDROID_BUILD=true npm run build -- --base=./
-          node --input-type=module -e "import fs from 'node:fs'; const file='dist/version.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); value.buildAt=new Date().toISOString(); fs.writeFileSync(file, JSON.stringify(value,null,2)+'\\n');"
+          node --input-type=module -e "import fs from 'node:fs'; const file='dist/version.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); value.buildAt=new Date().toISOString(); fs.writeFileSync(file, JSON.stringify(value,null,2)+'\n');"
           npx cap add android
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p "android/app/src/main/res/mipmap-${density}"; cp public/Label.png "android/app/src/main/res/mipmap-${density}/ic_launcher.png"; cp public/Label.png "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png"; done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
