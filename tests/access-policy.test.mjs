@@ -72,7 +72,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
 
   assert.match(app, /type: 'topic-day'/);
   assert.match(app, /isDayUnlockedAt\(journey, currentDay, trustedNow\)/);
-  assert.match(app, /getAccessibleBookVersion\(version\)/);
+  assert.match(app, /getAccessibleBookVersion\(version\)/);\n  assert.match(app, /function hasFullCatalogAccess/);
   assert.match(app, /pages\.slice\(0, freePageLimit\)/);
   assert.match(app, /type: 'reading-recommendation-day'/);
   assert.match(assistant, /if \(!accessAllowed\)/);
