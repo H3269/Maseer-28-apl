@@ -54,7 +54,7 @@ import {
   Support,
   ValidationModal,
 } from './features/journey/JourneyScreens.jsx';
-import { getRelationshipSafetyGate, isRelationshipSafetyConfirmed } from './features/journey/relationshipSafetyGate.js';
+import { getCanonicalTopicIdForCategory, getRelationshipSafetyGate, isRelationshipSafetyConfirmed } from './features/journey/relationshipSafetyGate.js';
 import { isCompleteDailyContentCategory, selectCanonicalDailyRecord, selectDailyContentCategory } from './features/content/dailyContentSelector.js';
 import { createRuntimeContentRepository } from './features/content/runtimeContentRepository.js';
 import { fa } from './shared/utils.js';
@@ -1170,7 +1170,10 @@ function navigate(next) {
         dailyContext={screen === 'day' && activeDay ? {
           day: currentDay,
           problem: journey.profileData?.problem || '',
-          data: activeDay,
+          // Attach the canonical topic identity from the selected profile key.
+          // Some legacy daily records predate topic_id; safety classification must
+          // not silently fall back to routine when their topic key is known.
+          data: { ...activeDay, topic_id: activeDay.topic_id || getCanonicalTopicIdForCategory(journey.profileData?.problem || '') },
           relationshipSafetyConfirmed,
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
