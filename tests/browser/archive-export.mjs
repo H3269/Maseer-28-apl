@@ -33,7 +33,7 @@ try {
       archive: [{
         pathId: 'browser-export-check',
         profileData: { problem: 'آزمون مرورگر', durationYears: 1, durationMonths: 0, goal: 'هدف آزمایشی' },
-        completed: [1, 2, 17, 27], answers: { 1: answer, 2: 'پاسخ دوم' },
+        completed: Array.from({ length: 28 }, (_, index) => index + 1), answers: { 1: answer, 2: 'پاسخ دوم' },
         daily: {
           1: { score: 4, feedbackText: 'بهتر شدم' },
           17: {
