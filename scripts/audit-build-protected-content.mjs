@@ -25,6 +25,7 @@ const forbiddenPathPatterns = [
   /^content\/daily-text-overrides\.v1\.json$/,
   /^content\/books\//,
   /^content\/runtime-v1\/overrides\//,
+  /^assistant\//,
 ];
 for (const file of relativeFiles) {
   if (forbiddenPathPatterns.some((pattern) => pattern.test(file))) fail(`private source file was packaged: ${file}`);
