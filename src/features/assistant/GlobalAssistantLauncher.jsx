@@ -333,7 +333,17 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
   const extendedRelationshipGatePending = Boolean(extendedRelationshipGate && dailyContext?.relationshipSafetyConfirmed !== true);
   const extendedRelationshipGateBlocked = extendedRelationshipGatePending && dailyContext?.relationshipSafetyResponse === 'unsafe';
   const extendedPrivacyNotice = isExtendedDailyPromptContext ? getInterpersonalPrivacyNotice(dailyContext?.data) : null;
-  const dailySafetyMode = isTopicDailyPromptContext ? getDailySafetyMode(dailyContext?.data) : 'routine';
+  // Safety classification must use the already-validated active route identity
+  // when a legacy/runtime record omits topic_id or day. Otherwise T31 can
+  // silently fall through to routine mode and hide its required caution notice.
+  const dailySafetyContext = isTopicDailyPromptContext
+    ? {
+      ...(dailyContext?.data && typeof dailyContext.data === 'object' ? dailyContext.data : {}),
+      topic_id: dailyRecordTopicId || dailyProblemTopicId || undefined,
+      day: dailyContext?.data?.day ?? dailyContext?.day,
+    }
+    : null;
+  const dailySafetyMode = isTopicDailyPromptContext ? getDailySafetyMode(dailySafetyContext) : 'routine';
   const dailySafetyBlocked = dailySafetyMode === 'blocked';
   const dailySafetyCaution = dailySafetyMode === 'caution';
   const dailySafetyStopConditions = Array.isArray(dailyContext?.data?.stop_conditions)
