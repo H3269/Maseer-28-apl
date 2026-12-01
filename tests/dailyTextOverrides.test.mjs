@@ -133,8 +133,9 @@ test('T03 fear overrides all ten runtime text fields uniquely across all 28 days
 test('T03 daily content is served through runtime topic shards, not legacy override fetches', async () => {
  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
  const repository = await readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8');
- assert.doesNotMatch(app, /content\\/daily-text-overrides\\.v1\\.json|DAILY_TEXT_OVERRIDES_CACHE_VERSION/);
- assert.match(app, /runtimeRepository\\.loadTopicContent\\(topicKey\\)/);
+ assert.equal(app.includes('content/daily-text-overrides.v1.json'), false);
+ assert.doesNotMatch(app, /DAILY_TEXT_OVERRIDES_CACHE_VERSION/);
+ assert.ok(app.includes('runtimeRepository.loadTopicContent(topicKey)'));
  assert.doesNotMatch(repository, /overridePath|dailyTextOverrides/);
 });
 
