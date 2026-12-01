@@ -126,7 +126,7 @@ test('T09 overlay and prompt UI remain wired without mislabeling legacy records 
   assert.ok(days.every((day) => Number.isInteger(day.day) && day.day >= 1 && day.day <= 28));
   const topic = registry.topics.find((item) => item.topic_id === 'T09');
   assert.deepEqual(topic.content_ids, [], 'legacy T09 records without the v2 topic_id contract must not be linked as v2 registry content');
-  assert.match(launcher, /getSharedDailyAssistantPromptGroups/);
+  assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.match(launcher, /isTopicDailyPromptContext/);
   assert.match(launcher, /activeDailyTopicId/);
 });
