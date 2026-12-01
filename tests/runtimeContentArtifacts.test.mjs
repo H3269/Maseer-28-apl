@@ -6,7 +6,7 @@ import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverri
 
 const readJson = async (relativePath) => JSON.parse(await readFile(new URL(relativePath, import.meta.url), 'utf8'));
 
-test('runtime topic shards preserve the complete merged canonical content for all 34 topics and 952 days', async () => {
+test('runtime bundle artifacts expose only the first three daily records for each of 34 topics', async () => {
   const [content, overrides, topicsRegistry] = await Promise.all([
     readJson('../public/content/path-content.json'),
     readJson('../public/content/daily-text-overrides.v1.json'),
@@ -14,41 +14,63 @@ test('runtime topic shards preserve the complete merged canonical content for al
   ]);
   const artifacts = buildRuntimeContentArtifacts({ content, overrides, topicsRegistry });
   const mergedCanonical = mergeDailyTextOverrides(content, overrides);
-
   assert.equal(artifacts.topicFiles.size, 34);
-  assert.equal(artifacts.overrideFiles.size, 34);
   assert.equal(artifacts.index.topics.length, 34);
+  assert.equal(artifacts.index.access_policy_version, 2);
+  assert.equal(artifacts.index.free_days_per_topic, 3);
   assert.equal(Object.hasOwn(artifacts.index, 'categories'), false);
   assert.deepEqual(artifacts.index.metadata, Object.fromEntries(
-    Object.entries(content).filter(([key]) => key !== 'categories'),
+    Object.entries(mergedCanonical).filter(([key]) => key !== 'categories'),
   ));
-
   let totalDays = 0;
   const allIds = new Set();
   for (const topic of artifacts.index.topics) {
-    const baseCategory = artifacts.topicFiles.get(topic.basePath);
-    const overlayCategory = artifacts.overrideFiles.get(topic.overridePath);
-    assert.ok(baseCategory, topic.topic_id + ' base shard');
-    assert.ok(overlayCategory, topic.topic_id + ' overlay shard');
-    assert.equal(baseCategory.days.length, 28, topic.topic_id + ' base day count');
-    assert.equal(overlayCategory.days.length, 28, topic.topic_id + ' overlay day count');
-
-    const mergedShard = mergeDailyTextOverrides(
-      { categories: { [topic.key]: baseCategory } },
-      { categories: { [topic.key]: overlayCategory } },
-    );
-    assert.deepEqual(
-      mergedShard.categories[topic.key],
-      mergedCanonical.categories[topic.key],
-      topic.topic_id + ' merged shard must exactly match canonical merge',
-    );
-
-    for (const day of baseCategory.days) {
-      assert.equal(allIds.has(day.id), false, 'unique canonical day id: ' + day.id);
+    assert.equal(Object.hasOwn(topic, 'overridePath'), false);
+    const preview = artifacts.topicFiles.get(topic.basePath);
+    const canonical = mergedCanonical.categories[topic.key];
+    assert.ok(preview);
+    assert.equal(preview.days.length, 28);
+    for (let index = 0; index < 28; index += 1) {
+      const day = preview.days[index];
+      assert.equal(day.id, canonical.days[index].id);
+      assert.equal(allIds.has(day.id), false);
       allIds.add(day.id);
       totalDays += 1;
+      if (index < 3) assert.deepEqual(day, canonical.days[index]);
+      else {
+        assert.equal(day.locked, true);
+        for (const field of ['exercise', 'action', 'personalizedAction', 'text', 'title']) {
+          assert.equal(Object.hasOwn(day, field), false);
+        }
+      }
     }
   }
   assert.equal(totalDays, 952);
   assert.equal(allIds.size, 952);
+});
+
+test('each of five books has only its own first 10 percent of pages in the free preview', async () => {
+  const [content, overrides, topicsRegistry, ...books] = await Promise.all([
+    readJson('../public/content/path-content.json'),
+    readJson('../public/content/daily-text-overrides.v1.json'),
+    readJson('../public/assistant/knowledge/topics.v1.json'),
+    ...[1, 2, 3, 4, 5].map((id) => readJson(`../public/content/books/book${id}.json`)),
+  ]);
+  const artifacts = buildRuntimeContentArtifacts({
+    content, overrides, topicsRegistry,
+    books: books.map((book, index) => ({ legacyId: index + 1, content: book })),
+  });
+  assert.equal(artifacts.bookPreviews.size, 5);
+  for (let index = 0; index < books.length; index += 1) {
+    const source = books[index];
+    const preview = artifacts.bookPreviews.get(`book${index + 1}.json`);
+    const expected = Math.max(1, Math.ceil(source.pages.length * 0.1));
+    assert.equal(preview.pages.length, expected);
+    assert.deepEqual(preview.pages, source.pages.slice(0, expected));
+    assert.equal(preview.access.tier, 'free-preview');
+    assert.equal(preview.access.totalPages, source.pages.length);
+    assert.equal(preview.access.accessiblePages, expected);
+    assert.ok(preview.chapters.every((chapter) => Number(chapter.page) <= expected));
+    assert.equal(JSON.stringify(preview).includes(JSON.stringify(source.pages[expected])), false);
+  }
 });
