@@ -43,6 +43,19 @@ test('premium book requests validate book IDs and do not accept missing credenti
   await assert.rejects(fetchPremiumTopicContent('خشم', { installationId: '', activationCode: '' }), /کد فعال‌سازی معتبر/);
 });
 
+test('test-only bypass header is added only when explicitly requested by CI', async () => {
+  let request;
+  await fetchPremiumTopicContent('خشم', credentials, {
+    testFullAccess: true,
+    fetchImpl: async (_url, options) => {
+      request = options;
+      return { ok: true, json: async () => ({}) };
+    },
+  });
+  assert.equal(request.headers['X-Test-Full-Access'], 'true');
+  assert.equal(request.headers.Authorization, undefined);
+});
+
 test('server authorization failures are not converted into local full access', async () => {
   await assert.rejects(
     fetchPremiumBookContent(1, credentials, {
