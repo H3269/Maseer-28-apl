@@ -2,10 +2,10 @@
  * User records are deliberately outside this service worker's cache boundary.
  * Only same-origin, app-owned public resources are cached.
  */
-const SHELL_CACHE = 'path28-public-shell-v2';
-const CONTENT_CACHE = 'path28-public-content-v2';
+const SHELL_CACHE = 'path28-public-shell-v3';
+const CONTENT_CACHE = 'path28-public-content-v3';
 const APP_SCOPE = new URL(self.registration.scope);
-const PREFETCH_KEY = 'path28-offline-prefetch-v2';
+const PREFETCH_KEY = 'path28-offline-prefetch-v3';
 const OFFLINE_ASSET_MANIFEST = 'offline-assets.json';
 
 function cacheNameForOfflinePath(relativePath) {
@@ -24,11 +24,9 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
   const topicPaths = [];
   for (const topic of index.topics) {
     if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')
-      || !/^overrides\/T\d{2}\.json$/.test(topic?.overridePath || '')) return null;
     topicPaths.push('content/runtime-v1/' + topic.basePath);
-    topicPaths.push('content/runtime-v1/' + topic.overridePath);
   }
-  if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;
+  if (topicPaths.length !== 34 || new Set(topicPaths).size !== 34) return null;
 
   const bookPaths = [];
   const bookFiles = new Set();
@@ -49,7 +47,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
     || !assetManifest.files.includes('content/library.seed.json')) return null;
 
   const requiredPaths = [...new Set([...assetManifest.files, ...topicPaths, ...bookPaths])];
-  return requiredPaths.length >= 73 ? requiredPaths : null;
+  return requiredPaths.length >= 50 ? requiredPaths : null;
 }
 
 function isInsideApp(url) {
@@ -197,14 +195,14 @@ async function performOfflinePrefetch() {
       if (!await matchCacheSafely(targetCache, new URL(path, APP_SCOPE).href)) missingAfterWrite.push(path);
     }
     if (failedFiles === 0 && missingAfterWrite.length === 0
-      && requiredPaths.length >= 73) {
+      && requiredPaths.length >= 50) {
       try { await cache.put(new URL(PREFETCH_KEY, APP_SCOPE).href, new Response(JSON.stringify({
-        schema: 2,
+        schema: 3,
         completedAt: new Date().toISOString(),
         contentVersion: index.content_version,
         libraryRevision: manifest.revision,
         assetManifestVersion: assetManifest.version,
-        expectedTopicFiles: 68,
+        expectedTopicFiles: 34,
         requestedFiles: requiredPaths.length,
       }), { headers: { 'Content-Type': 'application/json' } })); }
       catch { await notifyOfflineStatus('pending'); return; }
@@ -300,15 +298,15 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => /^path28-public-(shell|content)-v1$/.test(name))
+    await Promise.all(names.filter((name) => /^path28-public-(shell|content)-v[12]$/.test(name))
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
 
 async function isOfflineCacheComplete(state) {
-  if (state?.schema !== 2 || Number(state.requestedFiles) < 73
-    || Number(state.expectedTopicFiles) !== 68) return false;
+  if (state?.schema !== 3 || Number(state.requestedFiles) < 50
+    || Number(state.expectedTopicFiles) !== 34) return false;
   const shell = await openCacheSafely(SHELL_CACHE);
   const content = await openCacheSafely(CONTENT_CACHE);
   if (!shell || !content) return false;
