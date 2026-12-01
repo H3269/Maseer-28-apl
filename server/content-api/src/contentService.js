@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mergeDailyTextOverrides } from '../../../src/features/content/dailyTextOverrides.js';
 import { routeAssistantTurn } from '../../../src/features/assistant/assistantTurnEngine.js';
 import { makeDailyAssistantTurn } from '../../../src/features/assistant/dailyAssistantTurn.js';
-import { getSharedDailyAssistantQuestionById } from '../../../src/features/assistant/sharedDailyAssistantEngine.js';
+import { getDailyAssistantQuestionById } from '../../../src/features/assistant/dailyAssistantQuestions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT_ID = 'maseer28';
@@ -205,7 +205,7 @@ export function createContentService({
       fail('invalid_relationship_safety_response', 400);
     }
     const topic = (topicsRegistry.topics || []).find((item) => item.name === topicKey);
-    const question = getSharedDailyAssistantQuestionById(topic?.topic_id, questionId);
+    const question = getDailyAssistantQuestionById(topic?.topic_id, questionId);
     if (!question) fail('prepared_question_not_found', 400);
 
     const dailyContext = {
