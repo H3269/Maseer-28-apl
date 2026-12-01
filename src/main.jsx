@@ -8,6 +8,7 @@ import './styles/soft-motion.css';
 import './styles/page-identity-icons.css';
 import './styles/copyright-modal-typography.css';
 import './styles/release-notes-modal.css';
+import './styles/access-upgrade.css';
 
 const appRoot = document.getElementById('root');
 installPersianDigitDisplay(appRoot);
