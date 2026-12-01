@@ -72,7 +72,9 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   const assistantUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
 
   assert.match(app, /type: 'topic-day'/);
-  assert.match(app, /isDayUnlockedAt\(journey, currentDay, trustedNow\)/);
+  assert.match(app, /isDayUnlockedAt\(effectiveJourney, currentDay, trustedNow\)/);
+  assert.match(app, /canOpenPendingFirstDay\(journey, currentDay\)/);
+  assert.match(app, /reconcilePendingTimeLock\(journey, trustedNow\)/);
   assert.match(app, /getAccessibleBookVersion\(version\)/);
   assert.match(app, /function hasFullCatalogAccess/);
   assert.match(app, /pages\.slice\(0, freePageLimit\)/);
