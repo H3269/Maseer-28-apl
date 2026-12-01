@@ -46,7 +46,7 @@ test('server rejects unknown topic keys, invalid days and unlisted question iden
 
 test('relationship safety gates are evaluated from the server canonical record', () => {
   const service = makeServer();
-  const base = { topicKey: 'خشم', day: 6, questionId: 'q01', headers: testHeaders };
+  const base = { topicKey: 'خشم', day: 10, questionId: 'q01', headers: testHeaders };
   const pending = service.answerDailyAssistant(base);
   assert.equal(pending.status, 'relationship_safety_confirmation_required');
   const unsafe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'unsafe' });
