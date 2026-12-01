@@ -11,6 +11,7 @@ import {
   APP_CONFIG,
   COPYRIGHT_KEY,
   burdenScoreFromAnswers,
+  canOpenPendingFirstDay,
   cloneForArchive,
   executeArchivedJourneyDeletion,
   MAX_ARCHIVED_JOURNEYS,
@@ -28,6 +29,7 @@ import {
   removeLegacyUserProfileAfterVerifiedMigration,
   nextRequiredDay,
   recordTrustedStart,
+  reconcilePendingTimeLock,
   saveJourneyState,
   saveOnboardingComplete,
   saveUserProfile,
@@ -631,20 +633,20 @@ function navigate(next) {
       return showValidation(['ابتدا موضوع مسیر را انتخاب و ثبت کن.'], 'مرحله انتخاب موضوع هنوز معتبر نیست');
     }
     const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
-      return showValidation(
-        ['فعلاً امکان شروع مسیر وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
-        'امکان شروع مسیر نیست'
-      );
-    }
+    // The local APK may not have a reachable HTTP Date header on first launch.
+    // Let the user finish onboarding and begin day 1, but keep the time lock
+    // pending: day 2+ stays locked until a trusted server time can be established.
+    const timeLockPendingVerification = trustedNow == null;
+    const effectiveStartTime = trustedNow ?? Date.now();
 
     const score = burdenScoreFromAnswers(answers);
     const pathId = journey.pathId || createPathId();
-    const startedAt = journey.startedAt || new Date(trustedNow).toISOString();
-    if (!journey.startedAt) recordTrustedStart(pathId, trustedNow);
+    const startedAt = journey.startedAt || new Date(effectiveStartTime).toISOString();
+    if (!journey.startedAt && !timeLockPendingVerification) recordTrustedStart(pathId, effectiveStartTime);
 
     const nextJourney = {
       ...journey,
+      timeLockPendingVerification,
       assessment: true,
       assessmentData: { ...(journey.assessmentData || {}), answers, total: answers.slice(0, 4).reduce((a, b) => a + b, 0), score, motivation: answers[4], scaleMax: 4, version: 2 },
       pathId,
@@ -680,10 +682,22 @@ function navigate(next) {
       requestUpgrade('تمرین‌های این روز');
       return;
     }
-    const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
+    let trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
+    let effectiveJourney = journey;
+    const pendingFirstDay = trustedNow == null && canOpenPendingFirstDay(journey, day);
+    if (trustedNow != null && journey.timeLockPendingVerification) {
+      effectiveJourney = reconcilePendingTimeLock(journey, trustedNow) || journey;
+      try {
+        saveJourneyState(effectiveJourney);
+        recordTrustedStart(effectiveJourney.pathId, trustedNow);
+        setJourney(effectiveJourney);
+      } catch {
+        return showValidation(['زمان معتبر مسیر ذخیره نشد.', 'لطفاً دوباره تلاش کن.'], 'بررسی زمان مسیر ناموفق بود');
+      }
+    }
+    if (trustedNow == null && !pendingFirstDay) {
       return showValidation(
-        ['فعلاً امکان بررسی این مرحله وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
+        ['فعلاً امکان بررسی این مرحله وجود ندارد.', 'برای ادامه روزهای بعد باید اتصال و زمان معتبر سرور در دسترس باشد.'],
         'امکان ادامه مسیر نیست'
       );
     }
@@ -691,7 +705,7 @@ function navigate(next) {
     if (!selectedDayRecord || selectedDayRecord.locked) {
       return showValidation(['محتوای کامل این روز از سرویس امن دریافت نشده است. اتصال را بررسی کن و دوباره تلاش کن.'], 'محتوای روز هنوز در دسترس نیست');
     }
-    if (!isDayUnlockedAt(journey, day, trustedNow)) {
+    if (!pendingFirstDay && !isDayUnlockedAt(effectiveJourney, day, trustedNow)) {
       return showValidation(
         ['هر روز فقط یک مرحله از مسیر باز می‌شود.', 'فردا دوباره برگرد و مسیرت را ادامه بده.'],
         'این روز هنوز فعال نشده است'
@@ -825,14 +839,26 @@ function navigate(next) {
       return showValidation(['روزهای مسیر باید به ترتیب تکمیل شوند.'], 'ثبت روز مجاز نیست');
     }
 
-    const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
+    let trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
+    let effectiveJourney = journey;
+    const pendingFirstDay = trustedNow == null && canOpenPendingFirstDay(journey, currentDay);
+    if (trustedNow != null && journey.timeLockPendingVerification) {
+      effectiveJourney = reconcilePendingTimeLock(journey, trustedNow) || journey;
+      try {
+        saveJourneyState(effectiveJourney);
+        recordTrustedStart(effectiveJourney.pathId, trustedNow);
+        setJourney(effectiveJourney);
+      } catch {
+        return showValidation(['زمان معتبر مسیر ذخیره نشد.', 'لطفاً دوباره تلاش کن.'], 'بررسی زمان مسیر ناموفق بود');
+      }
+    }
+    if (trustedNow == null && !pendingFirstDay) {
       return showValidation(
-        ['فعلاً امکان ثبت این مرحله وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
+        ['فعلاً امکان ثبت این مرحله وجود ندارد.', 'برای ادامه روزهای بعد باید اتصال و زمان معتبر سرور در دسترس باشد.'],
         'امکان ثبت مرحله نیست'
       );
     }
-    if (!isDayUnlockedAt(journey, currentDay, trustedNow)) {
+    if (!pendingFirstDay && !isDayUnlockedAt(effectiveJourney, currentDay, trustedNow)) {
       return showValidation(
         ['هر روز فقط یک مرحله از مسیر قابل انجام است.', 'فردا دوباره برگرد و مسیرت را ادامه بده.'],
         'این مرحله هنوز فعال نشده است'
@@ -848,7 +874,7 @@ function navigate(next) {
     // Persist the user's result and open it immediately. Book-page matching is
     // expensive, so it runs after the result screen is painted.
     const hasFreeReadingRecommendation = hasResourceAccess({ type: 'reading-recommendation-day', topicKey: journey.profileData?.problem, day: completedDay });
-    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: hasFreeReadingRecommendation, updatedAt: new Date(trustedNow).toISOString() };
+    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: hasFreeReadingRecommendation, updatedAt: new Date(trustedNow ?? Date.now()).toISOString() };
     patchJourney((previous) => ({ ...previous, completed: [...new Set([...(previous.completed || []), completedDay])].sort((a, b) => a - b), answers: { ...(previous.answers || {}), [completedDay]: answer }, daily: { ...(previous.daily || {}), [completedDay]: record } }));
     setResultDay(completedDay);
     navigate('dailyResult');
