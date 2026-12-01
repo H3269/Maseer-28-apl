@@ -522,7 +522,6 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         });
         turn = { ...turn, knowledge: [], conversationState: null };
       } else if (screen === 'books' && libraryLoadKind === 'clarify') {
-      if (screen === 'books' && libraryLoadKind === 'clarify') {
         turn = { message: 'برای اینکه متن اشتباهی را بررسی نکنم، نام یکی از کتاب‌ها یا شماره جلد را مشخص کن. پنج کتاب موجود در کتابخانه را می‌توانم بررسی کنم.', knowledge: [], conversationState: null };
       } else if (screen === 'books' && libraryLoadKind === 'error') {
         turn = { message: 'متن کتاب در این لحظه آماده نشد. دوباره تلاش کن؛ پاسخ حدسی ارائه نمی‌کنم.', knowledge: [], conversationState: null };
