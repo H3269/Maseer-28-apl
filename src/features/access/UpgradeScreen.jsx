@@ -66,7 +66,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد تأیید و ذخیره شد. اتصال نهایی امکانات کامل در مرحله بعد انجام می‌شود.');
+      setMessage('کد معتبر ذخیره شد؛ دسترسی کامل به امکانات پولی فعال است.');
       setCode('');
     } finally {
       setBusy(false);
@@ -78,7 +78,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
-      <p>برای درخواست ارتقا، شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید. این صفحه کد را بررسی و ذخیره می‌کند؛ بازشدن واقعی همه امکانات هنوز در حال تکمیل است.</p>
+      <p>برای درخواست ارتقا، شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی و تأیید پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید. کد معتبر، پس از پیکربندی کلید عمومی نسخه، دسترسی کامل به امکانات پولی را فعال می‌کند.</p>
       <section className="accessInstallation" aria-label="شناسه نصب">
         <strong>شناسه نصب</strong>
         <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
