@@ -4,62 +4,59 @@ import { readFile } from 'node:fs/promises';
 import {
   buildFreeAccessPolicy,
   canAccessResource,
+  getFreeBookPageLimit,
   validateAccessPolicy,
 } from '../src/features/access/accessPolicy.js';
 
 const topicKeys = Array.from({ length: 34 }, (_, index) => `topic-${String(index + 1).padStart(2, '0')}`);
 
-test('10 percent policy covers the full inventory across exercises, assistant, and books', () => {
+test('every topic independently receives 10 percent of its 28 exercise days', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
   assert.equal(validateAccessPolicy(policy).valid, true);
-  assert.deepEqual(policy.inventory, { topicDays: 952, assistantDays: 952, books: 5 });
-
-  const freeTopicDays = Object.values(policy.free.topicDays).flat().length;
-  const freeAssistantDays = Object.values(policy.free.assistantDays).flat().length;
-  const totalResources = policy.inventory.topicDays + policy.inventory.assistantDays + policy.inventory.books;
-  const freeResources = freeTopicDays + freeAssistantDays + policy.free.bookIds.length;
-
-  assert.equal(freeTopicDays, 95);
-  assert.equal(freeAssistantDays, 95);
-  assert.equal(policy.free.bookIds.length, 1);
-  assert.ok(freeResources / totalResources <= 0.101);
-  assert.ok(freeResources / totalResources >= 0.099);
+  assert.deepEqual(policy.inventory, {
+    topicDays: 952, assistantDays: 952, readingRecommendationDays: 952, books: 5,
+  });
+  for (const key of topicKeys) {
+    assert.deepEqual(policy.free.topicDays[key], [1, 2, 3]);
+    assert.deepEqual(policy.free.assistantDays[key], [1, 2, 3]);
+    assert.deepEqual(policy.free.readingRecommendationDays[key], [1, 2, 3]);
+  }
 });
 
-test('every topic receives at least two opening days and the global quota is not a fixed three-day rule', () => {
+test('all five books have a separate free preview covering approximately 10 percent of pages', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
-  const counts = Object.values(policy.free.topicDays).map((days) => days.length);
-  assert.ok(counts.every((count) => count >= 2 && count <= 3));
-  assert.equal(counts.filter((count) => count === 3).length, 27);
-  assert.equal(counts.filter((count) => count === 2).length, 7);
+  assert.deepEqual(policy.free.bookIds, [1, 2, 3, 4, 5]);
+  assert.equal(getFreeBookPageLimit(100, policy.freePercent), 10);
+  assert.equal(getFreeBookPageLimit(37, policy.freePercent), 4);
+  assert.equal(getFreeBookPageLimit(5, policy.freePercent), 1);
+  assert.equal(canAccessResource({
+    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 10, pageCount: 100 },
+  }).allowed, true);
+  assert.equal(canAccessResource({
+    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 11, pageCount: 100 },
+  }).allowed, false);
+  for (const bookId of [1, 2, 3, 4, 5]) {
+    assert.equal(canAccessResource({ policy, resource: { type: 'book', bookId } }).allowed, true);
+  }
 });
 
-test('same catalogue always produces the same public free selection', () => {
-  const first = buildFreeAccessPolicy({ topicKeys });
-  const second = buildFreeAccessPolicy({ topicKeys: [...topicKeys].reverse() });
-  assert.deepEqual(first, second);
-});
-
-test('resource gate allows only the allocated free sample without full entitlement', () => {
+test('daily reading recommendations are limited independently to the first three days of every topic', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
-  const firstTopic = topicKeys[0];
-  const freeDay = policy.free.topicDays[firstTopic][0];
-  const paidDay = 28;
   assert.equal(canAccessResource({
-    policy, resource: { type: 'topic-day', topicKey: firstTopic, day: freeDay },
+    policy, resource: { type: 'reading-recommendation-day', topicKey: topicKeys[0], day: 3 },
   }).allowed, true);
   assert.equal(canAccessResource({
-    policy, resource: { type: 'topic-day', topicKey: firstTopic, day: paidDay },
+    policy, resource: { type: 'reading-recommendation-day', topicKey: topicKeys[0], day: 4 },
   }).allowed, false);
+});
+
+test('full entitlement bypasses each category gate while invalid policies fail closed', () => {
+  const policy = buildFreeAccessPolicy({ topicKeys });
+  const entitlement = { productId: 'maseer28', level: 'full', status: 'active' };
   assert.equal(canAccessResource({
-    policy, resource: { type: 'assistant-day', topicKey: firstTopic, day: policy.free.assistantDays[firstTopic][0] },
+    policy, entitlement, resource: { type: 'book-page', bookId: 5, pageNumber: 1000, pageCount: 1000 },
   }).allowed, true);
-  assert.equal(canAccessResource({
-    policy, resource: { type: 'book', bookId: policy.free.bookIds[0] },
-  }).allowed, true);
-  assert.equal(canAccessResource({
-    policy, resource: { type: 'book', bookId: 5 },
-  }).allowed, false);
+  assert.equal(validateAccessPolicy({ ...policy, version: 1 }).valid, false);
 });
 
 test('invalid free percentages and day counts are rejected', () => {
@@ -68,18 +65,17 @@ test('invalid free percentages and day counts are rejected', () => {
   assert.throws(() => buildFreeAccessPolicy({ topicKeys, dayCount: 29 }), /day_count/);
 });
 
-test('daily, assistant, library, and reader entry points use the shared access decision', async () => {
+test('daily time lock remains a separate gate from free entitlement and reader receives clipped content', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
   const library = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
 
   assert.match(app, /type: 'topic-day'/);
-  assert.match(app, /type: 'assistant-day'/);
-  assert.match(app, /type: 'book'/);
-  assert.match(app, /async function completeDay[\s\S]*?hasResourceAccess/);
-  assert.match(app, /async function openBook[\s\S]*?hasResourceAccess/);
+  assert.match(app, /isDayUnlockedAt\(journey, currentDay, trustedNow\)/);
+  assert.match(app, /getAccessibleBookVersion\(version\)/);
+  assert.match(app, /pages\.slice\(0, freePageLimit\)/);
+  assert.match(app, /type: 'reading-recommendation-day'/);
   assert.match(assistant, /if \(!accessAllowed\)/);
   assert.match(assistant, /freeBookIds/);
   assert.match(library, /isBookAccessible/);
-  assert.match(library, /'قفل است · ارتقای دسترسی'/);
 });
