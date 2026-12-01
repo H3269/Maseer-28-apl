@@ -39,7 +39,7 @@ const PAGE_ASSISTANT_PROMPT_GROUPS = Object.freeze([
   }),
 ]);
 
-export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
+export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -420,6 +420,11 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
 
   async function send(event, overrideMessage = null) {
     event.preventDefault();
+    if (!accessAllowed) {
+      setError('دسترسی رایگان دستیار برای این بخش در سهمیه ۱۰ درصدی قرار ندارد. برای ادامه، دسترسی کامل را فعال کن.');
+      onAccessDenied?.();
+      return;
+    }
     const message = String(overrideMessage ?? draft).trim();
     if (!message || sending) return;
     const selectedPreparedQuestion = activePromptGroups
