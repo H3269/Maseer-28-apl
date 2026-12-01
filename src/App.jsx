@@ -1146,6 +1146,7 @@ function navigate(next) {
         screen={screen}
         visible={assistantVisible}
         accessAllowed={assistantAccessAllowed}
+        accessCredentials={{ installationId: accessSnapshot.installationId, activationCode: getStoredActivationCode() }}
         onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
         dailyContext={screen === 'day' && activeDay ? {
           day: currentDay,
