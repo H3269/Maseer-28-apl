@@ -726,6 +726,10 @@ function navigate(next) {
   }
 
   async function completeDay({ answer, score, feedback }) {
+    if (!hasResourceAccess({ type: 'topic-day', topicKey: journey.profileData?.problem, day: currentDay })) {
+      requestUpgrade('ثبت و تکمیل تمرین این روز');
+      return;
+    }
     const alreadyCompleted = (journey.completed || []).includes(currentDay);
     if (alreadyCompleted) return showValidation(['نتیجه این روز قبلاً ثبت نهایی شده و قابل ویرایش نیست.'], 'این روز قبلاً تکمیل شده است');
     if (currentDay !== nextRequiredDay(journey)) {
