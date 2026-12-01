@@ -54,7 +54,7 @@ jobs:
         run: npm run audit:content-quality
 
       - name: Build test app
-        run: npm run build -- --base=/
+        run: npm run build -- --base=./
 
       - name: Stamp preview release metadata
         shell: bash
