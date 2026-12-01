@@ -220,8 +220,8 @@ try {
       profileData: { problem: 'خشم', durationYears: 1, durationMonths: 2, goal: 'هدف فعال' },
       pathId: 'active-path-preserved', lastView: 'dashboard',
       archive: [
-        { pathId: 'archive-delete-me', profileData: { problem: 'استرس' }, answers: { 1: 'ARCHIVE-DELETE-ME' }, completed: [1], assessmentData: { score: 4 }, final: { score: 3 } },
-        { pathId: 'archive-keep-me', profileData: { problem: 'بی‌خوابی و مشکلات خواب' }, answers: { 1: 'ARCHIVE-KEEP-ME' }, completed: [1], assessmentData: { score: 6 }, final: { score: 5 } },
+        { pathId: 'archive-delete-me', profileData: { problem: 'استرس' }, answers: { 1: 'ARCHIVE-DELETE-ME' }, completed: Array.from({ length: 28 }, (_, index) => index + 1), assessmentData: { score: 4 }, final: { score: 3 } },
+        { pathId: 'archive-keep-me', profileData: { problem: 'بی‌خوابی و مشکلات خواب' }, answers: { 1: 'ARCHIVE-KEEP-ME' }, completed: Array.from({ length: 28 }, (_, index) => index + 1), assessmentData: { score: 6 }, final: { score: 5 } },
       ],
     };
     const profile = {
@@ -282,7 +282,7 @@ try {
         pathId: `retained-${index + 1}`,
         profileData: { problem: 'استرس' },
         answers: { 1: `RETAINED-ANSWER-${index + 1}` },
-        completed: [1],
+        completed: Array.from({ length: 28 }, (_, dayIndex) => dayIndex + 1),
         final: { score: 4, f1: `RETAINED-REPORT-${index + 1}` },
       })),
       pathId: 'active-at-capacity',
@@ -326,7 +326,7 @@ try {
   {
     const state = {
       ...legacyJourney(),
-      archive: [{ pathId: 'archive-write-failure', profileData: { problem: 'استرس' }, answers: { 1: 'KEEP-ON-FAILURE' }, completed: [1], final: { score: 4 } }],
+      archive: [{ pathId: 'archive-write-failure', profileData: { problem: 'استرس' }, answers: { 1: 'KEEP-ON-FAILURE' }, completed: Array.from({ length: 28 }, (_, index) => index + 1), final: { score: 4 } }],
     };
     const page = await openScenario('normal', state, {
       name: 'کاربر خطای حذف', age: 33, gender: 'زن', phone: '09123456789',
