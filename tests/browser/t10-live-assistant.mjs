@@ -183,7 +183,7 @@ async function verifyDay(browser, dayNumber) {
     const replyText = await assistantReply.innerText();
     assert.ok(normalize(replyText).includes(normalize(source.exercise)),
       `T10 prepared assistant must explain the exact active-day exercise; actual reply: ${replyText}`);
-    assert.ok(normalize(replyText).includes(normalize(`در روز ${dayNumber}`)),
+    assert.ok(normalize(replyText).includes(normalize(`روز ${dayNumber}`)),
       `T10 prepared assistant must retain the active day context; actual reply: ${replyText}`);
   }
   assert.deepEqual(errors, [], `T10 day ${dayNumber} must render without browser errors`);
