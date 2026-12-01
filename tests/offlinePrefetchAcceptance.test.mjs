@@ -40,6 +40,9 @@ test('Vite never copies full source content into public build output', () => {
   assert.ok(viteConfig.includes('content/path-content.json'));
   assert.ok(viteConfig.includes('content/daily-text-overrides.v1.json'));
   assert.ok(viteConfig.includes('content/books/'));
+  assert.ok(viteConfig.includes('assistant/evaluation/'));
+  assert.ok(viteConfig.includes('assistant/reviews/'));
+  assert.ok(viteConfig.includes('assistant/schemas/'));
   assert.ok(libraryManifest.books.every((book) => /^content\\/free-preview\\/books\\/book[1-5]\\.json$/.test(book.file)));
   assert.doesNotMatch(viteConfig, /topic\.overridePath/);
 });
