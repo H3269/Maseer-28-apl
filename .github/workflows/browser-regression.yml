@@ -54,7 +54,8 @@ jobs:
         run: npm run audit:content-quality
 
       - name: Build test app
-        run: npm run build -- --base=./
+        # Preserve full-catalog regression coverage only in this non-deploying CI build.
+        run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true npm run build -- --base=./
 
       - name: Stamp preview release metadata
         shell: bash
