@@ -63,6 +63,7 @@ const DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples';
 const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
 const loadLibraryPage = () => import('./features/library/LibraryPage.jsx');
 const loadReader = () => import('./features/library/Reader.jsx');
+const UpgradeScreen = lazy(() => import('./features/access/UpgradeScreen.jsx'));
 const GlobalAssistantLauncher = lazy(() => import('./features/assistant/GlobalAssistantLauncher.jsx'));
 const LibraryPage = lazy(loadLibraryPage);
 const Reader = lazy(loadReader);
@@ -996,7 +997,9 @@ function navigate(next) {
       {screen === 'done' && <Done journey={journey} onReport={() => navigate('report')} onBooks={() => openBooks('done')} onSupport={() => openSupport('done')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} />}
       {screen === 'report' && (category ? <Report journey={journey} userProfile={userProfile} content={content} onBooks={() => openBooks('report')} onSupport={() => openSupport('report')} onDashboard={() => navigate('dashboard')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} /> : <section className="card" role="status"><h2>در حال آماده‌سازی گزارش</h2><p>{topicLoadState.error || 'عنوان روزهای مسیر در حال دریافت است…'}</p></section>)}
       {screen === 'archive' && <Archive journey={journey} content={content} onLoadTopic={loadTopicForScreen} onDeleteArchive={deleteSingleArchive} onBack={() => navigate('dashboard')} onNew={startNewPathFromArchive} />}
+      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen onBack={() => navigate(onboardingComplete ? 'dashboard' : 'home')} /></Suspense>}
       <div className="appBottomDock" aria-label="پایین صفحه برنامه">
+        <button type="button" className="secondary accessUpgradeShortcut" onClick={() => navigate('upgrade')}>ارتقای دسترسی</button>
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
