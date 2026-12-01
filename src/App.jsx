@@ -162,9 +162,11 @@ function MainApp() {
   const [openingBook, setOpeningBook] = useState(false);
   const libraryNeeded = screen === 'books' || screen === 'bookReader' || screen === 'dailyResult';
   const { books, loading: libraryLoading, error: libraryError, refresh: refreshLibrary } = useLibrary(libraryNeeded);
-  const freeAccessPolicy = useMemo(() => buildFreeAccessPolicy({
-    topicKeys: content?.topics?.map((topic) => topic.key) || Object.keys(content?.categories || {}),
-  }), [content]);
+  const freeAccessPolicy = useMemo(() => {
+    const registeredTopicKeys = content?.topics?.map((topic) => topic.key).filter(Boolean) || [];
+    const topicKeys = registeredTopicKeys.length ? registeredTopicKeys : Object.keys(content?.categories || {});
+    return buildFreeAccessPolicy({ topicKeys });
+  }, [content]);
 
   useEffect(() => {
     const unsubscribe = subscribeAccessState(setAccessSnapshot);
