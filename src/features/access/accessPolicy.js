@@ -52,7 +52,7 @@ export function buildFreeAccessPolicy({
 } = {}) {
   const keys = [...new Set((Array.isArray(topicKeys) ? topicKeys : [])
     .filter((key) => typeof key === 'string' && key.trim())
-    .map((key) => key.trim()))].sort((a, b) => a.localeCompare(b));
+    .map((key) => key.trim()))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const ids = [...new Set((Array.isArray(bookIds) ? bookIds : [])
     .filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
 
