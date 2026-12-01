@@ -28,18 +28,31 @@ function freeQuota(total, percent) {
  * catalogue has 34 topics; the remaining quota is spread over the next day.
  * The same policy is generated for every user and every installation.
  */
+function stableTopicHash(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 function selectBalancedTopicDays(topicKeys, dayCount, quota) {
   const keys = [...new Set(topicKeys)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const result = Object.fromEntries(keys.map((key) => [key, []]));
   if (!keys.length || quota <= 0) return result;
 
+  // A stable hash distributes the small remainder without systematically
+  // favoring alphabetically early topics. Every topic still gets the first
+  // two days before any topic receives a third free day.
+  const selectionOrder = [...keys].sort((a, b) => (
+    stableTopicHash(a) - stableTopicHash(b) || (a < b ? -1 : a > b ? 1 : 0)
+  ));
   const pairs = [];
   for (let day = 1; day <= dayCount; day += 1) {
-    for (const topicKey of keys) pairs.push({ topicKey, day });
+    for (const topicKey of selectionOrder) pairs.push({ topicKey, day });
   }
 
-  // Day-major order guarantees the free sample begins at the start of every
-  // topic path, rather than granting scattered days that cannot be reached.
   for (const { topicKey, day } of pairs.slice(0, quota)) result[topicKey].push(day);
   return result;
 }
