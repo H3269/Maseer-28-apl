@@ -9,9 +9,12 @@ const overrides = JSON.parse(await readFile(new URL('../../public/content/daily-
 const t12Days = overrides.categories?.['مرزبندی و نه گفتن']?.days || [];
 assert.equal(t12Days.length, 28, 'T12 browser fixture must contain 28 daily overrides');
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : baseURL + '/';
+const runtimeIndexResponse = await fetch(new URL('content/runtime-v1/index.json', previewBaseURL));
+assert.equal(runtimeIndexResponse.status, 200);
+assert.equal((await runtimeIndexResponse.json()).topics.length, 34);
 const servedOverrides = await fetch(new URL('content/daily-text-overrides.v1.json', previewBaseURL));
-assert.equal(servedOverrides.status, 200);
-assert.deepEqual(await servedOverrides.json(), overrides);
+assert.equal(servedOverrides.headers.get('content-type')?.includes('application/json'), false,
+  'private override JSON must not be exposed in the public build');
 
 const browser = await chromium.launch({ headless: true });
 const startState = (day) => ({
