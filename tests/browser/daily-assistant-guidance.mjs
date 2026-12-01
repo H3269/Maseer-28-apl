@@ -227,8 +227,31 @@ async function openDay(page, { assistantDayMode = 'routine', problem = null, loc
       await route.continue();
       return;
     }
-    if (url.pathname.includes('/v1/topics/')) {
-      if (topicKey === 'ترس') t03PremiumTopicServed = true;
+    if (decodeURIComponent(url.pathname).includes('/v1/topics/')) {
+      if (topicKey === 'ترس') {
+        t03PremiumTopicServed = true;
+        if (assistantDayMode === 'fear-caution') {
+          // The canonical T03-D14 record intentionally has no caution metadata,
+          // so production correctly fails closed and blocks prepared guidance.
+          // Inject a complete, explicit caution fixture only for this UI branch
+          // test; do not weaken the production safety rule or mutate source data.
+          const response = await route.fetch();
+          assert.equal(response.ok(), true, 'T03 protected content must load before applying the caution fixture');
+          const payload = await response.json();
+          const dayFourteen = payload?.category?.days?.find((item) => Number(item.day) === 14);
+          assert.ok(dayFourteen, 'T03 protected content must contain canonical day 14');
+          Object.assign(dayFourteen, {
+            risk_level: 'caution',
+            safety_rule_ids: ['T03-D14-CAUTION-UI-TEST'],
+            when_to_seek_human_support: 'اگر فشار ادامه یافت، از متخصص سلامت روان یا فرد مورد اعتماد کمک بگیر.',
+            stop_conditions: ['اگر تمرین باعث افزایش محسوس ترس یا احساس ناایمنی شد، آن را متوقف کن.'],
+          });
+          assert.equal(getDailySafetyMode({ ...dayFourteen, topic_id: 'T03' }), 'caution',
+            'the injected T03-D14 fixture must satisfy the complete caution contract');
+          await route.fulfill({ response, body: JSON.stringify(payload) });
+          return;
+        }
+      }
       await route.continue();
       return;
     }
