@@ -22,7 +22,7 @@ const ERROR_MESSAGES = {
   activation_storage_failed: 'ذخیره امن کد انجام نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.',
 };
 
-export default function UpgradeScreen({ onBack }) {
+export default function UpgradeScreen({ onBack, notice = '' }) {
   const [access, setAccess] = useState(getAccessSnapshot);
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('در حال بررسی وضعیت دسترسی…');
@@ -77,6 +77,7 @@ export default function UpgradeScreen({ onBack }) {
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
       <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
+      {notice && <p className="accessStatus" role="status">{notice}</p>}
       <p>برای درخواست ارتقا، شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید. این صفحه کد را بررسی و ذخیره می‌کند؛ بازشدن واقعی همه امکانات هنوز در حال تکمیل است.</p>
       <section className="accessInstallation" aria-label="شناسه نصب">
         <strong>شناسه نصب</strong>
