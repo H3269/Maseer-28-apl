@@ -452,7 +452,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
     const initialLibraryPlan = screen === 'books'
       ? planLibraryBookLoad({ books: loadedLibraryBooks, message, conversationState: conversationStateRef.current })
       : null;
-    let booksForTurn = loadedLibraryBooks;
+    let booksForTurn = loadedLibraryBooks.map((book) => ({ ...book, content: restrictLibraryAssistantContent(book.content) }));
     let libraryLoadKind = null;
     let pendingLibraryTurn = null;
     if (screen === 'books') {
