@@ -10,13 +10,21 @@ export function buildPreparedDailyAssistantAnswer({
   topicName,
   day,
   message,
+  relationshipSafetyResponse = '',
   dailyContent,
 } = {}) {
+  const source = dailyContent && typeof dailyContent === 'object'
+    ? {
+      ...dailyContent,
+      relationship_safety_gate_restriction: dailyContent.relationship_safety_gate_restriction === true
+        || relationshipSafetyResponse === 'unsafe',
+    }
+    : dailyContent;
   return buildSharedDailyAssistantAnswerFromDailyContent({
     topicId,
     topicName,
     day,
     message,
-    dailyContent,
+    dailyContent: source,
   });
 }
