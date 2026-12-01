@@ -1,4 +1,3 @@
-import { answerAngerDailyPreparedQuestion } from './angerDailyAssistantPrompts.js';
 import { buildSharedDailyAssistantAnswerFromDailyContent } from './sharedDailyAssistantEngine.js';
 
 /**
@@ -13,10 +12,6 @@ export function buildPreparedDailyAssistantAnswer({
   message,
   dailyContent,
 } = {}) {
-  if (topicId === 'T01') {
-    return answerAngerDailyPreparedQuestion({ day, message, dailyContent });
-  }
-
   return buildSharedDailyAssistantAnswerFromDailyContent({
     topicId,
     topicName,
