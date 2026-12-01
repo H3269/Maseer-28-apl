@@ -1,5 +1,7 @@
 import { getDailyAssistantQuestionById } from './dailyAssistantQuestions.js';
 
+// Deliberately isolated from the shared paid-example engine: this module only uses the current free-day source record.
+
 const clean = (value) => String(value ?? '').trim();
 const list = (value) => Array.isArray(value) ? value.map(clean).filter(Boolean) : clean(value) ? [clean(value)] : [];
 const paragraph = (...parts) => parts.map(clean).filter(Boolean).join('\n\n');
