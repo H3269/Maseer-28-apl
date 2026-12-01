@@ -2,10 +2,10 @@
  * User records are deliberately outside this service worker's cache boundary.
  * Only same-origin, app-owned public resources are cached.
  */
-const SHELL_CACHE = 'path28-public-shell-v3';
-const CONTENT_CACHE = 'path28-public-content-v3';
+const SHELL_CACHE = 'path28-public-shell-v4';
+const CONTENT_CACHE = 'path28-public-content-v4';
 const APP_SCOPE = new URL(self.registration.scope);
-const PREFETCH_KEY = 'path28-offline-prefetch-v3';
+const PREFETCH_KEY = 'path28-offline-prefetch-v4';
 const OFFLINE_ASSET_MANIFEST = 'offline-assets.json';
 
 function cacheNameForOfflinePath(relativePath) {
@@ -163,7 +163,7 @@ async function performOfflinePrefetch() {
     const paths = [...requiredPaths];
     const previousMarker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
     const previousState = previousMarker ? await previousMarker.json().catch(() => null) : null;
-    if (previousState?.schema === 3
+    if (previousState?.schema === 4
       && previousState?.contentVersion === index.content_version
       && previousState?.libraryRevision === manifest.revision
       && previousState?.assetManifestVersion === assetManifest.version) {
@@ -197,7 +197,7 @@ async function performOfflinePrefetch() {
     if (failedFiles === 0 && missingAfterWrite.length === 0
       && requiredPaths.length >= 50) {
       try { await cache.put(new URL(PREFETCH_KEY, APP_SCOPE).href, new Response(JSON.stringify({
-        schema: 3,
+        schema: 4,
         completedAt: new Date().toISOString(),
         contentVersion: index.content_version,
         libraryRevision: manifest.revision,
@@ -298,14 +298,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => /^path28-(?:public-(?:shell|content)|offline-prefetch)-v[12]$/.test(name))
+    await Promise.all(names.filter((name) => /^path28-(?:public-(?:shell|content)|offline-prefetch)-v[123]$/.test(name))
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
 
 async function isOfflineCacheComplete(state) {
-  if (state?.schema !== 3 || Number(state.requestedFiles) < 50
+  if (state?.schema !== 4 || Number(state.requestedFiles) < 50
     || Number(state.expectedTopicFiles) !== 34) return false;
   const shell = await openCacheSafely(SHELL_CACHE);
   const content = await openCacheSafely(CONTENT_CACHE);
