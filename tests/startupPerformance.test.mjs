@@ -265,7 +265,7 @@ test('hydrated book content is cached with a strict mobile memory cap', () => {
 });
 
 test('opening a book preloads the reader module and reuses the prepared IndexedDB version', () => {
-  assert.match(app, /Promise\.all\(\[[\s\S]*?ensureSeedBookContent\(book\),\s*loadReader\(\)/);
+  assert.match(app, /Promise\.all\(\[[\s\S]*?loadBookContent\(book\),\s*loadReader\(\)/);
   assert.match(app, /initialVersion=\{readerState\.version\}/);
   assert.match(reader, /initialVersion = null/);
   assert.match(reader, /if \(initialVersion\?\.content\)/);
