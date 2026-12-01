@@ -134,6 +134,12 @@ test('catalog endpoint returns metadata only and unknown resources are rejected'
   assert.throws(() => service.getBook(6), (error) => error.status === 404);
 });
 
+test('CI full-access header is accepted only when the server is explicitly in test mode', () => {
+  const topicKey = makeService().getCatalog().topics[0].key;
+  assert.equal(makeService({ testMode: true }).getTopic(topicKey, { 'x-test-full-access': 'true' }).access.tier, 'full');
+  assert.equal(makeService({ testMode: false }).getTopic(topicKey, { 'x-test-full-access': 'true' }).access.tier, 'free-preview');
+});
+
 test('missing server public key never grants full content', () => {
   const service = makeService({ publicKeyBase64Url: '' });
   const topicKey = service.getCatalog().topics[0].key;
