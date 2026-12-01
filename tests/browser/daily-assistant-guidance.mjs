@@ -545,7 +545,8 @@ try {
   assert.ok(gatedSource);
   assert.equal(gatedActionAnswer.includes(gatedSource.actionText), false,
     'T31 day 11 must not present an interpersonal action before safety is confirmed');
-  assert.match(gatedActionAnswer, /گزینه استراحت ثبت‌شده|جایگزین کم‌خطر فعلی/u);
+  assert.match(gatedActionAnswer, /این پرسش ارزیابی خطر نیست/u);
+  assert.match(gatedActionAnswer, /گزینه دوم را انتخاب کن/u);
   await gatedControlPage.close();
 
   // Elevated T31 risk does not suppress the guide; it switches to a safer
