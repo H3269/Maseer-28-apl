@@ -11,13 +11,13 @@
   "theme_color": "#102A43",
   "icons": [
     {
-      "src": "app-icon-192.png",
-      "sizes": "192x192",
+      "src": "Label.png",
+      "sizes": "any",
       "type": "image/png"
     },
     {
-      "src": "app-icon-512.png",
-      "sizes": "512x512",
+      "src": "Label.png",
+      "sizes": "any",
       "type": "image/png"
     }
   ]
