@@ -9,7 +9,7 @@ const PRIVATE_PUBLIC_FILES = new Set([
 ]);
 const PRIVATE_PUBLIC_PREFIXES = [
   'content/books/',
-  'assistant/evaluation/',
+  'assistant/',
   'assistant/reviews/',
   'assistant/schemas/',
 ];
@@ -51,6 +51,11 @@ function protectedClientContentAudit() {
     '/public/content/path-content.json',
     '/public/content/daily-text-overrides.v1.json',
     '/public/content/books/',
+    '/public/assistant/',
+  ];
+  const allowedAssistantClientFiles = [
+    '/public/assistant/knowledge/topics.v1.json',
+    '/public/assistant/knowledge/subtopics.v1.json',
   ];
   return {
     name: 'path28-protected-client-content-audit',
@@ -60,7 +65,8 @@ function protectedClientContentAudit() {
         .filter((item) => item.type === 'chunk')
         .flatMap((chunk) => Object.keys(chunk.modules || {}));
       const leaked = moduleIds.filter((id) => protectedAssistantModule.test(id)
-        || protectedSourceFiles.some((pathFragment) => id.includes(pathFragment)));
+        || (protectedSourceFiles.some((pathFragment) => id.includes(pathFragment))
+          && !allowedAssistantClientFiles.some((pathFragment) => id.includes(pathFragment))));
       if (leaked.length) {
         throw new Error(`Protected paid content was imported into the client build: ${leaked.join(', ')}`);
       }
