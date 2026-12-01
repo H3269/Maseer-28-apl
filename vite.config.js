@@ -83,7 +83,9 @@ function offlineAssetManifest() {
       const index = JSON.parse(fs.readFileSync(path.join(root, 'public/content/runtime-v1/index.json'), 'utf8'));
       const files = new Set();
       for (const [fileName, item] of Object.entries(bundle)) {
-        if (item && (item.type === 'chunk' || item.type === 'asset')) files.add(fileName);
+        // The service-worker script is installed/updated by the browser itself;
+        // it is not an app resource that the offline asset manifest should prefetch.
+        if (item && (item.type === 'chunk' || item.type === 'asset') && fileName !== 'sw.js') files.add(fileName);
       }
       files.add('content/runtime-v1/index.json');
       files.add('content/library.seed.json');
