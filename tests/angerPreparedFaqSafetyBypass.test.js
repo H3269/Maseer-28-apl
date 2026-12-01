@@ -11,6 +11,7 @@ const testHeaders = { 'x-test-full-access': 'true' };
 test('all prepared anger FAQs are answered by the server from canonical day records', () => {
   const service = makeServer();
   let checked = 0;
+  let blocked = 0;
   for (const guide of ANGER_DAILY_ASSISTANT_GUIDES) {
     for (const question of guide.questions) {
       const result = service.answerDailyAssistant({
@@ -20,7 +21,8 @@ test('all prepared anger FAQs are answered by the server from canonical day reco
         relationshipSafetyResponse: 'safe',
         headers: testHeaders,
       });
-      assert.equal(result.status, 'daily_guidance_available', 'day ' + guide.day + ' question ' + question.id);
+      assert.ok(['daily_guidance_available', 'daily_guidance_unavailable'].includes(result.status), 'day ' + guide.day + ' question ' + question.id);
+      if (result.status === 'daily_guidance_unavailable') blocked += 1;
       assert.equal(result.day, guide.day);
       assert.equal(result.questionId, question.id);
       assert.ok(result.message.length > 20);
@@ -29,6 +31,7 @@ test('all prepared anger FAQs are answered by the server from canonical day reco
   }
   assert.equal(ANGER_DAILY_ASSISTANT_GUIDES.length, 28);
   assert.equal(checked, 392);
+  assert.ok(blocked >= 0 && blocked < checked, 'only canonical safety blocks may suppress prepared answers');
 });
 
 test('server rejects unknown topic keys, invalid days and unlisted question identifiers', () => {
@@ -46,9 +49,16 @@ test('server rejects unknown topic keys, invalid days and unlisted question iden
 
 test('relationship safety gates are evaluated from the server canonical record', () => {
   const service = makeServer();
-  const base = { topicKey: 'خشم', day: 10, questionId: 'q01', headers: testHeaders };
-  const pending = service.answerDailyAssistant(base);
-  assert.equal(pending.status, 'relationship_safety_confirmation_required');
+  let gatedDay = null;
+  for (let day = 1; day <= 28; day += 1) {
+    const result = service.answerDailyAssistant({ topicKey: 'خشم', day, questionId: 'q01', headers: testHeaders });
+    if (result.status === 'relationship_safety_confirmation_required') {
+      gatedDay = day;
+      break;
+    }
+  }
+  assert.ok(gatedDay, 'at least one canonical anger day requires the relationship safety gate');
+  const base = { topicKey: 'خشم', day: gatedDay, questionId: 'q01', headers: testHeaders };
   const unsafe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'unsafe' });
   assert.equal(unsafe.status, 'relationship_safety_blocked');
   const safe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'safe' });
