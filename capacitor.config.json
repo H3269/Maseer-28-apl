@@ -1,0 +1,10 @@
+{
+  "appId": "ir.maseer28.mobile",
+  "appName": "مسیر ۲۸",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

@@ -1,0 +1,111 @@
+name: Android Debug APK (No Deployment)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-debug-apk.yml'
+      - 'capacitor.config.json'
+      - 'index.html'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'server/content-api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install locked web dependencies
+        run: npm ci
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Validate the 34-topic content catalogue
+        run: npm run validate:content
+
+      - name: Audit packaged paid-content boundary
+        run: |
+          npm run build -- --base=./
+          npm run audit:build-content
+
+      - name: Validate optional production API configuration
+        env:
+          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const api = process.env.VITE_CONTENT_API_URL || '';
+          const key = process.env.VITE_ACTIVATION_PUBLIC_KEY || '';
+          if (api) {
+            const url = new URL(api);
+            if (url.protocol !== 'https:') throw new Error('VITE_CONTENT_API_URL must use HTTPS.');
+          }
+          if (api && !key) throw new Error('VITE_ACTIVATION_PUBLIC_KEY is required when the production API URL is configured.');
+          if (!api) console.log('PREVIEW BUILD: no production content API configured; paid online services will not work in this APK.');
+          NODE
+
+      - name: Install pinned Capacitor toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+
+      - name: Generate Android project and sync web assets
+        env:
+          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+        run: |
+          npm run build -- --base=./
+          npx cap add android
+          npx cap sync android
+
+      - name: Build installable debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Prepare delivery notes
+        env:
+          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
+        run: |
+          mkdir -p delivery
+          cp android/app/build/outputs/apk/debug/app-debug.apk delivery/Maseer-28-debug.apk
+          if [ -n "${VITE_CONTENT_API_URL:-}" ]; then
+            printf '%s\n' 'Build profile: API-configured test build.' 'Signing: Android debug key (not a production release key).' 'Paid access: requires the configured API server and matching activation public key.' > delivery/BUILD-NOTES.txt
+          else
+            printf '%s\n' 'Build profile: preview APK.' 'Signing: Android debug key (not a production release key).' 'Paid online content and assistant services are not configured in this build.' 'Free bundled content and local app features are included subject to device testing.' > delivery/BUILD-NOTES.txt
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: maseer-28-android-debug-apk
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
