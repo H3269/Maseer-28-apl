@@ -41,7 +41,7 @@ const PAGE_ASSISTANT_PROMPT_GROUPS = Object.freeze([
   }),
 ]);
 
-export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
+export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, testFullAccess = false, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -519,7 +519,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           questionId: selectedPreparedQuestion.id,
           relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
           credentials: accessCredentials,
-        });
+        }, { testFullAccess });
         turn = { ...turn, knowledge: [], conversationState: null };
       } else if (screen === 'books' && libraryLoadKind === 'clarify') {
         turn = { message: 'برای اینکه متن اشتباهی را بررسی نکنم، نام یکی از کتاب‌ها یا شماره جلد را مشخص کن. پنج کتاب موجود در کتابخانه را می‌توانم بررسی کنم.', knowledge: [], conversationState: null };
