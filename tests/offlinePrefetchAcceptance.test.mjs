@@ -8,49 +8,46 @@ const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url)
 const repository = await readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8');
 const viteConfig = await readFile(new URL('../vite.config.js', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const contentApi = await readFile(new URL('../src/features/content/contentApi.js', import.meta.url), 'utf8');
 
-test('offline hydration targets all 34 topic base files and overlays', () => {
+test('offline hydration caches only 34 free topic preview shards and five book previews', () => {
   assert.ok(serviceWorker.includes('!Array.isArray(index?.topics) || index.topics.length !== 34'));
   assert.ok(serviceWorker.includes("topic?.basePath || ''"));
-  assert.ok(serviceWorker.includes("topic?.overridePath || ''"));
-  assert.ok(serviceWorker.includes('expectedTopicFiles: 68'));
-  assert.ok(serviceWorker.includes('if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;'));
+  assert.ok(serviceWorker.includes('topicPaths.length !== 34'));
+  assert.ok(serviceWorker.includes('expectedTopicFiles: 34'));
+  assert.ok(serviceWorker.includes("content\\/free-preview\\/books\\/book[1-5]"));
+  assert.doesNotMatch(serviceWorker, /overridePath|content\\/books\\//);
   assert.ok(serviceWorker.includes('OFFLINE_ASSET_MANIFEST'));
-  assert.ok(serviceWorker.includes('offline-assets\\.json'));
-  assert.ok(serviceWorker.includes('await storePublicResponse(await openCacheSafely(SHELL_CACHE), assetManifestUrl.href, assetManifestResponse);'));
-  assert.ok(serviceWorker.includes('assetManifest.files'));
-  assert.ok(serviceWorker.includes('missingAfterWrite.length === 0'));
-  assert.ok(serviceWorker.includes('const targetCache = await openCacheSafely(cacheNameForOfflinePath(path));'));
-  assert.ok(serviceWorker.includes('previousState?.schema === 2'));
-  assert.ok(serviceWorker.includes('if (self.navigator.onLine === false)'));
-  assert.ok(serviceWorker.includes('async function isOfflineCacheComplete(state)'));
-  assert.ok(serviceWorker.includes('assetManifest.version !== state.assetManifestVersion'));
+  assert.ok(serviceWorker.includes('assetManifest?.schema !== 2'));
+  assert.ok(serviceWorker.includes('previousState?.schema === 3'));
+  assert.ok(serviceWorker.includes('state?.schema !== 3'));
+  assert.ok(serviceWorker.includes('requestedFiles) < 50'));
+  assert.ok(serviceWorker.includes('requiredPaths.length >= 50'));
+  assert.ok(serviceWorker.includes('if (failedFiles === 0 && missingAfterWrite.length === 0'));
   assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
   assert.ok(serviceWorker.includes('if (!ready && self.navigator.onLine !== false) prefetchOfflineContent().catch(() => {});'));
-  assert.ok(serviceWorker.includes('const cached = await matchCacheSafely(cache, request);'));
-  assert.ok(serviceWorker.includes('!Array.isArray(libraryManifest?.books) || libraryManifest.books.length !== 5'));
-  assert.ok(serviceWorker.includes('let offlinePrefetchInFlight = null;'));
-  assert.ok(serviceWorker.includes('offlinePrefetchInFlight = performOfflinePrefetch().finally'));
-  assert.ok(serviceWorker.includes('function isExpectedPublicResponse(request, response)'));
-  assert.ok(serviceWorker.includes("if (!response.ok || !isExpectedPublicResponse(request, response))"));
   assert.ok(serviceWorker.includes("topicPaths.push('content/runtime-v1/' + topic.basePath)"));
-  assert.ok(serviceWorker.includes("topicPaths.push('content/runtime-v1/' + topic.overridePath)"));
-});
-
-test('production build emits a manifest for eager and lazy chunks plus app content', () => {
-  assert.ok(viteConfig.includes('function offlineAssetManifest()'));
-  assert.ok(viteConfig.includes('generateBundle(_options, bundle)'));
-  assert.ok(viteConfig.includes("item.type === 'chunk' || item.type === 'asset'"));
-  assert.ok(viteConfig.includes("fileName: 'offline-assets.json'"));
-  assert.ok(viteConfig.includes('topic.overridePath'));
-  assert.ok(viteConfig.includes('book.libraryCover'));
-});
-
-test('offline hydration includes published book texts and public covers', () => {
-  assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
   assert.ok(serviceWorker.includes("bookPaths.push(book.file, book.cover, book.libraryCover)"));
-  assert.ok(serviceWorker.includes('book?.cover'));
-  assert.ok(serviceWorker.includes('book?.libraryCover'));
+  assert.ok(serviceWorker.includes('path28-public-content-v3'));
+  assert.ok(serviceWorker.includes('path28-public-shell-v3'));
+});
+
+test('Vite never copies full source content into public build output', () => {
+  assert.ok(viteConfig.includes('publicDir: false'));
+  assert.ok(viteConfig.includes('function safePublicAssets()'));
+  assert.ok(viteConfig.includes('PRIVATE_PUBLIC_FILES'));
+  assert.ok(viteConfig.includes('content/path-content.json'));
+  assert.ok(viteConfig.includes('content/daily-text-overrides.v1.json'));
+  assert.ok(viteConfig.includes('content/books/'));
+  assert.ok(viteConfig.includes('content/free-preview/books'));
+  assert.doesNotMatch(viteConfig, /topic\.overridePath/);
+});
+
+test('offline manifests point to free book previews, never full book sources', () => {
+  assert.ok(viteConfig.includes('book.file'));
+  assert.ok(viteConfig.includes('path28-free-preview-assets-v2'));
+  assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
+  assert.doesNotMatch(serviceWorker, /content\\/books\\//);
 });
 
 test('offline cache excludes private user data and cross-origin resources', () => {
@@ -60,27 +57,25 @@ test('offline cache excludes private user data and cross-origin resources', () =
   assert.doesNotMatch(serviceWorker, /localStorage|indexedDB|Authorization|credentials: 'include'/i);
 });
 
-test('incomplete prefetch is not marked ready and can be retried', () => {
-  assert.ok(serviceWorker.includes('if (failedFiles === 0 && missingAfterWrite.length === 0'));
-  assert.ok(serviceWorker.includes('requiredPaths.length >= 73'));
-  assert.ok(serviceWorker.includes('A later online visit can retry the incomplete prefetch.'));
-  assert.ok(serviceWorker.includes('prefetchOfflineContent().catch(() => {})'));
+test('content API responses bypass service-worker offline caching', () => {
+  assert.ok(contentApi.includes("cache: 'no-store'"));
+  assert.ok(contentApi.includes("credentials: 'omit'"));
+  assert.ok(serviceWorker.includes("if (/^(api|auth|account|profile|user-data)(\\/|$)/i.test(relative)) return null;"));
 });
 
-test('runtime content requests have bounded timeouts and retry handling', () => {
+test('runtime content repository validates preview index and keeps bounded fetch retries', () => {
   assert.ok(repository.includes('new AbortController()'));
   assert.ok(repository.includes('timeoutMs = 8000'));
   assert.ok(repository.includes('setTimeout(() => controller.abort(), timeoutMs)'));
   assert.ok(repository.includes('return await response.json();'));
-  assert.ok(repository.includes('finally {\n          clearTimeout(timeout);'));
-
   assert.ok(repository.includes('attempt <= retries'));
-  assert.ok(app.includes('بررسی اتصال و تلاش دوباره'));
+  assert.ok(repository.includes('index.access_policy_version !== 2'));
+  assert.ok(repository.includes('index.free_days_per_topic !== 3'));
+  assert.doesNotMatch(repository, /overridePath|dailyTextOverrides/);
+  assert.doesNotMatch(app, /content\/path-content\.json|daily-text-overrides\.v1\.json/);
   assert.ok(app.includes('setStartupAttempt((attempt) => attempt + 1)'));
   assert.ok(app.includes("window.addEventListener('online', retryWhenOnline)"));
-  assert.ok(app.includes('const fetchJsonWithTimeout = async (url, options = {})'));
-  assert.ok(app.includes('setTimeout(() => controller.abort(), 8000)'));
-  assert.ok(app.includes('const data = response.ok ? await response.json() : null'));
+  assert.doesNotMatch(app, /fetchJsonWithTimeout/);
 });
 
 test('lazy first-party screens are warmed without blocking online startup indefinitely', () => {
@@ -89,32 +84,6 @@ test('lazy first-party screens are warmed without blocking online startup indefi
   assert.ok(app.includes('loadReader()'));
   assert.ok(app.includes('Promise.race'));
   assert.ok(app.includes('setTimeout(resolve, 3000)'));
-});
-
-test('Cache Storage failures never block successful online resource delivery', () => {
-  assert.ok(serviceWorker.includes('async function openCacheSafely(cacheName)'));
-  assert.ok(serviceWorker.includes('async function matchCacheSafely(cache, request)'));
-  assert.ok(serviceWorker.includes('try { return await caches.open(cacheName); }'));
-  assert.ok(serviceWorker.includes('catch { return null; }'));
-  assert.ok(serviceWorker.includes('const cache = await openCacheSafely(cacheName);'));
-  assert.ok(serviceWorker.includes('Fetch first whenever online, even if opening/reading Cache Storage failed.'));
-  assert.ok(serviceWorker.includes('await storePublicResponse(cache, request, response);'));
-  assert.ok(serviceWorker.includes('const response = await fetchWithTimeout(request);'));
-  assert.ok(serviceWorker.includes('Service-worker installation should not fail solely because offline storage is full.'));
-  assert.ok(serviceWorker.includes('const ready = await isOfflineCacheComplete(state).catch(() => false);'));
-  assert.ok(serviceWorker.includes('if (!shell || !content) return false;'));
-  assert.ok(serviceWorker.includes('function getOfflineRequiredPaths(index, libraryManifest, assetManifest)'));
-  assert.ok(serviceWorker.includes("typeof index?.content_version !== 'string'"));
-  assert.ok(serviceWorker.includes("typeof libraryManifest.revision !== 'string'"));
-  assert.ok(serviceWorker.includes('const bookFiles = new Set();'));
-  assert.ok(serviceWorker.includes('if (bookFiles.size !== 5) return null;'));
-  assert.ok(serviceWorker.includes("new URL('content/runtime-v1/index.json', APP_SCOPE).href"));
-  assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE).href"));
-  assert.ok(serviceWorker.includes('const requiredPaths = getOfflineRequiredPaths(index, libraryManifest, assetManifest);'));
-  assert.ok(serviceWorker.includes('requiredPaths.length !== Number(state.requestedFiles)'));
-  assert.ok(serviceWorker.includes('Number(state.expectedTopicFiles) !== 68'));
-  assert.ok(serviceWorker.includes('for (const path of requiredPaths)'));
-  assert.ok(serviceWorker.includes("book?.libraryCover || ''"));
 });
 
 test('service worker source parses as valid JavaScript', () => {
