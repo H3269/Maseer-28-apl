@@ -19,12 +19,18 @@ const TRUSTED_TIME_CACHE_MS = 120000;
 let trustedTimeAnchor = null;
 
 export const APP_CONFIG = {
-  TEST_MODE: !IS_ANDROID_BUILD,
-  TIME_LOCK_ENABLED: IS_ANDROID_BUILD,
+  TEST_MODE: true,
+  TIME_LOCK_ENABLED: false,
   // Calendar days are evaluated in a fixed timezone so changing the phone
   // timezone cannot unlock the next day early.
   TIME_ZONE: 'Asia/Tehran',
 };
+
+// Keep the browser test defaults explicit; Android builds switch to live rules.
+if (IS_ANDROID_BUILD) {
+  APP_CONFIG.TEST_MODE = false;
+  APP_CONFIG.TIME_LOCK_ENABLED = true;
+}
 
 export function defaultJourneyState() {
   return {
