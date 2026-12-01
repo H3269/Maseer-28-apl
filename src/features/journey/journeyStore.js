@@ -10,14 +10,17 @@ export const COPYRIGHT_KEY = 'maseer28_copyright_v60';
 export const CLOCK_GUARD_KEY = 'maseer28_trusted_clock_guard_v2';
 export const START_GUARD_KEY = 'maseer28_start_guard_v2';
 
+// Android APKs use live release rules; browser regression builds retain test behavior.
+const IS_ANDROID_BUILD = import.meta.env?.VITE_ANDROID_BUILD === 'true';
+
 // A short in-memory anchor avoids repeated server-time round trips while a user
 // opens a day and submits its result. Elapsed time uses performance.now(), not device clock.
 const TRUSTED_TIME_CACHE_MS = 120000;
 let trustedTimeAnchor = null;
 
 export const APP_CONFIG = {
-  TEST_MODE: true,
-  TIME_LOCK_ENABLED: false,
+  TEST_MODE: !IS_ANDROID_BUILD,
+  TIME_LOCK_ENABLED: IS_ANDROID_BUILD,
   // Calendar days are evaluated in a fixed timezone so changing the phone
   // timezone cannot unlock the next day early.
   TIME_ZONE: 'Asia/Tehran',
