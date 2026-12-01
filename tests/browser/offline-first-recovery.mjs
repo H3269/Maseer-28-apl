@@ -40,7 +40,7 @@ try {
   // topic preview shard, and published book text has been cached and verified.
   await page.waitForFunction(async () => {
     const scope = new URL('./', location.href).href;
-    const cache = await caches.open('path28-public-content-v3');
+    const cache = await caches.open('path28-public-content-v4');
     const markerUrl = new URL('path28-offline-prefetch-v3', scope).href;
     const markerResponse = await cache.match(markerUrl);
     if (!markerResponse) return false;
@@ -50,8 +50,8 @@ try {
 
   const offlineCacheAudit = await page.evaluate(async () => {
     const scope = new URL('./', location.href).href;
-    const cache = await caches.open('path28-public-content-v3');
-    const shell = await caches.open('path28-public-shell-v3');
+    const cache = await caches.open('path28-public-content-v4');
+    const shell = await caches.open('path28-public-shell-v4');
     const getJson = async (relative) => {
       const response = await cache.match(new URL(relative, scope).href);
       return response ? response.json() : null;
@@ -141,8 +141,8 @@ try {
   assert.equal(offlineState.controlled, true);
   assert.equal(offlineState.appVisible, true);
   const offlineAssetFailures = await page.evaluate(async () => {
-    const cache = await caches.open('path28-public-content-v3');
-    const shell = await caches.open('path28-public-shell-v3');
+    const cache = await caches.open('path28-public-content-v4');
+    const shell = await caches.open('path28-public-shell-v4');
     const response = await shell.match(new URL('offline-assets.json', location.href).href);
     const manifest = response ? await response.json() : null;
     const files = manifest?.files || [];
@@ -167,8 +167,8 @@ try {
   // UI in the ready state when even one required public asset disappears.
   const evictionChecks = await page.evaluate(async () => {
     const scope = location.href;
-    const content = await caches.open('path28-public-content-v3');
-    const shell = await caches.open('path28-public-shell-v3');
+    const content = await caches.open('path28-public-content-v4');
+    const shell = await caches.open('path28-public-shell-v4');
     const assetResponse = await shell.match(new URL('offline-assets.json', scope).href);
     const assetManifest = assetResponse ? await assetResponse.json() : null;
     const indexResponse = await content.match(new URL('content/runtime-v1/index.json', scope).href);
