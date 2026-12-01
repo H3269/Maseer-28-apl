@@ -1,0 +1,43 @@
+.accessUpgradeCard {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+  margin: 18px auto;
+  text-align: right;
+}
+.accessInstallation {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border, #d8dedf);
+  border-radius: 14px;
+  background: var(--surface-soft, rgba(0,0,0,.025));
+}
+.accessInstallation code {
+  display: block;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  text-align: left;
+  user-select: all;
+}
+.accessUpgradeCard textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid var(--border, #cbd5d6);
+  border-radius: 12px;
+  font: inherit;
+}
+.accessStatus {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(25, 135, 84, .08);
+}
+.accessStatus.error {
+  background: rgba(180, 35, 24, .08);
+  color: #a32119;
+}
+.accessUpgradeShortcut {
+  margin: 4px auto 8px;
+}
