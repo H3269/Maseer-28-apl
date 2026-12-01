@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { buildRuntimeContentArtifacts } from '../../scripts/generate-runtime-content-shards.mjs';
+import { mergeDailyTextOverrides } from '../../src/features/content/dailyTextOverrides.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -32,6 +33,8 @@ const runtimeT10Topic = runtimeArtifacts.index.topics.find(item => item.key === 
 assert.ok(runtimeT10Topic, 'T10 must exist in the generated runtime index');
 const runtimeT10Base = runtimeArtifacts.topicFiles.get(runtimeT10Topic.basePath);
 assert.ok(runtimeT10Base, 'T10 consolidated runtime topic shard must be generated');
+const fullT10FixtureCategory = mergeDailyTextOverrides(canonical, overrides).categories?.[topic];
+assert.equal(fullT10FixtureCategory?.days?.length, 28, 'T10 full fixture must preserve all 28 authored days');
 
 function normalize(value) {
   return String(value || '').normalize('NFKC')
@@ -106,7 +109,7 @@ async function verifyDay(browser, dayNumber) {
         body: JSON.stringify({
           topicKey: topic,
           access: { tier: 'full', freePercent: 10, freeDays: 3 },
-          category: runtimeT10Base,
+          category: fullT10FixtureCategory,
         }),
       });
       return;
