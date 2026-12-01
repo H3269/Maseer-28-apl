@@ -536,6 +536,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           topicName: dailyProblemText,
           day: Number(dailyContext?.day),
           message,
+          relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
           dailyContent: dailyContext?.data,
         });
         turn = {
