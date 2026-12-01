@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppIcon from './shared/components/AppIcon.jsx';
-import './features/access/accessService.js';
+import { accessStateReady, getAccessSnapshot, subscribeAccessState } from './features/access/accessService.js';
+import { buildFreeAccessPolicy, canAccessResource } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import {
@@ -124,6 +125,9 @@ function MainApp() {
   const initial = useMemo(initialSnapshot, []);
   const runtimeRepository = useMemo(() => createRuntimeContentRepository({ baseUrl: import.meta.env.BASE_URL }), []);
   const [content, setContent] = useState(null);
+  const [accessSnapshot, setAccessSnapshot] = useState(getAccessSnapshot);
+  const [upgradeReturnScreen, setUpgradeReturnScreen] = useState('dashboard');
+  const [upgradeMessage, setUpgradeMessage] = useState('');
   const [topicLoadState, setTopicLoadState] = useState({ key: '', status: 'idle', error: '' });
   const [loadError, setLoadError] = useState('');
   const [startupAttempt, setStartupAttempt] = useState(0);
@@ -158,6 +162,15 @@ function MainApp() {
   const [openingBook, setOpeningBook] = useState(false);
   const libraryNeeded = screen === 'books' || screen === 'bookReader' || screen === 'dailyResult';
   const { books, loading: libraryLoading, error: libraryError, refresh: refreshLibrary } = useLibrary(libraryNeeded);
+  const freeAccessPolicy = useMemo(() => buildFreeAccessPolicy({
+    topicKeys: content?.topics?.map((topic) => topic.key) || Object.keys(content?.categories || {}),
+  }), [content]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAccessState(setAccessSnapshot);
+    accessStateReady.then(setAccessSnapshot);
+    return unsubscribe;
+  }, []);
 
   // Production metadata is written only by the explicit Publish action.
   // Preview builds may show their own release notes; production builds accept production metadata only.
@@ -413,6 +426,16 @@ function MainApp() {
   const resultData = selectCanonicalDailyRecord(category, resultNumber);
   const headerDay = screen === 'day' ? currentDay : screen === 'dailyResult' ? (resultDay || journey.completed.length) : journey.completed.length;
 
+  function hasResourceAccess(resource) {
+    return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
+  }
+
+  function requestUpgrade(resourceLabel) {
+    setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
+    setUpgradeMessage(`«${resourceLabel}» در سهمیه رایگان ۱۰ درصدی قرار ندارد. برای دسترسی کامل، درخواست ارتقا ثبت کن.`);
+    navigate('upgrade');
+  }
+
   function showValidation(items, title = 'چند بخش هنوز نیاز به تکمیل دارد') {
     setValidation({ title, items: Array.isArray(items) ? items : [items] });
   }
@@ -573,6 +596,10 @@ function navigate(next) {
     const day = Number(value), required = nextRequiredDay(journey);
     const allowed = !journey.completed.includes(day) && day === required;
     if (!allowed) return showValidation([journey.completed.includes(day) ? 'این روز قبلاً ثبت نهایی شده و امکان ویرایش آن وجود ندارد.' : `روز ${fa(required)} هنوز باید تکمیل شود.`], 'این روز در دسترس نیست');
+    if (!hasResourceAccess({ type: 'topic-day', topicKey: journey.profileData?.problem, day })) {
+      requestUpgrade('تمرین‌های این روز');
+      return;
+    }
     const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
     if (trustedNow == null) {
       return showValidation(
@@ -760,6 +787,10 @@ function navigate(next) {
   }
 
   async function openBook(book, sourcePage = null, target = null) {
+    if (!hasResourceAccess({ type: 'book', bookId: Number(book?.legacyId) })) {
+      requestUpgrade('این کتاب و کتاب‌خوان آن');
+      return;
+    }
     setOpeningBook(true);
     try {
       // Start the reader chunk while the selected book is being prepared.
@@ -784,6 +815,10 @@ function navigate(next) {
 
   async function openRecommendedBook(day, recommendation) {
     if (!recommendation?.bookId) return;
+    if (!hasResourceAccess({ type: 'book', bookId: Number(recommendation.bookId) })) {
+      requestUpgrade('کتاب پیشنهادی و پیش‌نمایش آن');
+      return;
+    }
     setOpeningBook(true);
     try {
       const availableBooks = books.length ? books : await refreshLibrary();
@@ -970,6 +1005,11 @@ function navigate(next) {
   const navVisible = onboardingComplete;
   // Keep the existing day/library behavior; expose page help during onboarding only.
   const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
+  const assistantAccessAllowed = screen === 'day'
+    ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
+    : screen === 'books'
+      ? hasResourceAccess({ type: 'book', bookId: 1 })
+      : false;
   const archiveEntries = journey.archive || [];
   const currentPathAlreadyArchived = Boolean(journey.pathId) && archiveEntries.some((item) => item.pathId === journey.pathId);
   const resultBookRec = journey.daily?.[resultDay || currentDay]?.bookRec || null;
@@ -992,13 +1032,13 @@ function navigate(next) {
         <DayScreen day={currentDay} problem={journey.profileData?.problem || ''} data={activeDay} record={journey.daily?.[currentDay]} savedAnswer={journey.answers?.[currentDay] || ''} previousRecord={journey.daily?.[currentDay - 1]} previousAnswer={journey.answers?.[currentDay - 1] || ''} history={journey.daily || {}} onDashboard={() => navigate('dashboard')} onPrevious={() => currentDay <= 1 ? navigate('dashboard') : openDay(currentDay - 1)} onComplete={completeDay} onNext={() => openDay(currentDay + 1)} completed={journey.completed.includes(currentDay)} onValidation={showValidation} />
       </> : topicLoadState.key === problemKey && topicLoadState.status === 'loading' ? <section className="card dayCard" role="status"><p>در حال دریافت محتوای موضوع انتخاب‌شده…</p></section> : <section className="card dayCard" role="alert"><h2>محتوای دقیق این روز در دسترس نیست</h2><p>{topicLoadState.error || 'موضوع یا شماره روز با داده اصلی تطبیق قطعی ندارد؛ برای جلوگیری از نمایش تمرین اشتباه، راهنمایی این روز متوقف شده است.'}</p><button className="secondary" onClick={() => navigate('dashboard')}>{buttonLabel('بازگشت')}</button>{topicLoadState.status === 'error' && <button className="secondary" onClick={() => { setTopicLoadState({ key: problemKey, status: 'loading', error: '' }); loadTopicForScreen(problemKey).then(() => setTopicLoadState({ key: problemKey, status: 'loaded', error: '' })).catch((error) => setTopicLoadState({ key: problemKey, status: 'error', error: error?.message || 'بارگذاری محتوا انجام نشد.' })); }}>تلاش دوباره</button>}</section>)}
       {screen === 'dailyResult' && <DailyResult day={resultDay || journey.completed.length || currentDay} journey={journey} data={resultData} problem={category?.name} sourceLabel={recommendationSource} onDashboard={() => navigate('dashboard')} onNext={openDay} onFinal={() => navigate('final')} onBook={(rec) => openRecommendedBook(resultDay || currentDay, rec)} />}
-      {screen === 'books' && <Suspense fallback={<section className="card libraryShell"><p className="muted">در حال آماده‌سازی کتابخانه…</p></section>}><LibraryPage books={books} loading={libraryLoading} error={libraryError} onOpenBook={(book) => openBook(book)} onBack={() => navigate(libraryReturn)} /></Suspense>}
+      {screen === 'books' && <Suspense fallback={<section className="card libraryShell"><p className="muted">در حال آماده‌سازی کتابخانه…</p></section>}><LibraryPage books={books} loading={libraryLoading} error={libraryError} isBookAccessible={(book) => hasResourceAccess({ type: 'book', bookId: Number(book.legacyId) })} onUpgrade={() => requestUpgrade('کتابخانه کامل')} onOpenBook={(book) => openBook(book)} onBack={() => navigate(libraryReturn)} /></Suspense>}
       {screen === 'support' && <Support content={content} onBack={() => navigate(supportReturn)} />}
       {screen === 'final' && <FinalAssessment initial={journey.final} onSave={finishFinal} onValidation={showValidation} />}
       {screen === 'done' && <Done journey={journey} onReport={() => navigate('report')} onBooks={() => openBooks('done')} onSupport={() => openSupport('done')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} />}
       {screen === 'report' && (category ? <Report journey={journey} userProfile={userProfile} content={content} onBooks={() => openBooks('report')} onSupport={() => openSupport('report')} onDashboard={() => navigate('dashboard')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} /> : <section className="card" role="status"><h2>در حال آماده‌سازی گزارش</h2><p>{topicLoadState.error || 'عنوان روزهای مسیر در حال دریافت است…'}</p></section>)}
       {screen === 'archive' && <Archive journey={journey} content={content} onLoadTopic={loadTopicForScreen} onDeleteArchive={deleteSingleArchive} onBack={() => navigate('dashboard')} onNew={startNewPathFromArchive} />}
-      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen onBack={() => navigate(onboardingComplete ? 'dashboard' : 'home')} /></Suspense>}
+      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen notice={upgradeMessage} onBack={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} /></Suspense>}
       <div className="appBottomDock" aria-label="پایین صفحه برنامه">
         <button type="button" className="secondary accessUpgradeShortcut" onClick={() => navigate('upgrade')}>ارتقای دسترسی</button>
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
@@ -1007,6 +1047,8 @@ function navigate(next) {
       {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
         screen={screen}
         visible={assistantVisible}
+        accessAllowed={assistantAccessAllowed}
+        onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
         dailyContext={screen === 'day' && activeDay ? {
           day: currentDay,
           problem: journey.profileData?.problem || '',
