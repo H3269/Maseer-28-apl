@@ -69,6 +69,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
   const library = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
+  const assistantUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
 
   assert.match(app, /type: 'topic-day'/);
   assert.match(app, /isDayUnlockedAt\(journey, currentDay, trustedNow\)/);
@@ -78,5 +79,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(app, /type: 'reading-recommendation-day'/);
   assert.match(assistant, /if \(!accessAllowed\)/);
   assert.match(assistant, /freeBookIds/);
+  assert.match(assistantUi, /restrictLibraryAssistantContent/);
+  assert.match(assistantUi, /content\.pages\.slice\(0, freePageLimit\)/);
   assert.match(library, /isBookAccessible/);
 });
