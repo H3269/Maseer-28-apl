@@ -779,6 +779,30 @@ export async function getTrustedNowMs() {
   return serverMs;
 }
 
+export function canOpenPendingFirstDay(state, day) {
+  return state?.timeLockPendingVerification === true
+    && Number(day) === 1
+    && nextRequiredDay(state) === 1
+    && !(state.completed || []).includes(1);
+}
+
+export function reconcilePendingTimeLock(state, trustedNowMs) {
+  const nowMs = Number(trustedNowMs);
+  if (!state?.timeLockPendingVerification || !state.pathId
+    || !Number.isFinite(nowMs) || nowMs <= 0) return null;
+  const startedAt = new Date(nowMs).toISOString();
+  const daily = { ...(state.daily || {}) };
+  if ((state.completed || []).includes(1) && daily[1]) {
+    daily[1] = { ...daily[1], updatedAt: startedAt };
+  }
+  return {
+    ...state,
+    startedAt,
+    daily,
+    timeLockPendingVerification: false,
+  };
+}
+
 export function recordTrustedStart(pathId, serverMs) {
   const ms = Number(serverMs);
   if (!pathId || !Number.isFinite(ms) || ms <= 0) return false;
