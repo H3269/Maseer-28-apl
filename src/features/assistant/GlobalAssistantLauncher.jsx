@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AppIcon from '../../shared/components/AppIcon.jsx';
-import { makePageAssistantTurn } from './pageAssistantTurn.js';
+import { makePageAssistantPageTurn } from './pageAssistantClient.js';
+import { postDailyAssistantTurn } from '../content/contentApi.js';
 import { getPageSpecificPromptGroups } from './pageAssistantPrompts.js';
 import { libraryRepository } from '../library/libraryRepository.js';
 import { ensureSeedBookContent } from '../library/useLibrary.js';
@@ -21,7 +22,7 @@ import { getCanonicalTopicIdForCategory, getInterpersonalPrivacyNotice, getRelat
 
 
 
-import { getSharedDailyAssistantPromptGroups } from './sharedDailyAssistantEngine.js';
+import { getDailyAssistantPromptGroups } from './dailyAssistantQuestions.js';
 import { shouldShowDailyAssistantSafetyReminder } from './dailyAssistantSafetyReminder.js';
 import { getDailySafetyMode } from '../content/dailySafety.js';
 import { getFreeBookPageLimit } from '../access/accessPolicy.js';
@@ -40,7 +41,7 @@ const PAGE_ASSISTANT_PROMPT_GROUPS = Object.freeze([
   }),
 ]);
 
-export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
+export default function GlobalAssistantLauncher({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -350,11 +351,11 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
     ? [...LIBRARY_ASSISTANT_PROMPT_GROUPS, ...PAGE_ASSISTANT_PROMPT_GROUPS]
     : isTopicDailyPromptContext
       ? (isExtendedDailyPromptContext
-        ? getSharedDailyAssistantPromptGroups(dailyContext?.day, activeDailyTopicId)
+        ? getDailyAssistantPromptGroups(dailyContext?.day, activeDailyTopicId)
         : (((activeDailyTopicId === 'T13' || activeDailyTopicId === 'T14')
           && dailySafetyBlocked)
           ? []
-          : getSharedDailyAssistantPromptGroups(dailyContext?.day, activeDailyTopicId)))
+          : getDailyAssistantPromptGroups(dailyContext?.day, activeDailyTopicId)))
       : dailyContext
         ? []
         : (screen === 'day' ? [] : (() => { const pageGroups = getPageSpecificPromptGroups(screen); return pageGroups ? [...pageGroups, ...PAGE_ASSISTANT_PROMPT_GROUPS] : PAGE_ASSISTANT_PROMPT_GROUPS; })());
@@ -511,6 +512,16 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
     try {
       let turn;
       let isLibraryTurn = false;
+      if (screen === 'day' && isTopicDailyPromptContext) {
+        turn = await postDailyAssistantTurn({
+          topicKey: dailyContext?.problem,
+          day: Number(dailyContext?.day),
+          questionId: selectedPreparedQuestion.id,
+          relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
+          credentials: accessCredentials,
+        });
+        turn = { ...turn, knowledge: [], conversationState: null };
+      } else if (screen === 'books' && libraryLoadKind === 'clarify') {
       if (screen === 'books' && libraryLoadKind === 'clarify') {
         turn = { message: 'برای اینکه متن اشتباهی را بررسی نکنم، نام یکی از کتاب‌ها یا شماره جلد را مشخص کن. پنج کتاب موجود در کتابخانه را می‌توانم بررسی کنم.', knowledge: [], conversationState: null };
       } else if (screen === 'books' && libraryLoadKind === 'error') {
@@ -523,12 +534,12 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           turn = { ...libraryTurn, knowledge: [] };
           isLibraryTurn = true;
         } else {
-          turn = makePageAssistantTurn({ screen, text: message, conversationState: conversationStateRef.current, dailyContext, libraryContext });
+          turn = makePageAssistantPageTurn({ screen, text: message, libraryContext });
         }
       } else if (screen === 'books') {
-        turn = makePageAssistantTurn({ screen, text: message, conversationState: conversationStateRef.current, dailyContext, libraryContext });
+        turn = makePageAssistantPageTurn({ screen, text: message, libraryContext });
       } else {
-        turn = makePageAssistantTurn({ screen, text: message, conversationState: conversationStateRef.current, dailyContext, libraryContext });
+        turn = makePageAssistantPageTurn({ screen, text: message, libraryContext });
       }
 
       conversationStateRef.current = turn.conversationState || null;
