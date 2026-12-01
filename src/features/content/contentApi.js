@@ -62,6 +62,7 @@ export async function postDailyAssistantTurn({
 } = {}, {
   fetchImpl = globalThis.fetch,
   apiBaseUrl = DEFAULT_API_BASE,
+  testFullAccess = false,
 } = {}) {
   if (typeof topicKey !== 'string' || !topicKey.trim()
     || !Number.isInteger(Number(day)) || Number(day) < 1 || Number(day) > 28
@@ -75,7 +76,9 @@ export async function postDailyAssistantTurn({
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
   };
-  if (credentials?.installationId && credentials?.activationCode) {
+  if (testFullAccess) {
+    headers['X-Test-Full-Access'] = 'true';
+  } else if (credentials?.installationId && credentials?.activationCode) {
     headers.Authorization = `Bearer ${String(credentials.activationCode).trim()}`;
     headers['X-Installation-ID'] = String(credentials.installationId).trim();
   }
