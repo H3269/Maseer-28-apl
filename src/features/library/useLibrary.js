@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { libraryRepository } from './libraryRepository.js';
 import { createVersionRecord, hasReadableBookContent, normalizeBookContent } from './bookUtils.js';
 
-const SEED_REVISION_KEY = 'seed-content-revision-v89';
+const SEED_REVISION_KEY = 'seed-content-revision-v90';
 const SEED_BOOK_FINGERPRINT_PREFIX = 'seed-book-fingerprint:';
 const BASE = import.meta.env.BASE_URL;
 
@@ -56,9 +56,14 @@ async function seedLibrary(onCatalogReady = null) {
     libraryRepository.listBooks(),
   ]);
   const existingById = new Map(existingBooks.map((book) => [book.id, book]));
-  const catalogueBooks = (manifest.books || []).map((meta) => {
+  const catalogueBooks = await Promise.all((manifest.books || []).map(async (meta) => {
     const bookId = meta.id || `book-${meta.legacyId}`;
     const existingBook = existingById.get(bookId);
+    const activeVersion = existingBook?.activeVersionId
+      ? await libraryRepository.getVersion(existingBook.activeVersionId).catch(() => null)
+      : null;
+    const manifestChanged = existingBook
+      && (existingBook.manifestRevision !== revision || existingBook.seedFile !== meta.file);
     return {
       id: bookId,
       legacyId: meta.legacyId,
@@ -69,10 +74,14 @@ async function seedLibrary(onCatalogReady = null) {
       coverUrl: `${BASE}${meta.cover}`,
       libraryCoverUrl: meta.libraryCover ? `${BASE}${meta.libraryCover}` : '',
       coverDataUrl: existingBook?.coverDataUrl || '',
-      activeVersionId: existingBook?.activeVersionId || null,
+      activeVersionId: manifestChanged && activeVersion?.source === 'seed'
+        ? null
+        : existingBook?.activeVersionId || null,
       seedFile: meta.file,
       manifestRevision: revision,
-      seedRevision: existingBook?.seedRevision || null,
+      seedRevision: manifestChanged && activeVersion?.source === 'seed'
+        ? null
+        : existingBook?.seedRevision || null,
       order: meta.order ?? meta.legacyId ?? 999,
       createdAt: existingBook?.createdAt || now,
       updatedAt: existingBook?.updatedAt || now,
@@ -88,10 +97,36 @@ async function seedLibrary(onCatalogReady = null) {
   });
   if (storedRevision === revision && manifestReady) return existingBooks;
 
+  // Remove legacy full seed books from IndexedDB. User-imported versions are
+  // preserved; only built-in versions marked source="seed" are purged.
+  await Promise.all(existingBooks.map(async (book) => {
+    const versions = await libraryRepository.listVersions(book.id).catch(() => []);
+    await Promise.all(versions.filter((version) => version.source === 'seed')
+      .map((version) => libraryRepository.deleteVersion(version.id)));
+  }));
   await Promise.all(catalogueBooks.map((book) => libraryRepository.putBook(book)));
   await libraryRepository.setSetting(SEED_REVISION_KEY, revision);
   await libraryRepository.setSetting('seed-last-checked-at', now);
   return libraryRepository.listBooks();
+}
+
+export async function purgeLegacySeedBookContent() {
+  const books = await libraryRepository.listBooks();
+  let removed = 0;
+  for (const book of books) {
+    const legacyId = Number(book.legacyId);
+    if (!Number.isInteger(legacyId) || legacyId < 1 || legacyId > 5 || book.id !== `book-${legacyId}`) continue;
+    const versions = await libraryRepository.listVersions(book.id);
+    const seedVersions = versions.filter((version) => version.source === 'seed');
+    for (const version of seedVersions) {
+      await libraryRepository.deleteVersion(version.id);
+      removed += 1;
+    }
+    if (seedVersions.some((version) => version.id === book.activeVersionId)) {
+      await libraryRepository.putBook({ ...book, activeVersionId: null, seedRevision: null });
+    }
+  }
+  return { removed };
 }
 
 export function ensureSeedBookContent(book) {
