@@ -55,7 +55,7 @@ jobs:
 
       - name: Build test app
         # Preserve full-catalog regression coverage only in this non-deploying CI build.
-        run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true npm run build -- --base=./
+        run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true VITE_CONTENT_API_URL=http://127.0.0.1:8080 npm run build -- --base=./
 
       - name: Audit packaged content boundaries
         run: npm run audit:build-content
@@ -121,9 +121,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          NODE_ENV=test CONTENT_API_TEST_MODE=true ALLOWED_ORIGINS=http://127.0.0.1:4173 HOST=127.0.0.1 PORT=8080 node server/content-api/src/server.js > /tmp/path28-content-api.log 2>&1 &
+          api_pid=$!
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/path28-preview.log 2>&1 &
           preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$preview_pid" "$api_pid" 2>/dev/null || true' EXIT
+
+          api_ready=false
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:8080/health > /dev/null; then
+              api_ready=true
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat /tmp/path28-content-api.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$api_ready" != true ]; then
+            cat /tmp/path28-content-api.log
+            echo "Content API did not become ready within 40 seconds."
+            exit 1
+          fi
 
           preview_ready=false
           for attempt in $(seq 1 40); do
