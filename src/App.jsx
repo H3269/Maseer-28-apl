@@ -464,6 +464,8 @@ function MainApp() {
     const response = await fetchPremiumBookContent(legacyId, {
       installationId: accessSnapshot.installationId,
       activationCode: getStoredActivationCode(),
+    }, {
+      testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
     });
     if (Number(response?.bookId) !== legacyId || !response?.content?.pages?.length
       || response?.access?.tier !== 'full') {
