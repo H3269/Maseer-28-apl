@@ -355,6 +355,8 @@ function MainApp() {
     const remote = await fetchPremiumTopicContent(topicKey, {
       installationId: accessSnapshot.installationId,
       activationCode: getStoredActivationCode(),
+    }, {
+      testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
     });
     if (!remote?.category || remote.topicKey !== topicKey) {
       throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
