@@ -188,6 +188,7 @@ test('Android repository keeps pull-request validation separate from all publica
   assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version|Telegram publication/i);
   assert.match(journeyStore, /TEST_MODE:\s*true/);
   assert.match(journeyStore, /TIME_LOCK_ENABLED:\s*false/);
+  assert.match(journeyStore, /if \(IS_ANDROID_BUILD\)[\s\S]*?APP_CONFIG\.TEST_MODE = false[\s\S]*?APP_CONFIG\.TIME_LOCK_ENABLED = true/);
 });
 
 test('free-form assessment assistant stays disconnected; all three hosts use the prepared-question launcher', async () => {
