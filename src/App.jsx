@@ -375,7 +375,10 @@ function MainApp() {
         setStartupAttempt((attempt) => attempt + 1);
         return;
       }
-      if (problemKey && !content.categories?.[problemKey]) {
+      const existingCategory = content.categories?.[problemKey];
+      const needsProtectedReload = hasFullCatalogAccess()
+        && existingCategory?.days?.slice(3).some((day) => day?.locked === true);
+      if (problemKey && (!existingCategory || needsProtectedReload)) {
         setTopicLoadState({ key: problemKey, status: 'loading', error: '' });
         loadTopicForScreen(problemKey)
           .then(() => setTopicLoadState({ key: problemKey, status: 'loaded', error: '' }))
