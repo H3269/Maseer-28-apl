@@ -8,6 +8,7 @@ const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url)
 const repository = await readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8');
 const viteConfig = await readFile(new URL('../vite.config.js', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const libraryManifest = JSON.parse(await readFile(new URL('../public/content/library.seed.json', import.meta.url), 'utf8'));
 const contentApi = await readFile(new URL('../src/features/content/contentApi.js', import.meta.url), 'utf8');
 
 test('offline hydration caches only 34 free topic preview shards and five book previews', () => {
@@ -39,13 +40,14 @@ test('Vite never copies full source content into public build output', () => {
   assert.ok(viteConfig.includes('content/path-content.json'));
   assert.ok(viteConfig.includes('content/daily-text-overrides.v1.json'));
   assert.ok(viteConfig.includes('content/books/'));
-  assert.ok(viteConfig.includes('content/free-preview/books'));
+  assert.ok(libraryManifest.books.every((book) => /^content\\/free-preview\\/books\\/book[1-5]\\.json$/.test(book.file)));
   assert.doesNotMatch(viteConfig, /topic\.overridePath/);
 });
 
 test('offline manifests point to free book previews, never full book sources', () => {
   assert.ok(viteConfig.includes('book.file'));
   assert.ok(viteConfig.includes('path28-free-preview-assets-v2'));
+  assert.equal(libraryManifest.revision, '2026-12-01-secure-content-v2');
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
   assert.doesNotMatch(serviceWorker, /content\\/books\\//);
 });
