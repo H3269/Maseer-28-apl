@@ -29,7 +29,7 @@ function freeQuota(total, percent) {
  * The same policy is generated for every user and every installation.
  */
 function selectBalancedTopicDays(topicKeys, dayCount, quota) {
-  const keys = [...new Set(topicKeys)].sort((a, b) => a.localeCompare(b));
+  const keys = [...new Set(topicKeys)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const result = Object.fromEntries(keys.map((key) => [key, []]));
   if (!keys.length || quota <= 0) return result;
 
