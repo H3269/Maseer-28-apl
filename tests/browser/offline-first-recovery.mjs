@@ -41,7 +41,7 @@ try {
   await page.waitForFunction(async () => {
     const scope = new URL('./', location.href).href;
     const cache = await caches.open('path28-public-content-v4');
-    const markerUrl = new URL('path28-offline-prefetch-v3', scope).href;
+    const markerUrl = new URL('path28-offline-prefetch-v4', scope).href;
     const markerResponse = await cache.match(markerUrl);
     if (!markerResponse) return false;
     const marker = await markerResponse.json();
