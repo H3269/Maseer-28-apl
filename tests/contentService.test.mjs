@@ -70,6 +70,34 @@ test('free topic endpoint exposes only three full days and non-readable placehol
   }
 });
 
+test('daily assistant resolves canonical content on the server and enforces the three-day free boundary', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const freeTurn = service.answerDailyAssistant({ topicKey, day: 1, questionId: 'q01' });
+  assert.equal(freeTurn.topicKey, topicKey);
+  assert.equal(freeTurn.day, 1);
+  assert.equal(freeTurn.questionId, 'q01');
+  assert.equal(freeTurn.access.tier, 'free-preview');
+  assert.equal(typeof freeTurn.message, 'string');
+  assert.ok(freeTurn.message.length > 20);
+  assert.throws(() => service.answerDailyAssistant({ topicKey, day: 4, questionId: 'q01' }),
+    (error) => error.status === 403 && error.code === 'premium_access_required');
+  assert.throws(() => service.answerDailyAssistant({ topicKey, day: 1, questionId: 'q99' }),
+    (error) => error.status === 400 && error.code === 'prepared_question_not_found');
+});
+
+test('premium daily assistant access requires a valid installation-bound activation code', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const { code } = issueCode();
+  const result = service.answerDailyAssistant({
+    topicKey, day: 4, questionId: 'q01', headers: premiumHeaders(code),
+  });
+  assert.equal(result.access.tier, 'full');
+  assert.equal(result.day, 4);
+  assert.equal(result.status, 'daily_guidance_available');
+});
+
 test('a valid signed activation code bound to the installation unlocks all topic days', () => {
   const service = makeService();
   const topicKey = service.getCatalog().topics[0].key;
