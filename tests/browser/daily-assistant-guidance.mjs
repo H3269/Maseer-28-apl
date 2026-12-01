@@ -9,13 +9,25 @@ const canonicalPathContent = JSON.parse(await readFile(new URL('../../public/con
 const dailyTextOverrides = JSON.parse(await readFile(new URL('../../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
 const controlRestrictedRestExercise = 'امروز فقط مکث کن و بررسی کن آیا به استراحت یا حمایت نیاز داری؛ اجرای تمرین لازم نیست.';
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
+const runtimeIndexResponse = await fetch(new URL('content/runtime-v1/index.json', previewBaseURL));
+assert.equal(runtimeIndexResponse.status, 200, 'the production preview must serve the compact runtime content index');
+const runtimeIndex = await runtimeIndexResponse.json();
+assert.equal(runtimeIndex.topics.length, 34, 'runtime index must expose all 34 topic identifiers');
+const angerRuntimeTopic = runtimeIndex.topics.find((topic) => topic.key === 'خشم');
+assert.ok(angerRuntimeTopic?.basePath, 'the runtime index must map the selected topic to its shard');
+const angerShardResponse = await fetch(new URL('content/runtime-v1/' + angerRuntimeTopic.basePath, previewBaseURL));
+assert.equal(angerShardResponse.status, 200, 'the production preview must serve the free topic shard');
+const angerShard = await angerShardResponse.json();
+assert.equal(angerShard.days.length, 28);
+assert.equal(angerShard.days[3].locked, true, 'day four must remain a content-free lock placeholder');
+assert.equal(Object.hasOwn(angerShard.days[3], 'exercise'), false);
+assert.equal(Object.hasOwn(angerShard.days[3], 'actionText'), false);
 const servedOverrideResponse = await fetch(new URL('content/daily-text-overrides.v1.json', previewBaseURL));
-assert.equal(servedOverrideResponse.status, 200, 'the production preview must serve the daily text override asset');
-assert.deepEqual(
-  await servedOverrideResponse.json(),
-  dailyTextOverrides,
-  'the production preview daily text override asset must match the checked-in browser fixture',
-);
+assert.equal(servedOverrideResponse.status, 404, 'private daily overrides must not be served to the client');
+const servedFullContentResponse = await fetch(new URL('content/path-content.json', previewBaseURL));
+assert.equal(servedFullContentResponse.status, 404, 'canonical full daily content must not be served to the client');
+const servedAssistantKnowledgeResponse = await fetch(new URL('assistant/knowledge/topic-definitions.v1.json', previewBaseURL));
+assert.equal(servedAssistantKnowledgeResponse.status, 404, 'assistant knowledge design files must not be copied to the public bundle');
 const browser = await chromium.launch({ headless: true });
 
 const journey = {
