@@ -61,18 +61,21 @@ test('daily content provenance and safety presentation do not depend on animatio
   assert.doesNotMatch(transcript, /dailySafetyReminder && \(!typingProgress/);
 });
 
-test('daily launcher uses the lightweight question catalogue and bundled prepared answers', async () => {
+test('daily launcher uses the lightweight question catalogue and local free-day answers and server paid-day transport', async () => {
   const [launcher, questions, pageClient] = await Promise.all([
     read('../src/features/assistant/GlobalAssistantLauncher.jsx'),
     read('../src/features/assistant/dailyAssistantQuestions.js'),
     read('../src/features/assistant/pageAssistantClient.js'),
   ]);
-  assert.match(launcher, /buildPreparedDailyAssistantAnswer\(/);
-  assert.doesNotMatch(launcher, /postDailyAssistantTurn\(/);
+  assert.match(launcher, /buildFreeDailyAssistantAnswer\(/);
+  assert.match(launcher, /postDailyAssistantTurn\(/);
+  assert.match(launcher, /Number\(dailyContext\?\.day\) <= 3/);
   assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.doesNotMatch(launcher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(launcher, /topicId: activeDailyTopicId/);
   assert.match(launcher, /dailyContent: dailyContext\?\.data/);
+  assert.match(launcher, /questionId: selectedPreparedQuestion\.id/);
+  assert.match(launcher, /relationshipSafetyResponse: dailyContext\?\.relationshipSafetyResponse/);
   assert.match(launcher, /relationshipSafetyResponse: dailyContext\?\.relationshipSafetyResponse/);
   assert.match(questions, /export function getDailyAssistantPromptGroups/);
   assert.match(questions, /export function getDailyAssistantQuestionById/);
