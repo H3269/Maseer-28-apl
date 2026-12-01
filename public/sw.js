@@ -23,7 +23,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
 
   const topicPaths = [];
   for (const topic of index.topics) {
-    if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')
+    if (!/^topics\\/T\\d{2}\\.json$/.test(topic?.basePath || '')) return null;
     topicPaths.push('content/runtime-v1/' + topic.basePath);
   }
   if (topicPaths.length !== 34 || new Set(topicPaths).size !== 34) return null;
