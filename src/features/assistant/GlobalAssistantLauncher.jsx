@@ -360,8 +360,10 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         : (screen === 'day' ? [] : (() => { const pageGroups = getPageSpecificPromptGroups(screen); return pageGroups ? [...pageGroups, ...PAGE_ASSISTANT_PROMPT_GROUPS] : PAGE_ASSISTANT_PROMPT_GROUPS; })());
   if (!visible || screen === 'bookReader') return null;
 
-  function restrictLibraryAssistantContent(content) {
-    if (libraryContext?.fullAccess || content?.access?.tier === 'free-preview' || !Array.isArray(content?.pages)) return content;
+  function restrictLibraryAssistantContent(content, book = null) {
+    const legacyId = Number(book?.legacyId);
+    const isCatalogBook = Number.isInteger(legacyId) && legacyId >= 1 && legacyId <= 5;
+    if (!isCatalogBook || libraryContext?.fullAccess || content?.access?.tier === 'free-preview' || !Array.isArray(content?.pages)) return content;
     const freePageLimit = getFreeBookPageLimit(
       content.pages.length,
       Number(libraryContext?.freeBookPercent) || 10,
@@ -381,7 +383,10 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           else rows = await libraryRepository.listBooks();
         }
         const freeBookIds = Array.isArray(libraryContext?.freeBookIds) ? libraryContext.freeBookIds.map(Number) : [];
-        rows = rows.filter((book) => freeBookIds.includes(Number(book.legacyId)));
+        rows = rows.filter((book) => {
+          const legacyId = Number(book?.legacyId);
+          return !Number.isInteger(legacyId) || freeBookIds.includes(legacyId);
+        });
         const plan = planLibraryBookLoad({ books: rows, message, conversationState });
         if (plan.kind === 'none' || plan.kind === 'clarify') {
           setLoadedLibraryBooks([]);
@@ -393,16 +398,16 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         const hydrated = await Promise.all(booksToHydrate.map(async (book) => {
           try {
             if (book?.content?.pages?.length) {
-              return { title: book.title, legacyId: book.legacyId, content: restrictLibraryAssistantContent(book.content) };
+              return { title: book.title, legacyId: book.legacyId, content: restrictLibraryAssistantContent(book.content, book) };
             }
             const loaded = typeof libraryContext?.loadBookContent === 'function'
               ? await libraryContext.loadBookContent(book)
               : null;
             if (loaded?.content?.pages?.length) {
-              return { title: loaded.title || book.title, legacyId: loaded.legacyId || book.legacyId, content: restrictLibraryAssistantContent(loaded.content) };
+              return { title: loaded.title || book.title, legacyId: loaded.legacyId || book.legacyId, content: restrictLibraryAssistantContent(loaded.content, loaded) };
             }
             const { book: readyBook, version } = await ensureSeedBookContent(book);
-            return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: restrictLibraryAssistantContent(version.content) } : null;
+            return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: restrictLibraryAssistantContent(version.content, readyBook) } : null;
           } catch (error) {
             console.error('Library assistant book hydration failed', book.id, error);
             return null;
@@ -462,7 +467,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
     const initialLibraryPlan = screen === 'books'
       ? planLibraryBookLoad({ books: loadedLibraryBooks, message, conversationState: conversationStateRef.current })
       : null;
-    let booksForTurn = loadedLibraryBooks.map((book) => ({ ...book, content: restrictLibraryAssistantContent(book.content) }));
+    let booksForTurn = loadedLibraryBooks.map((book) => ({ ...book, content: restrictLibraryAssistantContent(book.content, book) }));
     let libraryLoadKind = null;
     let pendingLibraryTurn = null;
     if (screen === 'books') {
