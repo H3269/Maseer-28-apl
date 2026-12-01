@@ -80,6 +80,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(assistant, /if \(!accessAllowed\)/);
   assert.match(assistant, /freeBookIds/);
   assert.match(assistantUi, /restrictLibraryAssistantContent/);
+  assert.match(assistantUi, /loadedLibraryBooks\.map\(\(book\) => \(\{ \.\.\.book, content: restrictLibraryAssistantContent/);
   assert.match(assistantUi, /content\.pages\.slice\(0, freePageLimit\)/);
   assert.match(library, /isBookAccessible/);
 });
