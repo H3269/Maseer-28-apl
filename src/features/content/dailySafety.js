@@ -9,6 +9,8 @@ const CONTROL_CONTEXT_BY_SUBTOPIC = new Map([
 export function isControlTopicDay(day) {
   return Boolean(day && typeof day === 'object' && (
     day.topic_id === 'T31'
+    // Some migrated records store the canonical day key in topic_id.
+    || CANONICAL_CONTROL_TOPIC_ID.test(String(day.topic_id || ''))
     || LEGACY_CONTROL_TOPIC_ID.test(String(day.id || ''))
     || CANONICAL_CONTROL_TOPIC_ID.test(String(day.id || ''))
   ));
