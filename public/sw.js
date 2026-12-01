@@ -18,7 +18,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
     || !Array.isArray(index?.topics) || index.topics.length !== 34
     || !Array.isArray(libraryManifest?.books) || libraryManifest.books.length !== 5
     || typeof libraryManifest.revision !== 'string' || !libraryManifest.revision
-    || assetManifest?.schema !== 1 || typeof assetManifest.version !== 'string'
+    || assetManifest?.schema !== 2 || typeof assetManifest.version !== 'string'
     || !assetManifest.version || !Array.isArray(assetManifest.files) || !assetManifest.files.length) return null;
 
   const topicPaths = [];
@@ -147,7 +147,7 @@ async function performOfflinePrefetch() {
     const assetManifestResponse = await fetchWithTimeout(new Request(assetManifestUrl.href, { cache: 'reload' }));
     if (!assetManifestResponse.ok) { await notifyOfflineStatus('pending'); return; }
     const assetManifest = await assetManifestResponse.clone().json();
-    if (assetManifest?.schema !== 1 || !Array.isArray(assetManifest?.files)
+    if (assetManifest?.schema !== 2 || !Array.isArray(assetManifest?.files)
       || assetManifest.files.length < 1
       || assetManifest.files.some((path) => typeof path !== 'string' || !path
         || path.startsWith('/') || path.includes('..'))) { await notifyOfflineStatus('pending'); return; }
@@ -313,7 +313,7 @@ async function isOfflineCacheComplete(state) {
   const manifestResponse = await matchCacheSafely(shell, new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
   if (!manifestResponse) return false;
   const assetManifest = await manifestResponse.json().catch(() => null);
-  if (assetManifest?.schema !== 1 || assetManifest.version !== state.assetManifestVersion
+  if (assetManifest?.schema !== 2 || assetManifest.version !== state.assetManifestVersion
     || !Array.isArray(assetManifest.files) || assetManifest.files.length < 1) return false;
 
   // Reconstruct the complete inventory from cached source manifests. This catches
