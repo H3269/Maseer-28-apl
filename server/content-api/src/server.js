@@ -33,6 +33,30 @@ function clientKey(request) {
     : '';
   return forwarded || request.socket.remoteAddress || 'unknown';
 }
+async function readJsonBody(request, maxBytes = 8192) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      const error = new Error('request_too_large');
+      error.status = 413;
+      error.code = 'request_too_large';
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_json');
+    return value;
+  } catch {
+    const error = new Error('invalid_json');
+    error.status = 400;
+    error.code = 'invalid_json';
+    throw error;
+  }
+}
 function rateLimited(request) {
   const key = clientKey(request);
   const now = Date.now();
@@ -50,14 +74,14 @@ function rateLimited(request) {
   return current.count > MAX_REQUESTS_PER_MINUTE;
 }
 
-const server = http.createServer((request, response) => {
+const server = http.createServer(async (request, response) => {
   const origin = request.headers.origin || '';
   if (origin && !allowedOrigins.has(origin)) return send(response, 403, { error: 'origin_not_allowed' }, '');
   if (request.method === 'OPTIONS') {
     if (!origin || !allowedOrigins.has(origin)) return send(response, 403, { error: 'origin_not_allowed' }, '');
     response.writeHead(204, {
       ...securityHeaders(origin),
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true'
         ? 'Authorization, X-Installation-ID, Cache-Control, Content-Type, X-Test-Full-Access'
         : 'Authorization, X-Installation-ID, Cache-Control, Content-Type',
@@ -65,7 +89,7 @@ const server = http.createServer((request, response) => {
     });
     return response.end();
   }
-  if (request.method !== 'GET') return send(response, 405, { error: 'method_not_allowed' }, origin);
+  if (!['GET', 'POST'].includes(request.method)) return send(response, 405, { error: 'method_not_allowed' }, origin);
   if (rateLimited(request)) return send(response, 429, { error: 'rate_limited' }, origin);
 
   let url;
@@ -75,6 +99,23 @@ const server = http.createServer((request, response) => {
   try {
     if (url.pathname === '/health') {
       return send(response, 200, { status: 'ok', service: 'maseer28-content-api', apiVersion: 'v1' }, origin);
+    }
+    if (url.pathname === '/v1/assistant/daily-turn' && request.method === 'POST') {
+      const input = await readJsonBody(request);
+      if (typeof input.topicKey !== 'string' || typeof input.questionId !== 'string'
+        || !Number.isInteger(Number(input.day))) {
+        return send(response, 400, { error: 'invalid_request' }, origin);
+      }
+      return send(response, 200, service.answerDailyAssistant({
+        topicKey: input.topicKey,
+        day: Number(input.day),
+        questionId: input.questionId,
+        relationshipSafetyResponse: input.relationshipSafetyResponse || '',
+        headers: request.headers,
+      }), origin);
+    }
+    if (url.pathname === '/v1/assistant/daily-turn') {
+      return send(response, 405, { error: 'method_not_allowed' }, origin);
     }
     if (url.pathname === '/v1/catalog') {
       return send(response, 200, service.getCatalog(), origin);
