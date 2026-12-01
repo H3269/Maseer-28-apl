@@ -118,6 +118,12 @@ export function getSharedDailyAssistantQuestion(topicId, message) {
   return questionsForTopic(topicId).find((question) => question.value === text) || null;
 }
 
+export function getSharedDailyAssistantQuestionById(topicId, questionId) {
+  const id = String(questionId ?? '').trim();
+  if (!/^q(?:0[1-9]|1[0-4])$/u.test(id)) return null;
+  return questionsForTopic(topicId).find((question) => question.id === id) || null;
+}
+
 export function getSharedDailyAssistantPromptGroups(day, topicId) {
   const dayNumber = toDayNumber(day);
   const questions = questionsForTopic(topicId);
