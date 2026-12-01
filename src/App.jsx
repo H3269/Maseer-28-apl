@@ -346,22 +346,24 @@ function MainApp() {
   const problemKey = journey.profileData?.problem;
   const loadTopicForScreen = useCallback(async (topicKey) => {
     const freePreview = await runtimeRepository.loadTopicContent(topicKey);
-    let loadedCategory = freePreview;
-    if (hasFullCatalogAccess()) {
-      const remote = await fetchPremiumTopicContent(topicKey, {
-        installationId: accessSnapshot.installationId,
-        activationCode: getStoredActivationCode(),
-      });
-      if (!remote?.category || remote.topicKey !== topicKey) {
-        throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
-      }
-      loadedCategory = remote.category;
+    setContent((previous) => previous ? {
+      ...previous,
+      categories: { ...(previous.categories || {}), [topicKey]: freePreview },
+    } : previous);
+    if (!hasFullCatalogAccess()) return freePreview;
+
+    const remote = await fetchPremiumTopicContent(topicKey, {
+      installationId: accessSnapshot.installationId,
+      activationCode: getStoredActivationCode(),
+    });
+    if (!remote?.category || remote.topicKey !== topicKey) {
+      throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
     }
     setContent((previous) => previous ? {
       ...previous,
-      categories: { ...(previous.categories || {}), [topicKey]: loadedCategory },
+      categories: { ...(previous.categories || {}), [topicKey]: remote.category },
     } : previous);
-    return loadedCategory;
+    return remote.category;
   }, [runtimeRepository, accessSnapshot]);
 
   // Treat the online event as a retry signal only; the content request itself
@@ -385,14 +387,20 @@ function MainApp() {
   }, [content, loadError, problemKey, loadTopicForScreen]);
 
   useEffect(() => {
-    if (!content || !problemKey || content.categories?.[problemKey]) return undefined;
+    if (!content || !problemKey) return undefined;
+    const existing = content.categories?.[problemKey];
+    const hasPaidDayPlaceholders = Array.isArray(existing?.days)
+      && existing.days.slice(3).some((day) => day?.locked === true);
+    const needsAccessRefresh = existing
+      && (hasFullCatalogAccess() ? hasPaidDayPlaceholders : !hasPaidDayPlaceholders);
+    if (existing && !needsAccessRefresh) return undefined;
     let cancelled = false;
     setTopicLoadState({ key: problemKey, status: 'loading', error: '' });
     loadTopicForScreen(problemKey)
       .then(() => { if (!cancelled) setTopicLoadState({ key: problemKey, status: 'loaded', error: '' }); })
       .catch((error) => { if (!cancelled) setTopicLoadState({ key: problemKey, status: 'error', error: error?.message || 'بارگذاری محتوای موضوع انجام نشد.' }); });
     return () => { cancelled = true; };
-  }, [content, problemKey, loadTopicForScreen]);
+  }, [content, problemKey, loadTopicForScreen, accessSnapshot]);
 
   const categoryCandidate = selectDailyContentCategory(content?.categories, problemKey);
   const category = categoryCandidate && isCompleteDailyContentCategory(content?.categories, problemKey) ? categoryCandidate : null;
