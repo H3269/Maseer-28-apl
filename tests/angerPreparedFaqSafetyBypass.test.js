@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ANGER_DAILY_ASSISTANT_GUIDES } from '../src/features/assistant/angerDailyAssistantPrompts.js';
 import { createContentService } from '../server/content-api/src/contentService.js';
+import { getRelationshipSafetyGate } from '../src/features/journey/relationshipSafetyGate.js';
+import { getDailySafetyMode } from '../src/features/content/dailySafety.js';
 
 function makeServer() {
   return createContentService({ testMode: true });
@@ -51,14 +53,13 @@ test('relationship safety gates are evaluated from the server canonical record',
   const service = makeServer();
   let gatedContext = null;
   for (const topic of service.getCatalog().topics) {
-    for (let day = 1; day <= 28; day += 1) {
-      const result = service.answerDailyAssistant({ topicKey: topic.key, day, questionId: 'q01', headers: testHeaders });
-      if (result.status === 'relationship_safety_confirmation_required') {
-        gatedContext = { topicKey: topic.key, day };
-        break;
-      }
+    const category = service.getTopic(topic.key, testHeaders).category;
+    const day = category.days.find((record) => getRelationshipSafetyGate(record)
+      && getDailySafetyMode(record) !== 'blocked');
+    if (day) {
+      gatedContext = { topicKey: topic.key, day: Number(day.day) };
+      break;
     }
-    if (gatedContext) break;
   }
   assert.ok(gatedContext, 'at least one canonical topic/day requires the relationship safety gate');
   const base = { ...gatedContext, questionId: 'q01', headers: testHeaders };
