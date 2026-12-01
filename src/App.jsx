@@ -427,6 +427,9 @@ function MainApp() {
   const headerDay = screen === 'day' ? currentDay : screen === 'dailyResult' ? (resultDay || journey.completed.length) : journey.completed.length;
 
   function hasResourceAccess(resource) {
+    // CI-only override keeps legacy full-catalog browser regressions meaningful.
+    // The production APK build does not set this Vite flag.
+    if (import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') return true;
     return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
   }
 
