@@ -43,7 +43,7 @@ function safePublicAssets() {
 }
 
 function protectedClientContentAudit() {
-  const protectedAssistantModule = /\\/src\\/features\\/assistant\\/(?:[A-Za-z0-9]+DailyAssistantPrompts|angerDailyPreparedAnswers(?:[0-9_]+)?|angerDailyRebuiltAnswerBank|griefDailyAssistantDaySpecificGuidance|t(?:09|10|11|12|13|14)DailyAssistantGuide\\.v1)\\.(?:js|json)$/;
+  const protectedAssistantModule = /(?:^|\/)(?:[A-Za-z0-9]+DailyAssistantPrompts|angerDailyPreparedAnswers(?:[0-9_]+)?|angerDailyRebuiltAnswerBank|griefDailyAssistantDaySpecificGuidance|t(?:09|10|11|12|13|14)DailyAssistantGuide\.v1)\.(?:js|json)$/;
   const protectedSourceFiles = [
     '/public/content/path-content.json',
     '/public/content/daily-text-overrides.v1.json',
