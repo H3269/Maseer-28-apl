@@ -57,6 +57,9 @@ jobs:
         # Preserve full-catalog regression coverage only in this non-deploying CI build.
         run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true npm run build -- --base=./
 
+      - name: Audit packaged content boundaries
+        run: npm run audit:build-content
+
       - name: Stamp preview release metadata
         shell: bash
         run: |
