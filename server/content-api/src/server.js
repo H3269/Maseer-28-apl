@@ -4,7 +4,9 @@ import { createContentService } from './contentService.js';
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
-const MAX_REQUESTS_PER_MINUTE = 120;
+const MAX_REQUESTS_PER_MINUTE = process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true'
+  ? 10_000
+  : 120;
 const rateWindows = new Map();
 const service = createContentService();
 const allowedOrigins = new Set(String(process.env.ALLOWED_ORIGINS || '')
