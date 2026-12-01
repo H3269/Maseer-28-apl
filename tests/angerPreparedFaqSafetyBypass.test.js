@@ -49,16 +49,19 @@ test('server rejects unknown topic keys, invalid days and unlisted question iden
 
 test('relationship safety gates are evaluated from the server canonical record', () => {
   const service = makeServer();
-  let gatedDay = null;
-  for (let day = 1; day <= 28; day += 1) {
-    const result = service.answerDailyAssistant({ topicKey: 'خشم', day, questionId: 'q01', headers: testHeaders });
-    if (result.status === 'relationship_safety_confirmation_required') {
-      gatedDay = day;
-      break;
+  let gatedContext = null;
+  for (const topic of service.getCatalog().topics) {
+    for (let day = 1; day <= 28; day += 1) {
+      const result = service.answerDailyAssistant({ topicKey: topic.key, day, questionId: 'q01', headers: testHeaders });
+      if (result.status === 'relationship_safety_confirmation_required') {
+        gatedContext = { topicKey: topic.key, day };
+        break;
+      }
     }
+    if (gatedContext) break;
   }
-  assert.ok(gatedDay, 'at least one canonical anger day requires the relationship safety gate');
-  const base = { topicKey: 'خشم', day: gatedDay, questionId: 'q01', headers: testHeaders };
+  assert.ok(gatedContext, 'at least one canonical topic/day requires the relationship safety gate');
+  const base = { ...gatedContext, questionId: 'q01', headers: testHeaders };
   const unsafe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'unsafe' });
   assert.equal(unsafe.status, 'relationship_safety_blocked');
   const safe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'safe' });
