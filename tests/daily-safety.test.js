@@ -52,3 +52,21 @@ test('T31 mismatched subtopic and control context defaults to caution', () => {
     risk_level: 'routine',
   }), 'caution');
 });
+
+
+test('T03 day 14 fails closed without explicit caution metadata', () => {
+  assert.equal(getDailySafetyMode({ topic_id: 'T03', id: 'ترس-14', day: 14 }), 'blocked');
+});
+
+test('T03 day 14 enters caution only with risk level and registered safety rules', () => {
+  const cautionDay = {
+    topic_id: 'T03',
+    id: 'ترس-14',
+    day: 14,
+    risk_level: 'caution',
+    safety_rule_ids: ['T03-D14-CAUTION-TEST'],
+  };
+  assert.equal(getDailySafetyMode(cautionDay), 'caution');
+  assert.equal(getDailySafetyMode({ ...cautionDay, safety_rule_ids: [] }), 'blocked');
+  assert.equal(getDailySafetyMode({ ...cautionDay, risk_level: 'routine' }), 'blocked');
+});
