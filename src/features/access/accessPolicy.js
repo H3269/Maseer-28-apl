@@ -1,9 +1,12 @@
 export const ACCESS_PRODUCT_ID = 'maseer28';
 export const ACCESS_POLICY_VERSION = 1;
+export const DEFAULT_FREE_ACCESS_PERCENT = 10;
+export const DEFAULT_TOPIC_DAY_COUNT = 28;
+export const DEFAULT_BOOK_IDS = Object.freeze([1, 2, 3, 4, 5]);
 
 function isPositiveDayList(value) {
   return Array.isArray(value)
-    && value.every((day) => Number.isInteger(day) && day >= 1 && day <= 28);
+    && value.every((day) => Number.isInteger(day) && day >= 1 && day <= DEFAULT_TOPIC_DAY_COUNT);
 }
 
 function isTopicMap(value) {
@@ -11,10 +14,77 @@ function isTopicMap(value) {
     && Object.entries(value).every(([key, days]) => key.trim().length > 0 && isPositiveDayList(days)));
 }
 
+function freeQuota(total, percent) {
+  if (!Number.isInteger(total) || total < 0) return 0;
+  if (total === 0) return 0;
+  // Each service category gets a visible starting point; the resulting global
+  // free share remains approximately 10% because the book catalogue is small.
+  return Math.min(total, Math.max(1, Math.floor(total * percent / 100)));
+}
+
 /**
- * Validate the one centrally managed free-access policy.
- * Empty lists are valid while the owner is still deciding the initial free tier.
+ * Select a deterministic, evenly distributed free sample from the complete
+ * content inventory. Every topic receives at least two free days when the
+ * catalogue has 34 topics; the remaining quota is spread over the next day.
+ * The same policy is generated for every user and every installation.
  */
+function selectBalancedTopicDays(topicKeys, dayCount, quota) {
+  const keys = [...new Set(topicKeys)].sort((a, b) => a.localeCompare(b));
+  const result = Object.fromEntries(keys.map((key) => [key, []]));
+  if (!keys.length || quota <= 0) return result;
+
+  const pairs = [];
+  for (let day = 1; day <= dayCount; day += 1) {
+    for (const topicKey of keys) pairs.push({ topicKey, day });
+  }
+
+  // Day-major order guarantees the free sample begins at the start of every
+  // topic path, rather than granting scattered days that cannot be reached.
+  for (const { topicKey, day } of pairs.slice(0, quota)) result[topicKey].push(day);
+  return result;
+}
+
+export function buildFreeAccessPolicy({
+  topicKeys = [],
+  dayCount = DEFAULT_TOPIC_DAY_COUNT,
+  bookIds = DEFAULT_BOOK_IDS,
+  freePercent = DEFAULT_FREE_ACCESS_PERCENT,
+} = {}) {
+  const keys = [...new Set((Array.isArray(topicKeys) ? topicKeys : [])
+    .filter((key) => typeof key === 'string' && key.trim())
+    .map((key) => key.trim()))].sort((a, b) => a.localeCompare(b));
+  const ids = [...new Set((Array.isArray(bookIds) ? bookIds : [])
+    .filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
+
+  if (!Number.isFinite(freePercent) || freePercent <= 0 || freePercent > 100) {
+    throw new RangeError('free_percent_must_be_between_0_and_100');
+  }
+  if (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > DEFAULT_TOPIC_DAY_COUNT) {
+    throw new RangeError('invalid_topic_day_count');
+  }
+
+  const topicResourceCount = keys.length * dayCount;
+  const assistantResourceCount = topicResourceCount;
+  const topicFreeCount = freeQuota(topicResourceCount, freePercent);
+  const assistantFreeCount = freeQuota(assistantResourceCount, freePercent);
+  const bookFreeCount = freeQuota(ids.length, freePercent);
+
+  return {
+    version: ACCESS_POLICY_VERSION,
+    freePercent,
+    inventory: {
+      topicDays: topicResourceCount,
+      assistantDays: assistantResourceCount,
+      books: ids.length,
+    },
+    free: {
+      topicDays: selectBalancedTopicDays(keys, dayCount, topicFreeCount),
+      assistantDays: selectBalancedTopicDays(keys, dayCount, assistantFreeCount),
+      bookIds: ids.slice(0, bookFreeCount),
+    },
+  };
+}
+
 export function validateAccessPolicy(policy) {
   if (!policy || typeof policy !== 'object' || policy.version !== ACCESS_POLICY_VERSION) {
     return { valid: false, reason: 'unsupported_policy_version' };
@@ -27,6 +97,10 @@ export function validateAccessPolicy(policy) {
     || !free.bookIds.every((id) => Number.isInteger(id) && id >= 1 && id <= 5)) {
     return { valid: false, reason: 'invalid_free_policy' };
   }
+  if (policy.freePercent !== undefined
+    && (!Number.isFinite(policy.freePercent) || policy.freePercent <= 0 || policy.freePercent > 100)) {
+    return { valid: false, reason: 'invalid_free_percent' };
+  }
   return { valid: true, reason: null };
 }
 
@@ -38,10 +112,6 @@ export function isFullAccessEntitlement(entitlement) {
     && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > Date.now()));
 }
 
-/**
- * All paid/free decisions go through this function; UI components must not
- * implement their own topic/day/book checks.
- */
 export function canAccessResource({ policy, entitlement, resource }) {
   if (isFullAccessEntitlement(entitlement)) return { allowed: true, reason: 'full_access' };
   const validation = validateAccessPolicy(policy);
