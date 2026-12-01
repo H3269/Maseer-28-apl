@@ -59,6 +59,10 @@ import { isCompleteDailyContentCategory, selectCanonicalDailyRecord, selectDaily
 import { createRuntimeContentRepository } from './features/content/runtimeContentRepository.js';
 import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
+
+// Keep premium book payloads only in volatile memory for cold/warm reader reuse.
+// Never persist server-delivered paid content to IndexedDB, CacheStorage, or localStorage.
+const PREMIUM_BOOK_CONTENT_CACHE = new Map();
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
 import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
@@ -131,6 +135,7 @@ function MainApp() {
   }, []);
   const [content, setContent] = useState(null);
   const [accessSnapshot, setAccessSnapshot] = useState(getAccessSnapshot);
+  useEffect(() => { PREMIUM_BOOK_CONTENT_CACHE.clear(); }, [accessSnapshot]);
   const [upgradeReturnScreen, setUpgradeReturnScreen] = useState('dashboard');
   const [upgradeMessage, setUpgradeMessage] = useState('');
   const [topicLoadState, setTopicLoadState] = useState({ key: '', status: 'idle', error: '' });
@@ -463,6 +468,14 @@ function MainApp() {
     }
     if (!hasFullCatalogAccess()) return ensureSeedBookContent(book);
 
+    const premiumCacheKey = `${accessSnapshot.installationId || 'installation'}:${legacyId}`;
+    const cachedPremiumBook = PREMIUM_BOOK_CONTENT_CACHE.get(premiumCacheKey);
+    if (cachedPremiumBook?.version?.content?.pages?.length) {
+      PREMIUM_BOOK_CONTENT_CACHE.delete(premiumCacheKey);
+      PREMIUM_BOOK_CONTENT_CACHE.set(premiumCacheKey, cachedPremiumBook);
+      return cachedPremiumBook;
+    }
+
     const response = await fetchPremiumBookContent(legacyId, {
       installationId: accessSnapshot.installationId,
       activationCode: getStoredActivationCode(),
@@ -482,7 +495,12 @@ function MainApp() {
       content: normalized,
       source: 'remote',
     });
-    return { book, version };
+    const loadedPremiumBook = { book, version };
+    PREMIUM_BOOK_CONTENT_CACHE.set(premiumCacheKey, loadedPremiumBook);
+    while (PREMIUM_BOOK_CONTENT_CACHE.size > 2) {
+      PREMIUM_BOOK_CONTENT_CACHE.delete(PREMIUM_BOOK_CONTENT_CACHE.keys().next().value);
+    }
+    return loadedPremiumBook;
   }
 
   function requestUpgrade(resourceLabel) {
