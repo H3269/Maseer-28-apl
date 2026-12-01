@@ -1,4 +1,3 @@
-import { mergeDailyTextOverrides } from './dailyTextOverrides.js';
 
 const EXPECTED_TOPIC_COUNT = 34;
 const EXPECTED_DAYS_PER_TOPIC = 28;
@@ -104,15 +103,7 @@ export function createRuntimeContentRepository({
     const request = loadContentIndex().then(async (index) => {
       const topic = index.topics.find((item) => item.key === topicKey);
       if (!topic) throw new Error('محتوای موضوع انتخاب‌شده در فهرست موجود نیست.');
-      const [baseCategory, overlayCategory] = await Promise.all([
-        fetchJson(topic.basePath),
-        fetchJson(topic.overridePath),
-      ]);
-      const merged = mergeDailyTextOverrides(
-        { categories: { [topic.key]: baseCategory } },
-        { categories: { [topic.key]: overlayCategory } },
-      );
-      const category = merged?.categories?.[topic.key];
+      const category = await fetchJson(topic.basePath);
       assertTopicCategory(category, topic.key);
       return category;
     }).catch((error) => {
