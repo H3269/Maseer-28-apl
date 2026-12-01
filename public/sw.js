@@ -298,7 +298,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => /^path28-public-(shell|content)-v[12]$/.test(name))
+    await Promise.all(names.filter((name) => /^path28-(?:public-(?:shell|content)|offline-prefetch)-v[12]$/.test(name))
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
