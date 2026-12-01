@@ -78,7 +78,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
-      <p>برای درخواست ارتقا، شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی و تأیید پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید. کد معتبر، پس از پیکربندی کلید عمومی نسخه، دسترسی کامل به امکانات پولی را فعال می‌کند.</p>
+      <p>فرایند ارتقا در این نسخه دستی و زیر نظر مالک برنامه انجام می‌شود:</p>
+      <ol className="accessUpgradeSteps">
+        <li>شناسه نصب را کپی کن و همراه عبارت «درخواست ارتقای مسیر ۲۸» به شماره پشتیبانی پیامک کن.</li>
+        <li>مالک برنامه درخواست و پرداخت را بررسی می‌کند؛ پس از تأیید، کد فعال‌سازی مخصوص همین نصب را برایت می‌فرستد.</li>
+        <li>کد دریافتی را در همین صفحه وارد کن. امکانات پولی فقط پس از اعتبارسنجی واقعی کد باز می‌شوند.</li>
+      </ol>
+      <a className="secondary accessUpgradeSms" href="sms:09190889062?body=درخواست%20ارتقای%20دسترسی%20مسیر%202۸">ارسال درخواست ارتقا با پیامک به ۰۹۱۹۰۸۸۹۰۶۲</a>
       <section className="accessInstallation" aria-label="شناسه نصب">
         <strong>شناسه نصب</strong>
         <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
