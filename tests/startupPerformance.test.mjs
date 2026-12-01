@@ -38,15 +38,15 @@ test('startup uses the compact runtime topic index instead of downloading all da
   assert.match(app, /const runtimeRepository = useMemo\(\(\) => createRuntimeContentRepository\(/);
   assert.match(app, /const loadTopicForScreen = useCallback\(async \(topicKey\) => \{/);
   assert.match(app, /runtimeRepository\.loadTopicContent\(topicKey\)/);
-  assert.ok(app.indexOf('runtimeRepository.loadContentIndex()') < app.indexOf('const pathUrl ='), 'the compact index must be requested before the full-content fallback');
+  assert.ok(app.indexOf('runtimeRepository.loadContentIndex()') < app.indexOf('runtimeRepository.loadTopicContent(topicKey)'), 'the compact index must load before a selected topic shard');
+  assert.doesNotMatch(app, /const pathUrl =|content\/path-content\.json|daily-text-overrides\.v1\.json/);
 });
 
-test('canonical full-content and daily-overlay loading remain available as a compatibility fallback', () => {
-  assert.ok(app.includes('content/path-content.json?v=${PATH_CONTENT_CACHE_VERSION}'));
-  assert.match(app, /PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2'/);
-  assert.ok(app.includes("cache: attempt === 0 ? 'no-cache' : 'reload'"));
-  assert.ok(app.includes('content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}'));
-  assert.match(app, /mergeDailyTextOverrides\(data, overrides\)/);
+test('canonical full-content files and daily overlays are not a client compatibility fallback', () => {
+  assert.doesNotMatch(app, /content\/path-content\.json|daily-text-overrides\.v1\.json/);
+  assert.doesNotMatch(app, /PATH_CONTENT_CACHE_VERSION|DAILY_TEXT_OVERRIDES_CACHE_VERSION|mergeDailyTextOverrides/);
+  assert.match(app, /runtimeRepository\.loadContentIndex\(\)/);
+  assert.match(app, /runtimeRepository\.loadTopicContent\(topicKey\)/);
 });
 
 test('the selected topic loads independently and the day screen waits for its verified content', () => {
@@ -172,7 +172,10 @@ test('all assistant pages stay on deterministic prepared guidance with neural ch
   assert.match(assistantLauncher, /activePromptGroups\s*\.flatMap\(\(group\) => group\.questions \|\| \[\]\)/);
   assert.doesNotMatch(assistantLauncher, /<textarea/);
   assert.match(assistantLauncher, /if \(!selectedPreparedQuestion\)/);
-  assert.match(assistantLauncher, /makePageAssistantTurn\(\{ screen, text: message/);
+  assert.match(assistantLauncher, /makePageAssistantPageTurn\(\{ screen, text: message/);
+  assert.match(assistantLauncher, /postDailyAssistantTurn\(/);
+  assert.match(assistantLauncher, /questionId: selectedPreparedQuestion\.id/);
+  assert.doesNotMatch(assistantLauncher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(assistantLauncher, /answerLibraryBookTurn\(\{ books: booksForTurn, message/);
   assert.doesNotMatch(pkg.scripts.build, /copy-local-llm-runtime-assets/);
 });
