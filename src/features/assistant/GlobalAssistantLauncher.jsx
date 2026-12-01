@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 import { makePageAssistantPageTurn } from './pageAssistantClient.js';
-import { buildPreparedDailyAssistantAnswer } from './preparedDailyAssistantAnswer.js';
+import { buildFreeDailyAssistantAnswer } from './freeDailyAssistantAnswer.js';
+import { postDailyAssistantTurn } from '../content/contentApi.js';
 import { getPageSpecificPromptGroups } from './pageAssistantPrompts.js';
 import { libraryRepository } from '../library/libraryRepository.js';
 import { ensureSeedBookContent } from '../library/useLibrary.js';
@@ -531,19 +532,30 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
       let turn;
       let isLibraryTurn = false;
       if (screen === 'day' && isTopicDailyPromptContext) {
-        const preparedAnswer = buildPreparedDailyAssistantAnswer({
-          topicId: activeDailyTopicId,
-          topicName: dailyProblemText,
-          day: Number(dailyContext?.day),
-          message,
-          relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
-          dailyContent: dailyContext?.data,
-        });
-        turn = {
-          message: preparedAnswer || 'برای این روز پاسخ آماده و معتبر پیدا نشد؛ متن تمرین را بررسی کن و دوباره تلاش کن.',
-          knowledge: [],
-          conversationState: null,
-        };
+        if (Number(dailyContext?.day) <= 3) {
+          const preparedAnswer = buildFreeDailyAssistantAnswer({
+            topicId: activeDailyTopicId,
+            topicName: dailyProblemText,
+            day: Number(dailyContext?.day),
+            questionId: selectedPreparedQuestion.id,
+            relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
+            dailyContent: dailyContext?.data,
+          });
+          turn = {
+            message: preparedAnswer || 'برای این روز پاسخ آماده و معتبر پیدا نشد؛ متن تمرین را بررسی کن و دوباره تلاش کن.',
+            knowledge: [],
+            conversationState: null,
+          };
+        } else {
+          turn = await postDailyAssistantTurn({
+            topicKey: dailyContext?.problem,
+            day: Number(dailyContext?.day),
+            questionId: selectedPreparedQuestion.id,
+            relationshipSafetyResponse: dailyContext?.relationshipSafetyResponse || '',
+            credentials: accessCredentials,
+          }, { testFullAccess });
+          turn = { ...turn, knowledge: [], conversationState: null };
+        }
       } else if (screen === 'books' && libraryLoadKind === 'clarify') {
         turn = { message: 'برای اینکه متن اشتباهی را بررسی نکنم، نام یکی از کتاب‌ها یا شماره جلد را مشخص کن. پنج کتاب موجود در کتابخانه را می‌توانم بررسی کنم.', knowledge: [], conversationState: null };
       } else if (screen === 'books' && libraryLoadKind === 'error') {
