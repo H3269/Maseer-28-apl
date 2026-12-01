@@ -429,7 +429,7 @@ function MainApp() {
   function hasResourceAccess(resource) {
     // CI-only override keeps legacy full-catalog browser regressions meaningful.
     // The production APK build does not set this Vite flag.
-    if (import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') return true;
+    if (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') return true;
     return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
   }
 
