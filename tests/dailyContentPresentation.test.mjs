@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanDailyCopy, contextualDailyAction } from '../src/features/content/dailyContentPresentation.js';
 
 test('daily presentation helper removes authoring labels and preserves punctuation spacing', () => {
-  assert.equal(cleanDailyCopy('تمرکز امروز: تمرین\\n\\nاقدام اختصاصی امروز: یک گام.  بعدی'), 'یک گام. بعدی');
+  assert.equal(cleanDailyCopy('تمرکز امروز: تمرین\n\nاقدام اختصاصی امروز: یک گام.  بعدی'), 'یک گام. بعدی');
 });
 
 test('server assistant action presentation matches the visible daily action prefix', () => {
