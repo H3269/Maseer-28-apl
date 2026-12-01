@@ -115,7 +115,9 @@ test('tampered, wrong-device, expired and revoked codes fail closed', () => {
   const issued = issueCode();
   assert.throws(() => service.getTopic(topicKey, premiumHeaders(issued.code, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')),
     (error) => error.status === 401 && error.code === 'wrong_installation');
-  assert.throws(() => service.getTopic(topicKey, premiumHeaders(issued.code.slice(0, -2) + 'AA')),
+  const codeParts = issued.code.split('.');
+  const changedSignature = (codeParts[2][0] === 'A' ? 'B' : 'A') + codeParts[2].slice(1);
+  assert.throws(() => service.getTopic(topicKey, premiumHeaders(codeParts[0] + '.' + codeParts[1] + '.' + changedSignature)),
     (error) => error.status === 401);
   const expired = issueCode({ expiresAt: new Date(now - 1).toISOString() });
   assert.throws(() => service.getTopic(topicKey, premiumHeaders(expired.code)),
