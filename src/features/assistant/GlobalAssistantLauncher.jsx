@@ -24,6 +24,7 @@ import { getCanonicalTopicIdForCategory, getInterpersonalPrivacyNotice, getRelat
 import { getSharedDailyAssistantPromptGroups } from './sharedDailyAssistantEngine.js';
 import { shouldShowDailyAssistantSafetyReminder } from './dailyAssistantSafetyReminder.js';
 import { getDailySafetyMode } from '../content/dailySafety.js';
+import { getFreeBookPageLimit } from '../access/accessPolicy.js';
 import { useAssistantTypewriter } from './useAssistantTypewriter.js';
 import AssistantTranscript from './AssistantTranscript.jsx';
 
@@ -359,6 +360,15 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
         : (screen === 'day' ? [] : (() => { const pageGroups = getPageSpecificPromptGroups(screen); return pageGroups ? [...pageGroups, ...PAGE_ASSISTANT_PROMPT_GROUPS] : PAGE_ASSISTANT_PROMPT_GROUPS; })());
   if (!visible || screen === 'bookReader') return null;
 
+  function restrictLibraryAssistantContent(content) {
+    if (libraryContext?.fullAccess || !Array.isArray(content?.pages)) return content;
+    const freePageLimit = getFreeBookPageLimit(
+      content.pages.length,
+      Number(libraryContext?.freeBookPercent) || 10,
+    );
+    return { ...content, pages: content.pages.slice(0, freePageLimit) };
+  }
+
   function ensureLibraryBooksLoaded(message, conversationState) {
     if (libraryBooksLoadRef.current) return libraryBooksLoadRef.current;
     const loadTask = (async () => {
@@ -377,12 +387,12 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
           return plan;
         }
 
-        const cachedByLegacyId = new Map(loadedLibraryBooks.map((book) => [Number(book.legacyId), book]));
+        const cachedByLegacyId = new Map(loadedLibraryBooks.map((book) => [Number(book.legacyId), { ...book, content: restrictLibraryAssistantContent(book.content) }]));
         const booksToHydrate = plan.books.filter((book) => !cachedByLegacyId.has(Number(book.legacyId)));
         const hydrated = await Promise.all(booksToHydrate.map(async (book) => {
           try {
             const { book: readyBook, version } = await ensureSeedBookContent(book);
-            return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: version.content } : null;
+            return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: restrictLibraryAssistantContent(version.content) } : null;
           } catch (error) {
             console.error('Library assistant book hydration failed', book.id, error);
             return null;
