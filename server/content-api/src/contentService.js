@@ -3,6 +3,9 @@ import path from 'node:path';
 import { createPublicKey, verify as verifySignature } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mergeDailyTextOverrides } from '../../../src/features/content/dailyTextOverrides.js';
+import { routeAssistantTurn } from '../../../src/features/assistant/assistantTurnEngine.js';
+import { makeDailyAssistantTurn } from '../../../src/features/assistant/dailyAssistantTurn.js';
+import { getSharedDailyAssistantQuestionById } from '../../../src/features/assistant/sharedDailyAssistantEngine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT_ID = 'maseer28';
@@ -186,6 +189,49 @@ export function createContentService({
     };
   }
 
+  function answerDailyAssistant({ topicKey, day, questionId, relationshipSafetyResponse = '', headers = {} } = {}) {
+    if (!topicKeys.has(topicKey)) fail('topic_not_found', 404);
+    const dayNumber = Number(day);
+    if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 28) fail('invalid_day', 400);
+    const category = mergedContent.categories?.[topicKey];
+    const source = category?.days?.[dayNumber - 1];
+    if (!source || Number(source.day) !== dayNumber || !source.id) fail('daily_content_unavailable', 503);
+
+    const access = authorize(headers);
+    if (access.invalid) fail(access.reason, 401);
+    if (dayNumber > FREE_TOPIC_DAYS && !access.premium) fail('premium_access_required', 403);
+
+    if (relationshipSafetyResponse !== '' && !['safe', 'unsafe'].includes(relationshipSafetyResponse)) {
+      fail('invalid_relationship_safety_response', 400);
+    }
+    const topic = (topicsRegistry.topics || []).find((item) => item.name === topicKey);
+    const question = getSharedDailyAssistantQuestionById(topic?.topic_id, questionId);
+    if (!question) fail('prepared_question_not_found', 400);
+
+    const dailyContext = {
+      day: dayNumber,
+      problem: topicKey,
+      data: source,
+      relationshipSafetyConfirmed: relationshipSafetyResponse === 'safe',
+      relationshipSafetyResponse,
+    };
+    const inputProbe = routeAssistantTurn({ text: question.value });
+    const turn = makeDailyAssistantTurn({
+      message: question.value,
+      dailyContext,
+      conversationState: null,
+      inputProbe,
+    });
+    return {
+      topicKey,
+      day: dayNumber,
+      questionId: question.id,
+      status: turn.status,
+      message: turn.message,
+      access: { tier: access.premium ? 'full' : 'free-preview', freeDays: FREE_TOPIC_DAYS },
+    };
+  }
+
   function getBook(bookId, headers = {}) {
     const id = Number(bookId);
     const book = books.get(id);
@@ -199,5 +245,5 @@ export function createContentService({
     return { bookId: id, access: result.access, content: result };
   }
 
-  return Object.freeze({ getCatalog, getTopic, getBook, verifyEntitlementCode });
+  return Object.freeze({ getCatalog, getTopic, getBook, answerDailyAssistant, verifyEntitlementCode });
 }
