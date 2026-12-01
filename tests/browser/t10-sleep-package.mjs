@@ -97,6 +97,20 @@ async function verifyDay(browser, dayNumber) {
       await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(runtimeT10Base) });
       return;
     }
+    // The test injects an audited T10 draft as a renderer fixture. Keep the
+    // CI-only full-entitlement fetch on that same fixture, not the live corpus.
+    if (url.pathname.includes('/v1/topics/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          topicKey: topic,
+          access: { tier: 'full', freePercent: 10, freeDays: 3 },
+          category: runtimeT10Base,
+        }),
+      });
+      return;
+    }
     if (url.searchParams.has('_m28_time')) {
       await route.fulfill({ status: 200, headers: { date: new Date().toUTCString() } });
       return;
