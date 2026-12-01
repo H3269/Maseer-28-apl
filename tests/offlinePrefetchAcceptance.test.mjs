@@ -21,8 +21,8 @@ test('offline hydration caches only 34 free topic preview shards and five book p
   assert.equal(serviceWorker.includes('content/books/'), false);
   assert.ok(serviceWorker.includes('OFFLINE_ASSET_MANIFEST'));
   assert.ok(serviceWorker.includes('assetManifest?.schema !== 2'));
-  assert.ok(serviceWorker.includes('previousState?.schema === 3'));
-  assert.ok(serviceWorker.includes('state?.schema !== 3'));
+  assert.ok(serviceWorker.includes('previousState?.schema === 4'));
+  assert.ok(serviceWorker.includes('state?.schema !== 4'));
   assert.ok(serviceWorker.includes('requestedFiles) < 50'));
   assert.ok(serviceWorker.includes('requiredPaths.length >= 50'));
   assert.ok(serviceWorker.includes('if (failedFiles === 0 && missingAfterWrite.length === 0'));
@@ -30,8 +30,8 @@ test('offline hydration caches only 34 free topic preview shards and five book p
   assert.ok(serviceWorker.includes('if (!ready && self.navigator.onLine !== false) prefetchOfflineContent().catch(() => {});'));
   assert.ok(serviceWorker.includes("topicPaths.push('content/runtime-v1/' + topic.basePath)"));
   assert.ok(serviceWorker.includes("bookPaths.push(book.file, book.cover, book.libraryCover)"));
-  assert.ok(serviceWorker.includes('path28-public-content-v3'));
-  assert.ok(serviceWorker.includes('path28-public-shell-v3'));
+  assert.ok(serviceWorker.includes('path28-public-content-v4'));
+  assert.ok(serviceWorker.includes('path28-public-shell-v4'));
   assert.match(serviceWorker, /path28-\(\?:public-\(\?:shell\|content\)\|offline-prefetch\)-v\[12\]/);
 });
 
