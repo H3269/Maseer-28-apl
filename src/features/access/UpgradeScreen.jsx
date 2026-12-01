@@ -37,9 +37,11 @@ export default function UpgradeScreen({ onBack }) {
       } else {
         verifyActivationCode(stored, PUBLIC_KEY, { targetId: id }).then((result) => {
           if (!active) return;
-          if (result.valid) setStatus({ kind: 'active', message: 'کد معتبر است و دسترسی کامل برای این نصب تأیید شد.', entitlement: result.entitlement });
+          if (result.valid) setStatus({ kind: 'active', message: 'کد معتبر است و برای این نصب ذخیره شده؛ اتصال نهایی قفل امکانات در مرحله بعد تکمیل می‌شود.', entitlement: result.entitlement });
           else {
-            window.localStorage.removeItem(ACTIVATION_STORAGE_KEY);
+            if (!['activation_not_configured', 'crypto_unavailable'].includes(result.reason)) {
+              window.localStorage.removeItem(ACTIVATION_STORAGE_KEY);
+            }
             setStatus({ kind: 'free', message: ERROR_MESSAGES[result.reason] || 'کد ذخیره‌شده دیگر معتبر نیست؛ برای فعال‌سازی دوباره کد جدید بگیرید.' });
           }
         });
@@ -69,7 +71,7 @@ export default function UpgradeScreen({ onBack }) {
         return;
       }
       window.localStorage.setItem(ACTIVATION_STORAGE_KEY, code.trim());
-      setStatus({ kind: 'active', message: 'کد با موفقیت تأیید شد. دسترسی کامل برای این نصب فعال شد.', entitlement: result.entitlement });
+      setStatus({ kind: 'active', message: 'کد با موفقیت تأیید و ذخیره شد. اتصال نهایی امکانات کامل در مرحله بعد انجام می‌شود.', entitlement: result.entitlement });
       setCode('');
     } catch {
       setStatus({ kind: 'error', message: 'بررسی کد انجام نشد. دوباره تلاش کنید.' });
@@ -82,7 +84,7 @@ export default function UpgradeScreen({ onBack }) {
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
       <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
-      <p>برای دریافت دسترسی کامل، ابتدا شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید.</p>
+      <p>برای درخواست ارتقا، شناسه نصب را برای مالک برنامه بفرستید. پس از بررسی پرداخت، کد اختصاصی همین نصب را دریافت می‌کنید. این صفحه فعلاً کد را بررسی و ذخیره می‌کند؛ بازشدن واقعی همه امکانات هنوز در حال تکمیل است.</p>
       <section className="accessInstallation" aria-label="شناسه نصب">
         <strong>شناسه نصب</strong>
         <code dir="ltr">{installationId || 'در حال ساخت…'}</code>
