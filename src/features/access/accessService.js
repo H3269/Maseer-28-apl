@@ -12,6 +12,11 @@ function publish(next) {
   return snapshot;
 }
 
+export function getStoredActivationCode(storage = globalThis.localStorage) {
+  try { return storage?.getItem(ACTIVATION_STORAGE_KEY) || ''; }
+  catch { return ''; }
+}
+
 export function getAccessSnapshot() {
   return snapshot;
 }
