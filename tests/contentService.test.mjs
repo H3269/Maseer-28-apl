@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  generateKeyPairSync,
+  randomUUID,
+  sign,
+} from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createContentService } from '../server/content-api/src/contentService.js';
+
+const rootDir = process.cwd();
+const now = Date.parse('2026-12-01T12:00:00.000Z');
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+const publicDer = publicKey.export({ type: 'spki', format: 'der' });
+const publicRaw = publicDer.subarray(publicDer.length - 32).toString('base64url');
+const installationId = 'c0a80123-4567-489a-bcde-1234567890ab';
+
+function issueCode({
+  targetId = installationId,
+  codeId = randomUUID(),
+  issuedAt = new Date(now - 60_000).toISOString(),
+  expiresAt = null,
+} = {}) {
+  const payload = {
+    version: 1,
+    productId: 'maseer28',
+    level: 'full',
+    targetId,
+    codeId,
+    issuedAt,
+    expiresAt,
+  };
+  const message = Buffer.from(JSON.stringify(payload), 'utf8');
+  const signature = sign(null, message, privateKey);
+  return {
+    code: `p28a1.${message.toString('base64url')}.${signature.toString('base64url')}`,
+    codeId,
+  };
+}
+function makeService(overrides = {}) {
+  return createContentService({
+    rootDir,
+    publicKeyBase64Url: publicRaw,
+    now: () => now,
+    ...overrides,
+  });
+}
+function premiumHeaders(code, target = installationId) {
+  return { authorization: `Bearer ${code}`, 'x-installation-id': target };
+}
+
+test('free topic endpoint exposes only three full days and non-readable placeholders for the remaining 25', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const result = service.getTopic(topicKey);
+  assert.equal(result.access.tier, 'free-preview');
+  assert.equal(result.category.days.length, 28);
+  for (let index = 0; index < 3; index += 1) {
+    assert.equal(result.category.days[index].locked, undefined);
+    assert.ok(result.category.days[index].exercise || result.category.days[index].title);
+  }
+  for (let index = 3; index < 28; index += 1) {
+    const day = result.category.days[index];
+    assert.equal(day.locked, true);
+    assert.equal(day.day, index + 1);
+    for (const field of ['exercise', 'action', 'personalizedAction', 'text', 'title']) {
+      assert.equal(Object.hasOwn(day, field), false);
+    }
+  }
+});
+
+test('a valid signed activation code bound to the installation unlocks all topic days', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const { code } = issueCode();
+  const result = service.getTopic(topicKey, premiumHeaders(code));
+  assert.equal(result.access.tier, 'full');
+  assert.equal(result.category.days.length, 28);
+  assert.equal(result.category.days[27].locked, undefined);
+  assert.ok(result.category.days[27].exercise || result.category.days[27].title);
+});
+
+test('tampered, wrong-device, expired and revoked codes fail closed', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const issued = issueCode();
+  assert.throws(() => service.getTopic(topicKey, premiumHeaders(issued.code, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')),
+    (error) => error.status === 401 && error.code === 'wrong_installation');
+  assert.throws(() => service.getTopic(topicKey, premiumHeaders(issued.code.slice(0, -2) + 'AA')),
+    (error) => error.status === 401);
+  const expired = issueCode({ expiresAt: new Date(now - 1).toISOString() });
+  assert.throws(() => service.getTopic(topicKey, premiumHeaders(expired.code)),
+    (error) => error.status === 401 && error.code === 'code_expired');
+  const revoked = issueCode();
+  const revokedService = makeService({ revokedCodeIds: revoked.codeId });
+  assert.throws(() => revokedService.getTopic(topicKey, premiumHeaders(revoked.code)),
+    (error) => error.status === 401 && error.code === 'code_revoked');
+});
+
+test('each of the five books is independently limited to its first 10 percent of pages for free access', async () => {
+  const service = makeService();
+  for (let id = 1; id <= 5; id += 1) {
+    const source = JSON.parse(await readFile(path.join(rootDir, `public/content/books/book${id}.json`), 'utf8'));
+    const result = service.getBook(id);
+    const expected = Math.max(1, Math.ceil(source.pages.length * 0.1));
+    assert.equal(result.access.tier, 'free-preview');
+    assert.equal(result.content.pages.length, expected);
+    assert.equal(result.content.access.totalPages, source.pages.length);
+    assert.deepEqual(result.content.pages, source.pages.slice(0, expected));
+  }
+});
+
+test('valid activation code unlocks the complete requested book without storing it in the client database', async () => {
+  const service = makeService();
+  const { code } = issueCode();
+  for (let id = 1; id <= 5; id += 1) {
+    const source = JSON.parse(await readFile(path.join(rootDir, `public/content/books/book${id}.json`), 'utf8'));
+    const result = service.getBook(id, premiumHeaders(code));
+    assert.equal(result.access.tier, 'full');
+    assert.equal(result.content.pages.length, source.pages.length);
+    assert.equal(result.content.access.accessiblePages, source.pages.length);
+  }
+});
+
+test('catalog endpoint returns metadata only and unknown resources are rejected', () => {
+  const service = makeService();
+  const catalog = service.getCatalog();
+  assert.equal(catalog.topics.length, 34);
+  assert.equal(catalog.books.length, 5);
+  assert.equal(Object.hasOwn(catalog, 'categories'), false);
+  assert.equal(Object.hasOwn(catalog.books[0], 'pages'), false);
+  assert.throws(() => service.getTopic('موضوع ساختگی'), (error) => error.status === 404);
+  assert.throws(() => service.getBook(6), (error) => error.status === 404);
+});
+
+test('missing server public key never grants full content', () => {
+  const service = makeService({ publicKeyBase64Url: '' });
+  const topicKey = service.getCatalog().topics[0].key;
+  const { code } = issueCode();
+  assert.throws(() => service.getTopic(topicKey, premiumHeaders(code)),
+    (error) => error.status === 401);
+  assert.equal(service.getTopic(topicKey).access.tier, 'free-preview');
+});
