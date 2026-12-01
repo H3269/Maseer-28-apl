@@ -3,7 +3,7 @@ import AppIcon from './shared/components/AppIcon.jsx';
 import { accessStateReady, getAccessSnapshot, getStoredActivationCode, subscribeAccessState } from './features/access/accessService.js';
 import { buildFreeAccessPolicy, canAccessResource, getFreeBookPageLimit, isFullAccessEntitlement } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
-import { ensureSeedBookContent, useLibrary } from './features/library/useLibrary.js';
+import { ensureSeedBookContent, purgeLegacySeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
 import { libraryRepository } from './features/library/libraryRepository.js';
 import { fetchPremiumBookContent, fetchPremiumTopicContent } from './features/content/contentApi.js';
@@ -124,6 +124,11 @@ function MainApp() {
   }, []);
   const initial = useMemo(initialSnapshot, []);
   const runtimeRepository = useMemo(() => createRuntimeContentRepository({ baseUrl: import.meta.env.BASE_URL }), []);
+  useEffect(() => {
+    // Remove old full built-in seed books left by previous app builds.
+    // User-imported library versions and personal archives are not touched.
+    purgeLegacySeedBookContent().catch(() => {});
+  }, []);
   const [content, setContent] = useState(null);
   const [accessSnapshot, setAccessSnapshot] = useState(getAccessSnapshot);
   const [upgradeReturnScreen, setUpgradeReturnScreen] = useState('dashboard');
