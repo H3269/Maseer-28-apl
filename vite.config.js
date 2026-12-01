@@ -9,6 +9,9 @@ const PRIVATE_PUBLIC_FILES = new Set([
 ]);
 const PRIVATE_PUBLIC_PREFIXES = [
   'content/books/',
+  'assistant/evaluation/',
+  'assistant/reviews/',
+  'assistant/schemas/',
 ];
 
 function isPrivatePublicAsset(relativePath) {
