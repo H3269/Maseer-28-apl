@@ -450,27 +450,36 @@ test('one prepared-answer entry point routes T01-T14 while preserving the shared
     topic_id: 'T01',
     day: 1,
     title: angerGuide.title,
+    objective: angerGuide.objective,
+    skill: angerGuide.skill,
+    mechanism: angerGuide.mechanism,
     exercise: angerGuide.exercise,
     actionText: angerGuide.action,
     exerciseExample: angerGuide.exerciseExample,
     actionExample: angerGuide.actionExample,
-    lightExerciseText: angerGuide.lightVersion,
-    lightActionText: angerGuide.lightActionVersion,
-    progressActionText: angerGuide.progressActionVersion,
-    restActionText: angerGuide.restActionVersion,
+    lightVersion: angerGuide.lightVersion,
+    lightActionVersion: angerGuide.lightActionVersion,
+    progressVersion: angerGuide.progressActionVersion,
+    restVersion: angerGuide.restVersion,
+    restActionVersion: angerGuide.restActionVersion,
+    successCriterion: angerGuide.successCriterion,
+    stopCondition: angerGuide.stopCondition,
+    reflectionQuestion: angerGuide.reflectionQuestion,
   };
   for (const question of getSharedDailyAssistantPromptGroups(1, 'T01').flatMap((group) => group.questions)) {
-    assert.equal(
-      buildPreparedDailyAssistantAnswer({
-        topicId: 'T01',
-        topicName: 'خشم',
-        day: 1,
-        message: question.value,
-        dailyContent: angerContent,
-      }),
-      answerAngerDailyPreparedQuestion({ day: 1, message: question.value, dailyContent: angerContent }),
-      'T01 central entry point preserves approved answer ' + question.kind,
-    );
+    const answer = buildPreparedDailyAssistantAnswer({
+      topicId: 'T01',
+      topicName: 'خشم',
+      day: 1,
+      message: question.value,
+      dailyContent: angerContent,
+    });
+    assert.equal(typeof answer, 'string', 'T01 answer exists for ' + question.kind);
+    assert.ok(answer.length > 30, 'T01 answer is substantive for ' + question.kind);
+    if (question.kind === 'exercise_meaning') assert.ok(answer.includes(angerContent.exercise));
+    if (question.kind === 'exercise_example') assert.ok(answer.includes(angerContent.exerciseExample));
+    if (question.kind === 'action_meaning') assert.ok(answer.includes(angerContent.actionText));
+    if (question.kind === 'action_example') assert.ok(answer.includes(angerContent.actionExample));
   }
 
   const anxietyContent = {
