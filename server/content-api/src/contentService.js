@@ -1,0 +1,200 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createPublicKey, verify as verifySignature } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { mergeDailyTextOverrides } from '../../../src/features/content/dailyTextOverrides.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT_ID = 'maseer28';
+const CODE_PREFIX = 'p28a1.';
+const FREE_PERCENT = 10;
+const FREE_TOPIC_DAYS = 3;
+const MAX_CODE_LENGTH = 2048;
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+
+function fail(code, status = 400) {
+  const error = new Error(code);
+  error.code = code;
+  error.status = status;
+  throw error;
+}
+function decodeBase64Url(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const bytes = Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    const canonical = bytes.toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+    return canonical === value ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+function canonicalPayload(payload) {
+  return JSON.stringify({
+    version: 1,
+    productId: PRODUCT_ID,
+    level: 'full',
+    targetId: payload.targetId,
+    codeId: payload.codeId,
+    issuedAt: payload.issuedAt,
+    expiresAt: payload.expiresAt ?? null,
+  });
+}
+function loadJson(rootDir, relativePath) {
+  return JSON.parse(fs.readFileSync(path.join(rootDir, relativePath), 'utf8'));
+}
+function toFreeTopicPreview(category) {
+  return {
+    ...category,
+    days: category.days.map((day, index) => index < FREE_TOPIC_DAYS
+      ? day
+      : { day: index + 1, id: day.id, locked: true }),
+  };
+}
+function toFreeBookPreview(book) {
+  const totalPages = book.pages.length;
+  const accessiblePages = Math.max(1, Math.min(totalPages, Math.ceil(totalPages * FREE_PERCENT / 100)));
+  return {
+    ...book,
+    pages: book.pages.slice(0, accessiblePages),
+    chapters: (book.chapters || []).filter((chapter) => Number(chapter.page) <= accessiblePages),
+    access: { tier: 'free-preview', freePercent: FREE_PERCENT, totalPages, accessiblePages },
+  };
+}
+
+export function createContentService({
+  rootDir = ROOT,
+  publicKeyBase64Url = process.env.ACTIVATION_PUBLIC_KEY || '',
+  revokedCodeIds = process.env.REVOKED_ACTIVATION_CODE_IDS || '',
+  now = () => Date.now(),
+} = {}) {
+  const revoked = new Set(String(revokedCodeIds).split(',').map((x) => x.trim()).filter(Boolean));
+  const content = loadJson(rootDir, 'public/content/path-content.json');
+  const overrides = loadJson(rootDir, 'public/content/daily-text-overrides.v1.json');
+  const mergedContent = mergeDailyTextOverrides(content, overrides);
+  const topicsRegistry = loadJson(rootDir, 'public/assistant/knowledge/topics.v1.json');
+  const libraryManifest = loadJson(rootDir, 'public/content/library.seed.json');
+  const books = new Map([1, 2, 3, 4, 5].map((id) => [
+    id,
+    loadJson(rootDir, `public/content/books/book${id}.json`),
+  ]));
+  const topicKeys = new Set((topicsRegistry.topics || []).map((topic) => topic.name));
+
+  function verifyEntitlementCode(code, installationId) {
+    if (typeof code !== 'string' || !code || code.length > MAX_CODE_LENGTH) return { valid: false, reason: 'invalid_code' };
+    if (typeof installationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(installationId)) {
+      return { valid: false, reason: 'invalid_installation_id' };
+    }
+    const parts = code.trim().split('.');
+    if (parts.length !== 3 || parts[0] !== 'p28a1') return { valid: false, reason: 'invalid_code_format' };
+    const payloadBytes = decodeBase64Url(parts[1]);
+    const signatureBytes = decodeBase64Url(parts[2]);
+    const publicKeyBytes = decodeBase64Url(publicKeyBase64Url);
+    if (!payloadBytes || !signatureBytes || signatureBytes.length !== 64
+      || !publicKeyBytes || publicKeyBytes.length !== 32) return { valid: false, reason: 'activation_not_configured_or_malformed' };
+    let payload;
+    let payloadText;
+    try {
+      payloadText = payloadBytes.toString('utf8');
+      payload = JSON.parse(payloadText);
+    } catch {
+      return { valid: false, reason: 'invalid_code_payload' };
+    }
+    if (canonicalPayload(payload) !== payloadText
+      || payload.version !== 1 || payload.productId !== PRODUCT_ID || payload.level !== 'full') {
+      return { valid: false, reason: 'invalid_code_payload' };
+    }
+    if (payload.targetId !== installationId) return { valid: false, reason: 'wrong_installation' };
+    if (typeof payload.codeId !== 'string' || !/^[a-f0-9-]{16,64}$/i.test(payload.codeId)) {
+      return { valid: false, reason: 'invalid_code_id' };
+    }
+    if (revoked.has(payload.codeId)) return { valid: false, reason: 'code_revoked' };
+    const issuedAt = Date.parse(payload.issuedAt);
+    const nowMs = now();
+    if (!Number.isFinite(issuedAt) || issuedAt > nowMs + 5 * 60 * 1000) {
+      return { valid: false, reason: 'invalid_issued_at' };
+    }
+    if (payload.expiresAt !== null) {
+      const expiresAt = Date.parse(payload.expiresAt);
+      if (!Number.isFinite(expiresAt) || expiresAt <= issuedAt || expiresAt <= nowMs) {
+        return { valid: false, reason: 'code_expired' };
+      }
+    }
+    try {
+      const key = createPublicKey({
+        key: Buffer.concat([ED25519_SPKI_PREFIX, publicKeyBytes]),
+        format: 'der',
+        type: 'spki',
+      });
+      if (!verifySignature(null, payloadBytes, key, signatureBytes)) {
+        return { valid: false, reason: 'invalid_signature' };
+      }
+    } catch {
+      return { valid: false, reason: 'activation_verification_unavailable' };
+    }
+    return { valid: true, codeId: payload.codeId, targetId: payload.targetId, expiresAt: payload.expiresAt };
+  }
+
+  function authorize(headers = {}) {
+    const authorization = headers.authorization || headers.Authorization || '';
+    if (!authorization) return { premium: false, reason: 'free_access' };
+    const match = /^Bearer\s+(.+)$/i.exec(String(authorization));
+    if (!match) return { premium: false, invalid: true, reason: 'invalid_authorization' };
+    const installationId = headers['x-installation-id'] || headers['X-Installation-ID'] || '';
+    const result = verifyEntitlementCode(match[1], installationId);
+    return result.valid
+      ? { premium: true, codeId: result.codeId }
+      : { premium: false, invalid: true, reason: result.reason };
+  }
+
+  function getCatalog() {
+    return {
+      schemaVersion: 1,
+      contentVersion: String(content.version || 'legacy'),
+      freePercent: FREE_PERCENT,
+      freeDaysPerTopic: FREE_TOPIC_DAYS,
+      topics: (topicsRegistry.topics || []).map((topic) => ({
+        topicId: topic.topic_id,
+        key: topic.name,
+        name: topic.name,
+        dayCount: 28,
+      })),
+      books: (libraryManifest.books || []).map((book) => ({
+        id: Number(book.legacyId),
+        title: book.title,
+        subtitle: book.subtitle || '',
+        author: book.author || '',
+        description: book.description || '',
+        cover: book.cover,
+        libraryCover: book.libraryCover,
+      })),
+    };
+  }
+
+  function getTopic(topicKey, headers = {}) {
+    if (!topicKeys.has(topicKey)) fail('topic_not_found', 404);
+    const category = mergedContent.categories?.[topicKey];
+    if (!category || !Array.isArray(category.days) || category.days.length !== 28) fail('topic_content_unavailable', 503);
+    const access = authorize(headers);
+    if (access.invalid) fail(access.reason, 401);
+    return {
+      topicKey,
+      access: { tier: access.premium ? 'full' : 'free-preview', freePercent: FREE_PERCENT, freeDays: FREE_TOPIC_DAYS },
+      category: access.premium ? category : toFreeTopicPreview(category),
+    };
+  }
+
+  function getBook(bookId, headers = {}) {
+    const id = Number(bookId);
+    const book = books.get(id);
+    if (!book) fail('book_not_found', 404);
+    const access = authorize(headers);
+    if (access.invalid) fail(access.reason, 401);
+    const result = access.premium ? {
+      ...book,
+      access: { tier: 'full', freePercent: FREE_PERCENT, totalPages: book.pages.length, accessiblePages: book.pages.length },
+    } : toFreeBookPreview(book);
+    return { bookId: id, access: result.access, content: result };
+  }
+
+  return Object.freeze({ getCatalog, getTopic, getBook, verifyEntitlementCode });
+}
