@@ -37,21 +37,21 @@ try {
     'The app should be controlled by its registered service worker after the warm reload');
 
   // Do not call the device offline-ready until every public topic shard,
-  // exercise overlay, and published book text has been cached and verified.
+  // topic preview shard, and published book text has been cached and verified.
   await page.waitForFunction(async () => {
     const scope = new URL('./', location.href).href;
-    const cache = await caches.open('path28-public-content-v2');
-    const markerUrl = new URL('path28-offline-prefetch-v2', scope).href;
+    const cache = await caches.open('path28-public-content-v3');
+    const markerUrl = new URL('path28-offline-prefetch-v3', scope).href;
     const markerResponse = await cache.match(markerUrl);
     if (!markerResponse) return false;
     const marker = await markerResponse.json();
-    return marker.expectedTopicFiles === 68 && marker.requestedFiles >= 73;
+    return marker.expectedTopicFiles === 34 && marker.requestedFiles >= 50;
   }, null, { timeout: 120000 });
 
   const offlineCacheAudit = await page.evaluate(async () => {
     const scope = new URL('./', location.href).href;
-    const cache = await caches.open('path28-public-content-v2');
-    const shell = await caches.open('path28-public-shell-v2');
+    const cache = await caches.open('path28-public-content-v3');
+    const shell = await caches.open('path28-public-shell-v3');
     const getJson = async (relative) => {
       const response = await cache.match(new URL(relative, scope).href);
       return response ? response.json() : null;
@@ -65,10 +65,7 @@ try {
       const target = /^(content|assistant)\//.test(path) ? cache : shell;
       return Boolean(await target.match(new URL(path, scope).href));
     }))).filter(Boolean).length;
-    const topicFiles = (index?.topics || []).flatMap((topic) => [
-      'content/runtime-v1/' + topic.basePath,
-      'content/runtime-v1/' + topic.overridePath,
-    ]);
+    const topicFiles = (index?.topics || []).map((topic) => 'content/runtime-v1/' + topic.basePath);
     const topicCacheCount = (await Promise.all(topicFiles.map((path) =>
       cache.match(new URL(path, scope).href)))).filter(Boolean).length;
     const bookFiles = (manifest?.books || []).map((book) => book.file);
@@ -93,7 +90,7 @@ try {
     };
   });
   assert.equal(offlineCacheAudit.topicCount, 34, 'All 34 topic definitions must be present in the offline index');
-  assert.equal(offlineCacheAudit.topicCacheCount, 68, 'All 34 topic files and 34 exercise overlays must be cached');
+  assert.equal(offlineCacheAudit.topicCacheCount, 34, 'All 34 safe topic preview files must be cached');
   assert.equal(offlineCacheAudit.bookCacheCount, offlineCacheAudit.bookCount, 'Every published book text must be cached');
   assert.equal(offlineCacheAudit.coverCacheCount, offlineCacheAudit.coverCount, 'Every published book cover must be cached');
   assert.equal(offlineCacheAudit.shellCached, true, 'The app shell must be cached before offline mode');
@@ -144,8 +141,8 @@ try {
   assert.equal(offlineState.controlled, true);
   assert.equal(offlineState.appVisible, true);
   const offlineAssetFailures = await page.evaluate(async () => {
-    const cache = await caches.open('path28-public-content-v2');
-    const shell = await caches.open('path28-public-shell-v2');
+    const cache = await caches.open('path28-public-content-v3');
+    const shell = await caches.open('path28-public-shell-v3');
     const response = await shell.match(new URL('offline-assets.json', location.href).href);
     const manifest = response ? await response.json() : null;
     const files = manifest?.files || [];
@@ -170,8 +167,8 @@ try {
   // UI in the ready state when even one required public asset disappears.
   const evictionChecks = await page.evaluate(async () => {
     const scope = location.href;
-    const content = await caches.open('path28-public-content-v2');
-    const shell = await caches.open('path28-public-shell-v2');
+    const content = await caches.open('path28-public-content-v3');
+    const shell = await caches.open('path28-public-shell-v3');
     const assetResponse = await shell.match(new URL('offline-assets.json', scope).href);
     const assetManifest = assetResponse ? await assetResponse.json() : null;
     const indexResponse = await content.match(new URL('content/runtime-v1/index.json', scope).href);
@@ -182,7 +179,6 @@ try {
       !/^(content|assistant)\//.test(path) && /\.(js|css)$/i.test(path));
     const cases = [
       { name: 'topic base file', path: 'content/runtime-v1/' + index.topics[0].basePath, cache: content },
-      { name: 'exercise overlay', path: 'content/runtime-v1/' + index.topics[0].overridePath, cache: content },
       { name: 'book text', path: library.books[0].file, cache: content },
       { name: 'book cover', path: library.books[0].cover, cache: shell },
       { name: 'library cover', path: library.books[0].libraryCover, cache: shell },
