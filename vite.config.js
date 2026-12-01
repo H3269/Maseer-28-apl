@@ -42,6 +42,29 @@ function safePublicAssets() {
   };
 }
 
+function protectedClientContentAudit() {
+  const protectedAssistantModule = /\\/src\\/features\\/assistant\\/(?:[A-Za-z0-9]+DailyAssistantPrompts|angerDailyPreparedAnswers(?:[0-9_]+)?|angerDailyRebuiltAnswerBank|griefDailyAssistantDaySpecificGuidance|t(?:09|10|11|12|13|14)DailyAssistantGuide\\.v1)\\.(?:js|json)$/;
+  const protectedSourceFiles = [
+    '/public/content/path-content.json',
+    '/public/content/daily-text-overrides.v1.json',
+    '/public/content/books/',
+  ];
+  return {
+    name: 'path28-protected-client-content-audit',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const moduleIds = Object.values(bundle)
+        .filter((item) => item.type === 'chunk')
+        .flatMap((chunk) => Object.keys(chunk.modules || {}));
+      const leaked = moduleIds.filter((id) => protectedAssistantModule.test(id)
+        || protectedSourceFiles.some((pathFragment) => id.includes(pathFragment)));
+      if (leaked.length) {
+        throw new Error(`Protected paid content was imported into the client build: ${leaked.join(', ')}`);
+      }
+    },
+  };
+}
+
 function offlineAssetManifest() {
   return {
     name: 'path28-offline-asset-manifest',
@@ -84,6 +107,6 @@ export default defineConfig({
   // Do not let Vite copy the public directory wholesale. The source of paid
   // content remains in the private repository for the content API only.
   publicDir: false,
-  plugins: [react(), safePublicAssets(), offlineAssetManifest()],
+  plugins: [react(), safePublicAssets(), protectedClientContentAudit(), offlineAssetManifest()],
   build: { target: 'es2020', sourcemap: false },
 });
