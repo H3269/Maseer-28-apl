@@ -526,7 +526,11 @@ try {
       && !reply.innerText.includes('در حال بررسی پرسش'));
   }, { timeout: 12000 });
   const gatedInfoAnswer = await gatedControlPanel.locator('.assistantMessage').last().innerText();
-  assert.match(gatedInfoAnswer, /ایمنی تعامل مستقیم/u);
+  // The confirmation copy was strengthened: it now explicitly says this is not
+  // a risk assessment and directs uncertain users to choose the safer option.
+  // Assert the safety meaning rather than the retired heading wording.
+  assert.match(gatedInfoAnswer, /این پرسش ارزیابی خطر نیست/u);
+  assert.match(gatedInfoAnswer, /گزینه دوم را انتخاب کن/u);
   await gatedControlTrigger.click();
   await gatedControlPrompt.waitFor({ state: 'visible' });
   await gatedControlPrompt.getByRole('button', { name: questions[2], exact: true }).click();
