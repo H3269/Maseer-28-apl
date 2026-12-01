@@ -23,7 +23,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
 
   const topicPaths = [];
   for (const topic of index.topics) {
-    if (!/^topics\\/T\\d{2}\\.json$/.test(topic?.basePath || '')) return null;
+    if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')) return null;
     topicPaths.push('content/runtime-v1/' + topic.basePath);
   }
   if (topicPaths.length !== 34 || new Set(topicPaths).size !== 34) return null;
@@ -31,7 +31,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
   const bookPaths = [];
   const bookFiles = new Set();
   for (const book of libraryManifest.books) {
-    if (!/^content\/books\/[a-zA-Z0-9_-]+\.json$/.test(book?.file || '')
+    if (!/^content\/free-preview\/books\/book[1-5]\.json$/.test(book?.file || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.cover || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.libraryCover || '')) return null;
     if (bookFiles.has(book.file)) return null;
