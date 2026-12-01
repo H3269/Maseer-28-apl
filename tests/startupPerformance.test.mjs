@@ -93,6 +93,10 @@ test('the splash thumbnail is generated from the original artwork with a strict 
   });
 });
 
+test('library hook source parses as valid JavaScript', () => {
+  execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../src/features/library/useLibrary.js', import.meta.url))]);
+});
+
 test('the library catalogue does not download every full book on entry', () => {
   const seedStart = libraryHook.indexOf('async function seedLibrary()');
   const ensureStart = libraryHook.indexOf('export function ensureSeedBookContent');
