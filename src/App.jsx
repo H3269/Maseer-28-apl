@@ -237,6 +237,7 @@ function MainApp() {
 
   useEffect(() => {
     // The APK carries its web shell and public free content inside the local bundle.
+    // This status does not include protected paid books or remote premium content.
     if (window.Capacitor?.isNativePlatform?.()) {
       setOfflineStatus('ready');
       return undefined;
