@@ -1019,11 +1019,12 @@ function navigate(next) {
   const navVisible = onboardingComplete;
   // Keep the existing day/library behavior; expose page help during onboarding only.
   const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
-  const assistantAccessAllowed = screen === 'day'
-    ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
-    : screen === 'books'
-      ? hasResourceAccess({ type: 'book', bookId: 1 })
-      : false;
+  const assistantAccessAllowed = (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
+    || (screen === 'day'
+      ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
+      : screen === 'books'
+        ? hasResourceAccess({ type: 'book', bookId: 1 })
+        : false);
   const archiveEntries = journey.archive || [];
   const currentPathAlreadyArchived = Boolean(journey.pathId) && archiveEntries.some((item) => item.pathId === journey.pathId);
   const resultBookRec = journey.daily?.[resultDay || currentDay]?.bookRec || null;
@@ -1071,7 +1072,7 @@ function navigate(next) {
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
         } : null}
-        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: freeAccessPolicy.free.bookIds, loadBooks: refreshLibrary } : null}
+        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true' ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, loadBooks: refreshLibrary } : null}
         onRelationshipSafetyResponse={(response) => setRelationshipSafetyState({ dayKey: relationshipSafetyDayKey, response })}
       /></Suspense>}
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
