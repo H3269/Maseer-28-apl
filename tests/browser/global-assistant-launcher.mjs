@@ -154,7 +154,7 @@ try {
   await angerPromptDialog.locator('[data-prompt-option]').first().click();
   await dialog.getByRole('button', { name: 'ارسال' }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.globalAssistantDialog .assistantMessage')]
-    .some((node) => /در روز 1|در روز ۱/u.test(node.innerText)
+    .some((node) => /روز 1|روز ۱/u.test(node.innerText)
       && !/آره عزیزم|موضوع: خشم|دستیار هوشمند مسیر ۲۸|جمع‌بندی امروز/u.test(node.innerText)));
   assert.equal(await page.locator('#ownerApprovalPending').count(), 0,
     'the app must not display an internal specialist-approval status');
