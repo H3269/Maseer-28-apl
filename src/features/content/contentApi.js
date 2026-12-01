@@ -52,6 +52,65 @@ export function fetchPremiumTopicContent(topicKey, credentials, options) {
   return requestJson(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options);
 }
 
+export async function postDailyAssistantTurn({
+  topicKey,
+  day,
+  questionId,
+  relationshipSafetyResponse = '',
+  credentials = null,
+} = {}, {
+  fetchImpl = globalThis.fetch,
+  apiBaseUrl = DEFAULT_API_BASE,
+} = {}) {
+  if (typeof topicKey !== 'string' || !topicKey.trim()
+    || !Number.isInteger(Number(day)) || Number(day) < 1 || Number(day) > 28
+    || typeof questionId !== 'string' || !/^q(?:0[1-9]|1[0-4])$/u.test(questionId)
+    || !['', 'safe', 'unsafe'].includes(relationshipSafetyResponse)) {
+    throw new TypeError('invalid_daily_assistant_request');
+  }
+  if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس امن دستیار در دسترس نیست.');
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+  };
+  if (credentials?.installationId && credentials?.activationCode) {
+    headers.Authorization = `Bearer ${String(credentials.activationCode).trim()}`;
+    headers['X-Installation-ID'] = String(credentials.installationId).trim();
+  }
+  const base = String(apiBaseUrl || '/api').replace(/\\/+$/, '');
+  const response = await fetchImpl(`${base}/v1/assistant/daily-turn`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      topicKey: topicKey.trim(),
+      day: Number(day),
+      questionId,
+      relationshipSafetyResponse,
+    }),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(response.status === 403
+      ? 'این روز از سهمیه رایگان این موضوع خارج است؛ برای ادامه دسترسی کامل لازم است.'
+      : response.status === 401
+        ? 'کد فعال‌سازی در سرور تأیید نشد.'
+        : 'پاسخ دستیار از سرویس امن دریافت نشد.');
+    error.status = response.status;
+    error.code = body?.error || 'daily_assistant_api_failed';
+    throw error;
+  }
+  if (body?.topicKey !== topicKey || Number(body?.day) !== Number(day)
+    || body?.questionId !== questionId || typeof body?.message !== 'string') {
+    throw new Error('پاسخ سرویس دستیار با درخواست روز جاری تطبیق ندارد.');
+  }
+  return body;
+}
+
 export function fetchPremiumBookContent(bookId, credentials, options) {
   const id = Number(bookId);
   if (!Number.isInteger(id) || id < 1 || id > 5) {
