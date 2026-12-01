@@ -236,6 +236,11 @@ function MainApp() {
   }, [content]);
 
   useEffect(() => {
+    // The APK carries its web shell and public free content inside the local bundle.
+    if (window.Capacitor?.isNativePlatform?.()) {
+      setOfflineStatus('ready');
+      return undefined;
+    }
     if (!('serviceWorker' in navigator)) return undefined;
     const handleOfflineStatus = (event) => {
       if (event.data?.type === 'PATH28_OFFLINE_STATUS'
@@ -1130,9 +1135,7 @@ function navigate(next) {
   return (
     <div className="app">
       <Header activeDay={headerDay} />
-      <div role="status" aria-live="polite" style={{ textAlign: 'center', fontSize: '12px', padding: '4px 8px', color: offlineStatus === 'ready' ? '#176b43' : 'var(--muted, #666)' }}>
-        {offlineStatus === 'ready' ? 'نسخه آفلاین آماده استفاده است.' : offlineStatus === 'downloading' ? 'در حال ذخیره بخش‌های برنامه برای استفاده آفلاین…' : 'آمادگی آفلاین هنوز تأیید نشده است.'}
-      </div>
+      {offlineStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">محتوای پایه نصب‌شده برای استفاده آفلاین آماده است.</div>}
       {screen === 'home' && <Home onStart={start} onHow={() => navigate('howWorks')} onAbout={() => navigate('about')} />}
       {screen === 'howWorks' && <HowWorks onBack={() => navigate('home')} />}
       {screen === 'about' && <AboutProgram onBack={() => navigate('home')} />}
@@ -1156,7 +1159,6 @@ function navigate(next) {
       {screen === 'archive' && <Archive journey={journey} content={content} onLoadTopic={loadTopicForScreen} onDeleteArchive={deleteSingleArchive} onBack={() => navigate('dashboard')} onNew={startNewPathFromArchive} />}
       {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen notice={upgradeMessage} onBack={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} /></Suspense>}
       <div className="appBottomDock" aria-label="پایین صفحه برنامه">
-        <button type="button" className="secondary accessUpgradeShortcut" onClick={() => navigate('upgrade')}>ارتقای دسترسی</button>
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
