@@ -179,8 +179,9 @@ test('all assistant pages stay on deterministic prepared guidance with neural ch
   assert.doesNotMatch(assistantLauncher, /<textarea/);
   assert.match(assistantLauncher, /if \(!selectedPreparedQuestion\)/);
   assert.match(assistantLauncher, /makePageAssistantPageTurn\(\{ screen, text: message/);
-  assert.match(assistantLauncher, /postDailyAssistantTurn\(/);
-  assert.match(assistantLauncher, /questionId: selectedPreparedQuestion\.id/);
+  assert.match(assistantLauncher, /buildPreparedDailyAssistantAnswer\(/);
+  assert.match(assistantLauncher, /dailyContent: dailyContext\?\.data/);
+  assert.doesNotMatch(assistantLauncher, /postDailyAssistantTurn\(/);
   assert.doesNotMatch(assistantLauncher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(assistantLauncher, /answerLibraryBookTurn\(\{ books: booksForTurn, message/);
   assert.doesNotMatch(pkg.scripts.build, /copy-local-llm-runtime-assets/);
