@@ -8,7 +8,7 @@
       "author": "حسن عابدی برنجستانکی",
       "description": "نسخه اصلی کتابخانه مسیر ۲۸ روزه",
       "cover": "assets/covers/book1.webp",
-      "file": "content/books/book1.json",
+      "file": "content/free-preview/books/book1.json",
       "order": 1,
       "libraryCover": "assets/covers/library/book1.webp"
     },
@@ -19,7 +19,7 @@
       "author": "حسن عابدی برنجستانکی",
       "description": "نسخه اصلی کتابخانه مسیر ۲۸ روزه",
       "cover": "assets/covers/book2.webp",
-      "file": "content/books/book2.json",
+      "file": "content/free-preview/books/book2.json",
       "order": 2,
       "libraryCover": "assets/covers/library/book2.webp"
     },
@@ -30,7 +30,7 @@
       "author": "حسن عابدی برنجستانکی",
       "description": "نسخه اصلی کتابخانه مسیر ۲۸ روزه",
       "cover": "assets/covers/book3.webp",
-      "file": "content/books/book3.json",
+      "file": "content/free-preview/books/book3.json",
       "order": 3,
       "libraryCover": "assets/covers/library/book3.webp"
     },
@@ -41,7 +41,7 @@
       "author": "حسن عابدی برنجستانکی",
       "description": "نسخه اصلی کتابخانه مسیر ۲۸ روزه",
       "cover": "assets/covers/book4.webp",
-      "file": "content/books/book4.json",
+      "file": "content/free-preview/books/book4.json",
       "order": 4,
       "libraryCover": "assets/covers/library/book4.webp"
     },
@@ -52,10 +52,10 @@
       "author": "حسن عابدی برنجستانکی",
       "description": "از واکنش‌های ناخودآگاه تا آرامش درونی",
       "cover": "assets/covers/book5.webp",
-      "file": "content/books/book5.json",
+      "file": "content/free-preview/books/book5.json",
       "order": 5,
       "libraryCover": "assets/covers/library/book5.webp"
     }
   ],
-  "revision": "2026-11-18-book-content-integrity-v1"
+  "revision": "2026-12-01-secure-content-v2"
 }
