@@ -79,7 +79,8 @@ export async function postDailyAssistantTurn({
     headers.Authorization = `Bearer ${String(credentials.activationCode).trim()}`;
     headers['X-Installation-ID'] = String(credentials.installationId).trim();
   }
-  const base = String(apiBaseUrl || '/api').replace(/\\/+$/, '');
+  let base = String(apiBaseUrl || '/api');
+  while (base.endsWith('/')) base = base.slice(0, -1);
   const response = await fetchImpl(`${base}/v1/assistant/daily-turn`, {
     method: 'POST',
     headers,
