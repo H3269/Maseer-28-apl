@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppIcon from './shared/components/AppIcon.jsx';
 import { accessStateReady, getAccessSnapshot, subscribeAccessState } from './features/access/accessService.js';
-import { buildFreeAccessPolicy, canAccessResource } from './features/access/accessPolicy.js';
+import { buildFreeAccessPolicy, canAccessResource, getFreeBookPageLimit, isFullAccessEntitlement } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import {
@@ -435,6 +435,25 @@ function MainApp() {
     return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
   }
 
+  function getAccessibleBookVersion(version) {
+    if (!version?.content || !Array.isArray(version.content.pages)) return version;
+    if (isFullAccessEntitlement(accessSnapshot.entitlement)) return version;
+    const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent);
+    return {
+      ...version,
+      content: { ...version.content, pages: version.content.pages.slice(0, freePageLimit) },
+    };
+  }
+
+  function isBookPageFree(bookId, version, pageNumber) {
+    const pageCount = version?.content?.pages?.length || 0;
+    return canAccessResource({
+      policy: freeAccessPolicy,
+      entitlement: accessSnapshot.entitlement,
+      resource: { type: 'book-page', bookId: Number(bookId), pageNumber: Number(pageNumber), pageCount },
+    }).allowed;
+  }
+
   function requestUpgrade(resourceLabel) {
     setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
     setUpgradeMessage(`«${resourceLabel}» در سهمیه رایگان ۱۰ درصدی قرار ندارد. برای دسترسی کامل، درخواست ارتقا ثبت کن.`);
@@ -639,7 +658,7 @@ function navigate(next) {
     const versions = await Promise.all(eligibleBooks.map(async (book) => {
       try {
         const { version } = await ensureSeedBookContent(book);
-        return version;
+        return getAccessibleBookVersion(version);
       } catch { return null; }
     }));
     const normalizeParagraph = (value) => normalizeSearchText(value).replace(/\s+/g, ' ').trim();
@@ -765,21 +784,24 @@ function navigate(next) {
     const activePathId = journey.pathId;
     // Persist the user's result and open it immediately. Book-page matching is
     // expensive, so it runs after the result screen is painted.
-    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: true, updatedAt: new Date(trustedNow).toISOString() };
+    const hasFreeReadingRecommendation = hasResourceAccess({ type: 'reading-recommendation-day', topicKey: journey.profileData?.problem, day: completedDay });
+    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: hasFreeReadingRecommendation, updatedAt: new Date(trustedNow).toISOString() };
     patchJourney((previous) => ({ ...previous, completed: [...new Set([...(previous.completed || []), completedDay])].sort((a, b) => a - b), answers: { ...(previous.answers || {}), [completedDay]: answer }, daily: { ...(previous.daily || {}), [completedDay]: record } }));
     setResultDay(completedDay);
     navigate('dailyResult');
-    setTimeout(() => {
-      findRelevantBook(chosen, answer, feedback, Number(score))
-        .then((bookRec) => patchJourney((previous) => {
-          if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
-          return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRec: bookRec || undefined, bookRecPending: false } } };
-        }))
-        .catch(() => patchJourney((previous) => {
-          if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
-          return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRecPending: false } } };
-        }));
-    }, 0);
+    if (hasFreeReadingRecommendation) {
+      setTimeout(() => {
+        findRelevantBook(chosen, answer, feedback, Number(score))
+          .then((bookRec) => patchJourney((previous) => {
+            if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
+            return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRec: bookRec || undefined, bookRecPending: false } } };
+          }))
+          .catch(() => patchJourney((previous) => {
+            if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
+            return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRecPending: false } } };
+          }));
+      }, 0);
+    }
   }
 
 
@@ -815,9 +837,16 @@ function navigate(next) {
         loadReader(),
       ]);
       if (!version?.content) throw new Error('متن کتاب آماده نشد.');
-      // The reader branch replaces the app screen, so the launcher is
-      // unmounted automatically while the reader is active.
-      setReaderState({ book: readyBook, version, sourcePage, target });
+      const accessibleVersion = getAccessibleBookVersion(version);
+      const requestedPage = Number(target?.sourcePage || sourcePage || 1);
+      if (!isFullAccessEntitlement(accessSnapshot.entitlement)
+        && requestedPage > 1 && !isBookPageFree(readyBook.legacyId, version, requestedPage)) {
+        requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
+        return;
+      }
+      // Free readers receive only the first 10% of source pages from each book.
+      // This also clamps restored reader progress to the free preview boundary.
+      setReaderState({ book: readyBook, version: accessibleVersion, sourcePage, target });
       navigate('bookReader');
     } catch (error) {
       console.error('Book content failed to load', error);
@@ -844,8 +873,18 @@ function navigate(next) {
       ]);
       if (!version?.content) throw new Error('book missing');
       const sourcePage = Number(recommendation.page) || 1;
-      const page = version.content.pages?.find((row) => Number(row.sourcePage || row.page) === sourcePage) || version.content.pages?.[0];
-      const sourceTitle = legacySourceLabel(readyBook, version.content);
+      if (!isFullAccessEntitlement(accessSnapshot.entitlement)
+        && !isBookPageFree(readyBook.legacyId, version, sourcePage)) {
+        requestUpgrade('این پیشنهاد مطالعه در بخش پولی کتاب قرار دارد');
+        return;
+      }
+      const accessibleVersion = getAccessibleBookVersion(version);
+      const page = accessibleVersion.content.pages?.find((row) => Number(row.sourcePage || row.page) === sourcePage);
+      if (!page) {
+        requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
+        return;
+      }
+      const sourceTitle = legacySourceLabel(readyBook, accessibleVersion.content);
       setPreview({
         day,
         book: readyBook,
