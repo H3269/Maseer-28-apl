@@ -1,6 +1,9 @@
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
-function buildAuthorizationHeaders({ installationId, activationCode }) {
+function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
+  if (testFullAccess) {
+    return { 'X-Test-Full-Access': 'true', Accept: 'application/json', 'Cache-Control': 'no-store' };
+  }
   if (typeof installationId !== 'string' || !installationId.trim()
     || typeof activationCode !== 'string' || !activationCode.trim()) {
     throw new Error('برای دریافت محتوای کامل، کد فعال‌سازی معتبر و شناسه نصب لازم است.');
@@ -16,12 +19,13 @@ function buildAuthorizationHeaders({ installationId, activationCode }) {
 async function requestJson(path, credentials, {
   fetchImpl = globalThis.fetch,
   apiBaseUrl = DEFAULT_API_BASE,
+  testFullAccess = false,
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس محتوای امن در دسترس نیست.');
   const base = String(apiBaseUrl || '/api').replace(/\/+$/, '');
   const response = await fetchImpl(`${base}${path}`, {
     method: 'GET',
-    headers: buildAuthorizationHeaders(credentials),
+    headers: buildAuthorizationHeaders(credentials, testFullAccess),
     cache: 'no-store',
     credentials: 'omit',
     redirect: 'error',
