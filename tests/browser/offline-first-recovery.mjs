@@ -178,6 +178,7 @@ try {
     const lazyAsset = (assetManifest?.files || []).find((path) =>
       !/^(content|assistant)\//.test(path) && /\.(js|css)$/i.test(path));
     const cases = [
+      { name: 'topic index', path: 'content/runtime-v1/index.json', cache: content },
       { name: 'topic base file', path: 'content/runtime-v1/' + index.topics[0].basePath, cache: content },
       { name: 'book text', path: library.books[0].file, cache: content },
       { name: 'book cover', path: library.books[0].cover, cache: shell },
