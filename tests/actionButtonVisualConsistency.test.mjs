@@ -85,7 +85,7 @@ test('all start-new-path labels are rendered without an arrow suffix or mapped a
 test('library reading action uses white icon, label, and an explicit white divider', async () => {
   const page = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
   assert.match(page, /className="m28IconAction libraryStartReadingAction"/);
-  assert.match(page, /className="m28ActionIcon"><AppIcon name="bookOpen"/);
+  assert.match(page, /className="m28ActionIcon"><AppIcon name={accessible \? 'bookOpen' : 'lock'} size=\{17\} \/>/);
   assert.match(actionTheme, /libraryStartReadingAction > \.m28ActionIcon[\s\S]*?border-inline-end: 1px solid #FFFFFF !important/);
   assert.match(actionTheme, /libraryStartReadingAction > \.m28ActionText[\s\S]*?color: #FFFFFF !important/);
 });
