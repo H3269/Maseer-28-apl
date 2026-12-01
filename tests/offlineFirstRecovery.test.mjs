@@ -49,4 +49,7 @@ test('explicit recovery validates the JavaScript response and keeps service-work
   assert.match(html, /registration\.update\(\)/);
   assert.doesNotMatch(html, /registration\.unregister\(\)/);
   assert.match(html, /addEventListener\('click', recover\)/);
+  assert.match(html, /if \(recoveryRunning \|\| mounted\) return/);
+  assert.match(html, /probeRunning \|\| recoveryRunning \|\| mounted/);
+  assert.match(html, /Promise\.race\(\[[\s\S]*navigator\.serviceWorker\?\.getRegistration\(\)[\s\S]*registration\.update\(\)[\s\S]*1800/);
 });
