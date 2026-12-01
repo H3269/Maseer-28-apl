@@ -630,7 +630,11 @@ function navigate(next) {
     const usedKeys = new Set();
     const usedParagraphs = new Set();
     const availableBooks = books.length ? books : await refreshLibrary();
-    const versions = await Promise.all(availableBooks.map(async (book) => {
+    const eligibleBooks = availableBooks.filter((book) => hasResourceAccess({
+      type: 'book', bookId: Number(book.legacyId),
+    }));
+    if (!eligibleBooks.length) return null;
+    const versions = await Promise.all(eligibleBooks.map(async (book) => {
       try {
         const { version } = await ensureSeedBookContent(book);
         return version;
@@ -643,8 +647,9 @@ function navigate(next) {
       const bookId = Number(recommendation.bookId), pageNo = Number(recommendation.page);
       if (!Number.isInteger(bookId) || bookId < 1 || bookId > 5 || !Number.isInteger(pageNo) || pageNo < 1) return;
       usedKeys.add(`${bookId}:${pageNo}`);
-      const bookIndex = availableBooks.findIndex((item) => Number(item.legacyId) === bookId);
-      const version = versions[bookIndex >= 0 ? bookIndex : bookId - 1];
+      const bookIndex = eligibleBooks.findIndex((item) => Number(item.legacyId) === bookId);
+      if (bookIndex < 0) return;
+      const version = versions[bookIndex];
       const page = version?.content?.pages?.find((row) => Number(row.sourcePage || row.page) === pageNo);
       if (!page) return;
       const rawParts = [page.title, page.text, ...(page.blocks || []).map((block) => block.text || ''), ...(page.blocks || []).flatMap((block) => block.rows || []).flat()];
@@ -685,8 +690,8 @@ function navigate(next) {
     const candidates = [];
     // Build this once, not once per page: the old placement multiplied work by every book page.
     const priorParagraphs = [...usedParagraphs];
-    for (let bookIndex = 0; bookIndex < availableBooks.length; bookIndex += 1) {
-      const book = availableBooks[bookIndex];
+    for (let bookIndex = 0; bookIndex < eligibleBooks.length; bookIndex += 1) {
+      const book = eligibleBooks[bookIndex];
       try {
         const version = versions[bookIndex];
         const pages = version?.content?.pages || [];
