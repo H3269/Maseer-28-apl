@@ -272,7 +272,15 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
 
   const dailyProblemText = String(dailyContext?.problem || '').trim();
   const dailyProblemTopicId = getCanonicalTopicIdForCategory(dailyProblemText);
-  const dailyRecordTopicId = dailyContext?.data?.topic_id || dailyContext?.data?.topicId || null;
+  const rawDailyRecordTopicId = dailyContext?.data?.topic_id || dailyContext?.data?.topicId || null;
+  // Migrated daily records may carry their canonical day key (T31-D01) in
+  // topic_id. Normalize that form to the owning topic before conflict checks;
+  // otherwise a valid route identity is mistaken for a different topic and
+  // the T31 caution notice is silently omitted.
+  const canonicalDailyRecordTopicMatch = /^((?:T(?:0[1-9]|[12][0-9]|3[0-4])))-D[0-9]{1,2}$/i.exec(String(rawDailyRecordTopicId || ''));
+  const dailyRecordTopicId = canonicalDailyRecordTopicMatch
+    ? canonicalDailyRecordTopicMatch[1].toUpperCase()
+    : rawDailyRecordTopicId;
   const isKnownDailyTopicId = (value) => /^T(?:0[1-9]|[12][0-9]|3[0-4])$/u.test(String(value || ''));
   const hasConflictingDailyTopic = Boolean(
     (dailyProblemTopicId && dailyRecordTopicId && dailyProblemTopicId !== dailyRecordTopicId)
