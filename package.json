@@ -17,7 +17,8 @@
     "prebuild": "node scripts/prepare-library-cover-thumbnails.mjs && node scripts/prepare-splash-logo.mjs",
     "activation:generate-key": "node scripts/generate-activation-keypair.mjs",
     "activation:issue": "node scripts/issue-activation-code.mjs",
-    "audit:build-content": "node scripts/audit-build-protected-content.mjs"
+    "audit:build-content": "node scripts/audit-build-protected-content.mjs",
+    "content-api:start": "node server/content-api/src/server.js"
   },
   "dependencies": {
     "react": "18.3.1",
