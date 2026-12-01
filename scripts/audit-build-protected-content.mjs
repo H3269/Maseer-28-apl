@@ -1,0 +1,91 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dist = path.join(root, 'dist');
+const readJson = (relativePath) => JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8'));
+
+function walk(directory) {
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const absolute = path.join(directory, entry.name);
+    return entry.isDirectory() ? walk(absolute) : [absolute];
+  });
+}
+function fail(message) {
+  throw new Error(`BUILD CONTENT SECURITY AUDIT FAILED: ${message}`);
+}
+if (!fs.existsSync(dist)) fail('dist directory is missing.');
+const outputFiles = walk(dist);
+const relativeFiles = outputFiles.map((file) => path.relative(dist, file).split(path.sep).join('/'));
+const forbiddenPathPatterns = [
+  /^content\/path-content\.json$/,
+  /^content\/daily-text-overrides\.v1\.json$/,
+  /^content\/books\//,
+  /^content\/runtime-v1\/overrides\//,
+];
+for (const file of relativeFiles) {
+  if (forbiddenPathPatterns.some((pattern) => pattern.test(file))) fail(`private source file was packaged: ${file}`);
+}
+const indexPath = path.join(dist, 'content/runtime-v1/index.json');
+const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+if (index.access_policy_version !== 2 || index.free_percent !== 10 || index.free_days_per_topic !== 3
+  || !Array.isArray(index.topics) || index.topics.length !== 34) fail('free topic preview index is incomplete or has an unexpected policy.');
+for (const topic of index.topics) {
+  const relative = `content/runtime-v1/${topic.basePath}`;
+  const category = JSON.parse(fs.readFileSync(path.join(dist, relative), 'utf8'));
+  if (!Array.isArray(category.days) || category.days.length !== 28) fail(`invalid day placeholders: ${topic.key}`);
+  for (let day = 0; day < 28; day += 1) {
+    const record = category.days[day];
+    if (Number(record.day) !== day + 1) fail(`day sequence mismatch: ${topic.key} day ${day + 1}`);
+    if (day < 3 && record.locked === true) fail(`free day unexpectedly locked: ${topic.key} day ${day + 1}`);
+    if (day >= 3 && (record.locked !== true
+      || ['exercise', 'action', 'personalizedAction', 'text', 'title'].some((field) => Object.hasOwn(record, field)))) {
+      fail(`paid day contains readable content: ${topic.key} day ${day + 1}`);
+    }
+  }
+}
+const library = readJson('public/content/library.seed.json');
+if (library.books?.length !== 5) fail('five-book manifest missing.');
+for (const book of library.books) {
+  if (!/^content\/free-preview\/books\/book[1-5]\.json$/.test(book.file || '')) fail(`unsafe book manifest path: ${book.file}`);
+  const preview = JSON.parse(fs.readFileSync(path.join(dist, book.file), 'utf8'));
+  if (preview.access?.tier !== 'free-preview' || !Array.isArray(preview.pages)
+    || preview.access.accessiblePages !== preview.pages.length
+    || preview.pages.length !== Math.max(1, Math.ceil(preview.access.totalPages * 0.1))) {
+    fail(`book preview is not exactly the configured 10 percent: ${book.id}`);
+  }
+}
+const assetManifest = JSON.parse(fs.readFileSync(path.join(dist, 'offline-assets.json'), 'utf8'));
+if (assetManifest.schema !== 2 || !Array.isArray(assetManifest.files)) fail('offline asset manifest is not the safe-preview schema.');
+for (const file of assetManifest.files) {
+  if (forbiddenPathPatterns.some((pattern) => pattern.test(file))) fail(`offline manifest references private content: ${file}`);
+}
+const merged = mergeDailyTextOverrides(
+  readJson('public/content/path-content.json'),
+  readJson('public/content/daily-text-overrides.v1.json'),
+);
+const bundledText = outputFiles.map((file) => {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+}).join('\n');
+for (const [topicKey, category] of Object.entries(merged.categories || {})) {
+  const dayFour = category.days?.[3];
+  for (const field of ['exercise', 'action', 'personalizedAction', 'text']) {
+    const marker = String(dayFour?.[field] || '').trim();
+    if (marker.length >= 40 && bundledText.includes(marker)) {
+      fail(`paid topic content leaked into the build: ${topicKey} day 4 ${field}`);
+    }
+  }
+}
+const bookFiles = library.books.map((book) => readJson(`public/content/books/book${book.legacyId}.json`));
+for (let index = 0; index < bookFiles.length; index += 1) {
+  const full = bookFiles[index];
+  const previewCount = Math.max(1, Math.ceil(full.pages.length * 0.1));
+  const nextPageText = (full.pages[previewCount]?.blocks || []).map((block) => block.text || '').join(' ').trim();
+  if (nextPageText.length >= 40 && bundledText.includes(nextPageText)) {
+    fail(`paid book page text leaked into the build: book ${index + 1}`);
+  }
+}
+process.stdout.write(`PASS: ${index.topics.length} topic previews, ${library.books.length} book previews; private source content is not packaged.\n`);
