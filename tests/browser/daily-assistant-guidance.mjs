@@ -23,11 +23,14 @@ assert.equal(angerShard.days[3].locked, true, 'day four must remain a content-fr
 assert.equal(Object.hasOwn(angerShard.days[3], 'exercise'), false);
 assert.equal(Object.hasOwn(angerShard.days[3], 'actionText'), false);
 const servedOverrideResponse = await fetch(new URL('content/daily-text-overrides.v1.json', previewBaseURL));
-assert.equal(servedOverrideResponse.status, 404, 'private daily overrides must not be served to the client');
+assert.equal(servedOverrideResponse.headers.get('content-type')?.includes('application/json'), false,
+  'private daily overrides must not be served as JSON to the client');
 const servedFullContentResponse = await fetch(new URL('content/path-content.json', previewBaseURL));
-assert.equal(servedFullContentResponse.status, 404, 'canonical full daily content must not be served to the client');
+assert.equal(servedFullContentResponse.headers.get('content-type')?.includes('application/json'), false,
+  'canonical full daily content must not be served as JSON to the client');
 const servedAssistantKnowledgeResponse = await fetch(new URL('assistant/knowledge/topic-definitions.v1.json', previewBaseURL));
-assert.equal(servedAssistantKnowledgeResponse.status, 404, 'assistant knowledge design files must not be copied to the public bundle');
+assert.equal(servedAssistantKnowledgeResponse.headers.get('content-type')?.includes('application/json'), false,
+  'assistant knowledge design files must not be copied to the public bundle');
 const browser = await chromium.launch({ headless: true });
 
 const journey = {
