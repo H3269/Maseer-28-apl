@@ -8,6 +8,7 @@ import { makeDailyAssistantTurn } from '../../../src/features/assistant/dailyAss
 import { getDailyAssistantQuestionById } from '../../../src/features/assistant/dailyAssistantQuestions.js';
 import { getRelationshipSafetyGate } from '../../../src/features/journey/relationshipSafetyGate.js';
 import { getDailySafetyMode } from '../../../src/features/content/dailySafety.js';
+import { contextualDailyAction } from '../../../src/features/content/dailyContentPresentation.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT_ID = 'maseer28';
@@ -232,7 +233,9 @@ export function createContentService({
     const dailyContext = {
       day: dayNumber,
       problem: topicKey,
-      data: source,
+      // Mirror the exact user-visible action presentation. The server still
+      // resolves all source text from canonical content; no client text is trusted.
+      data: { ...source, actionText: contextualDailyAction(source.actionText, topicKey) },
       relationshipSafetyConfirmed: relationshipSafetyResponse === 'safe',
       relationshipSafetyResponse,
     };
