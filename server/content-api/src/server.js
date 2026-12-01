@@ -55,7 +55,9 @@ const server = http.createServer((request, response) => {
     response.writeHead(204, {
       ...securityHeaders(origin),
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, X-Installation-ID, Content-Type',
+      'Access-Control-Allow-Headers': process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true'
+        ? 'Authorization, X-Installation-ID, Cache-Control, Content-Type, X-Test-Full-Access'
+        : 'Authorization, X-Installation-ID, Cache-Control, Content-Type',
       'Access-Control-Max-Age': '600',
     });
     return response.end();
