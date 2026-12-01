@@ -105,6 +105,25 @@ test('daily assistant adds device-bound authorization only when credentials are 
   assert.equal(request.headers['X-Installation-ID'], credentials.installationId);
 });
 
+test('daily assistant test bypass header is emitted only when CI explicitly requests it', async () => {
+  let request;
+  const { postDailyAssistantTurn } = await import('../src/features/content/contentApi.js');
+  await postDailyAssistantTurn({
+    topicKey: 'خشم', day: 4, questionId: 'q01',
+  }, {
+    testFullAccess: true,
+    fetchImpl: async (_url, options) => {
+      request = options;
+      return { ok: true, json: async () => ({
+        topicKey: 'خشم', day: 4, questionId: 'q01',
+        status: 'daily_guidance_available', message: 'پاسخ',
+      }) };
+    },
+  });
+  assert.equal(request.headers['X-Test-Full-Access'], 'true');
+  assert.equal(request.headers.Authorization, undefined);
+});
+
 test('server authorization failures are not converted into local full access', async () => {
   await assert.rejects(
     fetchPremiumBookContent(1, credentials, {
