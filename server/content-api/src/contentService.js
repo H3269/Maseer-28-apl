@@ -66,6 +66,7 @@ export function createContentService({
   publicKeyBase64Url = process.env.ACTIVATION_PUBLIC_KEY || '',
   revokedCodeIds = process.env.REVOKED_ACTIVATION_CODE_IDS || '',
   now = () => Date.now(),
+  testMode = process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true',
 } = {}) {
   const revoked = new Set(String(revokedCodeIds).split(',').map((x) => x.trim()).filter(Boolean));
   const content = loadJson(rootDir, 'public/content/path-content.json');
@@ -135,6 +136,8 @@ export function createContentService({
   }
 
   function authorize(headers = {}) {
+    const testHeader = headers['x-test-full-access'] || headers['X-Test-Full-Access'];
+    if (testMode && testHeader === 'true') return { premium: true, codeId: 'ci-test-only' };
     const authorization = headers.authorization || headers.Authorization || '';
     if (!authorization) return { premium: false, reason: 'free_access' };
     const match = /^Bearer\s+(.+)$/i.exec(String(authorization));
