@@ -1116,7 +1116,7 @@ function navigate(next) {
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
         } : null}
-        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true' ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, loadBooks: refreshLibrary } : null}
+        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true' ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary } : null}
         onRelationshipSafetyResponse={(response) => setRelationshipSafetyState({ dayKey: relationshipSafetyDayKey, response })}
       /></Suspense>}
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
