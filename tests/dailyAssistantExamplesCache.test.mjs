@@ -2,15 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-const appSource = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const [appSource, repository, launcher, questionCatalogue] = await Promise.all([
+  readFile(new URL('../src/App.jsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/assistant/dailyAssistantQuestions.js', import.meta.url), 'utf8'),
+]);
 
-test('the app revalidates the current canonical daily content and example overlay assets', () => {
-  assert.ok(appSource.includes("PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2'"));
-  assert.ok(appSource.includes("DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples'"));
-  assert.ok(appSource.includes('content/path-content.json?v=${PATH_CONTENT_CACHE_VERSION}'));
-  assert.ok(appSource.includes('content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}'));
-  assert.ok(appSource.includes("cache: attempt === 0 ? 'no-cache' : 'reload'"));
-  assert.ok(appSource.includes("cache: 'no-cache', priority: 'low'"));
-  assert.ok(!appSource.includes('v=20261023-fast-open'));
-  assert.ok(!appSource.includes('v=20261118-t14'));
+test('app startup no longer downloads canonical full content or daily answer overlays', () => {
+  assert.doesNotMatch(appSource, /content\/path-content\.json|daily-text-overrides\.v1\.json/);
+  assert.doesNotMatch(appSource, /PATH_CONTENT_CACHE_VERSION|DAILY_TEXT_OVERRIDES_CACHE_VERSION/);
+  assert.match(appSource, /runtimeRepository\.loadContentIndex\(\)/);
+  assert.match(appSource, /runtimeRepository\.loadTopicContent\(topicKey\)/);
+});
+
+test('daily launcher ships only question identifiers and sends turns to the server', () => {
+  assert.match(launcher, /dailyAssistantQuestions\.js/);
+  assert.match(launcher, /postDailyAssistantTurn\(/);
+  assert.doesNotMatch(launcher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
+  assert.match(questionCatalogue, /questionId/);
+  assert.doesNotMatch(questionCatalogue, /exerciseExample|actionExample|MIGRATED_EXAMPLES/);
+});
+
+test('runtime repository loads only the bounded preview shard without overlay fallback', () => {
+  assert.match(repository, /index\.access_policy_version !== 2/);
+  assert.match(repository, /index\.free_days_per_topic !== 3/);
+  assert.doesNotMatch(repository, /overridePath|dailyTextOverrides/);
 });
