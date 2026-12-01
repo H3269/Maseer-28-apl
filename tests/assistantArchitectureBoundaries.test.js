@@ -73,6 +73,7 @@ test('daily launcher uses the lightweight question catalogue and bundled prepare
   assert.doesNotMatch(launcher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(launcher, /topicId: activeDailyTopicId/);
   assert.match(launcher, /dailyContent: dailyContext\?\.data/);
+  assert.match(launcher, /relationshipSafetyResponse: dailyContext\?\.relationshipSafetyResponse/);
   assert.match(questions, /export function getDailyAssistantPromptGroups/);
   assert.match(questions, /export function getDailyAssistantQuestionById/);
   assert.doesNotMatch(pageClient, /dailyAssistantTurn|sharedDailyAssistantEngine|preparedDailyAssistantAnswer/);
