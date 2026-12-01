@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SmartSelect from '../../shared/components/SmartSelect.jsx';
 import AppIcon from '../../shared/components/AppIcon.jsx';
+import { cleanDailyCopy, contextualDailyAction } from '../content/dailyContentPresentation.js';
 import { preserveDailyGuidanceSourceIdentity } from '../assistant/dailyGuidanceSourceIdentity.js';
 import { buttonLabel } from '../../shared/buttonLabel.jsx';
 import { getJourneyProgressCounts } from './progress.js';
@@ -198,23 +199,6 @@ function fillProblem(text, problem) {
   return String(text).replaceAll('«موضوع»', `«${problem || 'موضوع انتخاب‌شده'}»`);
 }
 
-function cleanDailyCopy(value, categoryName = '') {
-  let text = String(value || '');
-  if (categoryName) text = text.replace(/\{\s*(?:cat|category|problem)\s*\}/gi, categoryName);
-  // Internal authoring/program labels must never be visible in the daily exercise.
-  text = text
-    .replace(/نسخه\s+(?:سبک|سبک‌تر|کم‌فشار|کم فشار)(?:\s+و\s+کم‌فشار)?\s+برای\s+[^\s،؛.]+/giu, '')
-    .replace(/تمرکز\s+امروز\s*:\s*[^\n؛.]+/giu, '')
-    .replace(/اقدام\s+اختصاصی\s+امروز\s*:\s*/giu, '')
-    .replace(/روش\s+اختصاصی\s+این\s+مسئله\s*:\s*[^\n]+/giu, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/\s+([،؛.!؟])/g, '$1')
-    .replace(/([،؛.!؟])(?=\S)/g, '$1 ')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-  return text;
-}
-
 export function splitDayContent(d, problem, previousRecord, history = {}) {
   const categoryName = String(problem || '').trim() || 'موضوع انتخاب‌شده';
   const dayNo = Math.min(28, Math.max(1, Number(d?.day) || 1));
@@ -235,24 +219,20 @@ export function splitDayContent(d, problem, previousRecord, history = {}) {
   const previousDifficult = Boolean(previousRecord && (previousRecord.feedback === 'worse' || previousRecord.feedback === 'hard' || Number(previousRecord.score) >= 8));
   const sustainedImprovement = positiveStreak >= 2;
   let exercise = cleanDailyCopy(exerciseSource, categoryName);
-  const contextualAction = (value) => {
-    const text = cleanDailyCopy(String(value || ''), categoryName);
-    return text && !text.includes(categoryName) ? `برای مسئله «${categoryName}»، ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
-  };
-  let action = contextualAction(d?.actionText);
+  let action = contextualDailyAction(d?.actionText, categoryName);
   let adaptation = '';
   if (difficultStreak >= 2 || worseningStreak >= 2) {
     exercise = cleanDailyCopy(d.restExerciseText || d.lightExerciseText || exercise, categoryName);
-    action = contextualAction(d.restActionText || d.lightActionText || action);
+    action = contextualDailyAction(d.restActionText || d.lightActionText || action, categoryName);
     adaptation = 'در چند روز اخیر انجام تمرین دشوار بوده یا وضعیت سخت‌تر شده است؛ امروز فقط همین گام سبک را انجام بده. لازم نیست وارد موقعیت دشوار شوی. اگر همین گام هم فشار زیادی ایجاد می‌کند، متوقف شو و از حمایت مناسب کمک بگیر.';
   } else if (previousDifficult) {
     exercise = cleanDailyCopy(d.lightExerciseText || exercise, categoryName);
-    action = contextualAction(d.lightActionText || action);
+    action = contextualDailyAction(d.lightActionText || action, categoryName);
     adaptation = 'با توجه به نتیجه روز گذشته، امروز فقط بخش ساده‌تر را انجام بده. لازم نیست موقعیت دشوار را تجربه کنی؛ اگر فشار بیشتر شد، مکث کن یا تمرین را متوقف کن.';
   } else if (sustainedImprovement) {
     // Keep the day-specific exercise unchanged; progression belongs in the
     // dedicated action field so the displayed exercise remains source-faithful.
-    action = contextualAction(d.progressActionText || action);
+    action = contextualDailyAction(d.progressActionText || action, categoryName);
     adaptation = 'بهبود در چند روز اخیر دیده می‌شود؛ گام بعدی کمی متفاوت است، اما انجام آن اختیاری است و باید در محدوده امن و قابل‌تحمل بماند.';
   } else if (previousRecord?.feedback === 'same') {
     adaptation = 'تغییر محسوسی ثبت نشده است؛ امروز فشار را افزایش نده. به‌جای تکرار، یک مانع مشخص را بررسی کن.';
