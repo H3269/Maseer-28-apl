@@ -36,7 +36,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   useEffect(() => {
     if (access.status === 'verified') {
-      setMessage('امضای کد معتبر است و کد برای این نصب ذخیره شده؛ اتصال نهایی قفل امکانات هنوز تکمیل نشده است.');
+      setMessage('کد از نظر امضا و شناسه نصب معتبر است؛ دریافت محتوای کامل به سرویس آنلاین نیاز دارد و این تأیید به معنی فعال‌شدن محتوای پولی آفلاین نیست.');
     } else if (access.status === 'unverified') {
       setMessage(ERROR_MESSAGES[access.reason] || 'کد ذخیره شده اما هنوز قابل بررسی نیست.');
     } else if (access.status === 'free') {
