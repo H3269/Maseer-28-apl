@@ -1,5 +1,8 @@
 import { getAccessSnapshot } from '../access/accessService.js';
 import { storeEncryptedOfflineRecord, readEncryptedOfflineRecord } from '../access/nativeOfflineVault.js';
+import { makeDailyAssistantTurn } from '../assistant/dailyAssistantTurn.js';
+import { getDailyAssistantQuestionById } from '../assistant/dailyAssistantQuestions.js';
+import { getCanonicalTopicIdForCategory } from '../journey/relationshipSafetyGate.js';
 
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
@@ -93,6 +96,47 @@ export function fetchPremiumTopicContent(topicKey, credentials, options) {
   );
 }
 
+export function buildOfflineDailyAssistantTurn({
+  topicKey,
+  day,
+  questionId,
+  relationshipSafetyResponse = '',
+  topicPayload,
+} = {}) {
+  const dayNumber = Number(day);
+  const source = topicPayload?.category?.days?.find((item) => Number(item?.day) === dayNumber);
+  const topicId = source?.topic_id || getCanonicalTopicIdForCategory(topicKey);
+  const question = getDailyAssistantQuestionById(topicId, questionId);
+  if (!topicPayload || topicPayload.access?.tier !== 'full' || !source || source.locked || !question) {
+    throw new Error('offline_daily_assistant_content_unavailable');
+  }
+  const turn = makeDailyAssistantTurn({
+    message: question.value,
+    dailyContext: {
+      problem: topicKey,
+      day: dayNumber,
+      data: source,
+      guidanceData: source,
+      relationshipSafetyResponse,
+      relationshipSafetyConfirmed: relationshipSafetyResponse === 'safe',
+    },
+    conversationState: { dailyState: { safetyStatus: 'none' } },
+    inputProbe: { intake: { safety_handoff: { handoff_required: false } } },
+  });
+  if (!turn || typeof turn.message !== 'string' || !turn.message.trim()) {
+    throw new Error('offline_daily_assistant_answer_unavailable');
+  }
+  return {
+    topicKey,
+    day: dayNumber,
+    questionId,
+    status: turn.status,
+    message: turn.message,
+    access: { tier: 'full' },
+    offline: true,
+  };
+}
+
 export async function postDailyAssistantTurn({
   topicKey,
   day,
@@ -124,20 +168,35 @@ export async function postDailyAssistantTurn({
   }
   let base = String(apiBaseUrl || '/api');
   while (base.endsWith('/')) base = base.slice(0, -1);
-  const response = await fetchImpl(`${base}/v1/assistant/daily-turn`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
+  let response;
+  try {
+    response = await fetchImpl(`${base}/v1/assistant/daily-turn`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        topicKey: topicKey.trim(),
+        day: Number(day),
+        questionId,
+        relationshipSafetyResponse,
+      }),
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    });
+  } catch (error) {
+    const native = globalThis.Capacitor?.isNativePlatform?.() === true;
+    if (!native || getAccessSnapshot().status !== 'verified') throw error;
+    const record = await readEncryptedOfflineRecord({ contentId: 'topic:' + topicKey.trim() });
+    const topicPayload = JSON.parse(record.plaintext);
+    return buildOfflineDailyAssistantTurn({
       topicKey: topicKey.trim(),
       day: Number(day),
       questionId,
       relationshipSafetyResponse,
-    }),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'no-referrer',
-  });
+      topicPayload,
+    });
+  }
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(response.status === 403
