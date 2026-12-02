@@ -10,8 +10,8 @@ import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
 const persianDigits=v=>String(v??'').replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
-function formatPaymentDateTime(v){const d=asciiDigits(v).replace(/\\D/g,'').slice(0,12);let o=d.slice(0,4);if(d.length>4)o+='/'+d.slice(4,6);if(d.length>6)o+='/'+d.slice(6,8);if(d.length>8)o+=' - '+d.slice(8,10);if(d.length>10)o+=':'+d.slice(10,12);return persianDigits(o);}
-function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\\d{4})\\/(\\d{2})\\/(\\d{2}) - (\\d{2}):(\\d{2})$/);if(!m)return false;const[,ys,ms,ds,hs,ns]=m,y=+ys,mo=+ms,d=+ds,h=+hs,n=+ns;if(y<1300||y>1500||mo<1||mo>12||h>23||n>59)return false;const leap=[1,5,9,13,17,22,26,30].includes(y%33);return d>=1&&d<=(mo<=6?31:mo<=11?30:leap?30:29);}
+function formatPaymentDateTime(v){const d=asciiDigits(v).replace(/\D/g,'').slice(0,12);let o=d.slice(0,4);if(d.length>4)o+='/'+d.slice(4,6);if(d.length>6)o+='/'+d.slice(6,8);if(d.length>8)o+=' - '+d.slice(8,10);if(d.length>10)o+=':'+d.slice(10,12);return persianDigits(o);}
+function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\d{4})\/(\d{2})\/(\d{2}) - (\d{2}):(\d{2})$/);if(!m)return false;const[,ys,ms,ds,hs,ns]=m,y=+ys,mo=+ms,d=+ds,h=+hs,n=+ns;if(y<1300||y>1500||mo<1||mo>12||h>23||n>59)return false;const leap=[1,5,9,13,17,22,26,30].includes(y%33);return d>=1&&d<=(mo<=6?31:mo<=11?30:leap?30:29);}
 
 
 const SUPPORT_PHONE = '09190889062';

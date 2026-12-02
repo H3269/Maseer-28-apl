@@ -1,6 +1,8 @@
 import { ACCESS_PRODUCT_ID } from './accessPolicy.js';
 
-const LEGACY_CODE_PREFIX='p28a1';\nconst CURRENT_CODE_PREFIX='p28a2';\nconst BASE32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const LEGACY_CODE_PREFIX='p28a1';;
+const CURRENT_CODE_PREFIX='p28a2';;
+const BASE32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const MAX_CODE_LENGTH = 4096;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
@@ -23,7 +25,7 @@ function base64UrlToBytes(value) {
 function b32e(bytes){let bits=0,v=0,o='';for(const b of bytes){v=(v<<8)|b;bits+=8;while(bits>=5){o+=BASE32[(v>>>(bits-5))&31];bits-=5;}}if(bits)o+=BASE32[(v<<(5-bits))&31];return o;}
 function b32d(value){if(typeof value!=='string'||!/^[A-Z2-7]+$/i.test(value))throw new TypeError('invalid_base32');let bits=0,v=0,o=[];for(const c of value.toUpperCase()){v=(v<<5)|BASE32.indexOf(c);bits+=5;if(bits>=8){o.push((v>>>(bits-8))&255);bits-=8;}}if(bits&&(v&((1<<bits)-1))!==0)throw new TypeError('invalid_base32_padding');return Uint8Array.from(o);}
 const KEYMAP=new Map(Array.from('ضصثقفغعهخحجچشسیبلاتنمکگظطزرذدئو').map((c,i)=>[c,"qwertyuiop[]asdfghjkl;'zxcvbnm,"[i]]));
-export function normalizeActivationCodeInput(value){let t=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});t=Array.from(t,c=>KEYMAP.get(c)||c).join('');const a=t.split('.');if(a.length===3&&a[0].toLowerCase()===CURRENT_CODE_PREFIX)return[CURRENT_CODE_PREFIX,a[1].replace(/[\\s-]/g,'').toUpperCase(),a[2].replace(/[\\s-]/g,'').toUpperCase()].join('.');return t.replace(/\\s+/g,'');}
+export function normalizeActivationCodeInput(value){let t=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});t=Array.from(t,c=>KEYMAP.get(c)||c).join('');const a=t.split('.');if(a.length===3&&a[0].toLowerCase()===CURRENT_CODE_PREFIX)return[CURRENT_CODE_PREFIX,a[1].replace(/[\s-]/g,'').toUpperCase(),a[2].replace(/[\s-]/g,'').toUpperCase()].join('.');return t.replace(/\s+/g,'');}
 export function encodeActivationCodeV2(payload,signature){return `${CURRENT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 function stablePayload(payload) {
   // Fixed property order is part of the signing format. Do not alphabetise or
