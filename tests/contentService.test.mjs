@@ -178,3 +178,24 @@ test('missing server public key never grants full content', () => {
     (error) => error.status === 401);
   assert.equal(service.getTopic(topicKey).access.tier, 'free-preview');
 });
+
+test('Keystore-derived 64-character installation identifiers are accepted by the signed entitlement', () => {
+  const service = makeService();
+  const hardwareInstallationId = 'a'.repeat(64);
+  const { code } = issueCode({ targetId: hardwareInstallationId });
+  const result = service.getTopic('اضطراب', premiumHeaders(code, hardwareInstallationId));
+  assert.equal(result.access.tier, 'full');
+  assert.match(result.contentRevision, /^[a-f0-9]{64}$/u);
+});
+
+test('premium topic and book responses expose content fingerprints for encrypted offline records', () => {
+  const service = makeService();
+  const { code } = issueCode();
+  const headers = premiumHeaders(code);
+  const topic = service.getTopic('اضطراب', headers);
+  const book = service.getBook(1, headers);
+  assert.match(topic.contentRevision, /^[a-f0-9]{64}$/u);
+  assert.match(book.contentRevision, /^[a-f0-9]{64}$/u);
+  assert.equal(service.getTopic('اضطراب', headers).contentRevision, topic.contentRevision);
+  assert.equal(service.getBook(1, headers).contentRevision, book.contentRevision);
+});
