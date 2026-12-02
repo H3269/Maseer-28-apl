@@ -1,4 +1,5 @@
-import { getOrCreateInstallationId, verifyActivationCode } from './activationCode.js';
+import { verifyActivationCode } from './activationCode.js';
+import { getInstallationIdentity } from './nativeOfflineVault.js';
 
 export const ACTIVATION_STORAGE_KEY = 'maseer28_signed_activation_v1';
 const PUBLIC_KEY = import.meta.env?.VITE_ACTIVATION_PUBLIC_KEY || '';
@@ -35,7 +36,7 @@ export async function refreshAccessState({
 } = {}) {
   let installationId = '';
   try {
-    installationId = getOrCreateInstallationId(storage, cryptoProvider);
+    installationId = (await getInstallationIdentity({ storage, cryptoProvider })).installationId;
     const code = storage.getItem(ACTIVATION_STORAGE_KEY) || '';
     if (!code) {
       return publish({ status: 'free', installationId, entitlement: null, reason: null });
