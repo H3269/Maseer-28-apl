@@ -22,7 +22,7 @@ test('offline prepared assistant uses the encrypted full topic source and canoni
   });
   assert.equal(answer.offline, true);
   assert.equal(answer.access.tier, 'full');
-  assert.match(answer.message, /معیار امروز/u);
+  assert.match(answer.message, /ملاک ثبت‌شده/u);
   assert.match(answer.message, /یک موقعیت یا نبود نمونه مشخص، صادقانه ثبت شده باشد/u);
 });
 
