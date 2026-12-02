@@ -66,7 +66,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد معتبر ذخیره شد؛ دسترسی کامل به امکانات پولی فعال است.');
+      setMessage('کد از نظر امضا و شناسه نصب معتبر است و ذخیره شد؛ دریافت و استفاده از محتوای کامل به پیکربندی و دسترس‌بودن سرویس آنلاین نیاز دارد. این تأیید به‌تنهایی به معنی آماده‌بودن استفاده آفلاین از محتوای پولی نیست.');
       setCode('');
     } finally {
       setBusy(false);
