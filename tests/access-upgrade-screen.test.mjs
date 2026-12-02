@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('upgrade screen presents the approved three-step payment and activation flow', async () => {
   const screen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
+  const styles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
   assert.match(screen, /aria-label="خروج از صفحه ارتقای محصول"/);
   assert.doesNotMatch(screen, /accessUpgradeSteps|معرفی امکانات/);
   assert.match(screen, /پرداخت و ثبت درخواست/);
@@ -26,7 +27,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /ارسال درخواست ارتقا/);
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
-  assert.match(screen, /m28SoftPageEnter 280ms cubic-bezier/);
+  assert.match(styles, /m28SoftPageEnter 280ms cubic-bezier\\(\\.22,\\.72,\\.24,1\\) both/);
   assert.match(screen, /کد فعال‌سازی/);
   assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
   assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);
