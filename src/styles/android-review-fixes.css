@@ -15,3 +15,25 @@
 .accessUpgradeSms { display: inline-flex; align-items: center; justify-content: center; margin: 0 0 14px; padding: 10px 14px; text-decoration: none; white-space: normal; }
 .releaseFooterStatus { font-size: 11px; color: var(--muted, #627D98); }
 @media (max-width: 380px) { .app .contactActions > button, .app .contactActions > a { padding-inline: 5px; font-size: 11px; } #bookReader .readerBottombar { gap: 4px; } }
+
+/* Keep the daily-lock dialog visually consistent in Android WebView.
+   The source dialog styling is shared with the Telegram build; these scoped
+   rules only stabilize mobile viewport sizing and prevent clipped content. */
+.app .validationModal {
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px;
+}
+.app .validationCard {
+  box-sizing: border-box;
+  width: min(100%, 480px);
+  max-width: 480px;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
