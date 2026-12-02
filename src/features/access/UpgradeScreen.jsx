@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   accessStateReady,
   activateAccessCode,
@@ -9,14 +9,18 @@ import {
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import { buttonLabel } from '../../shared/buttonLabel.jsx';
 
+const SUPPORT_PHONE = '09190889062';
+const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
+const UPGRADE_PRICE_LABEL = '۲٬۰۰۰٬۰۰۰ تومان';
+
 const ERROR_MESSAGES = {
   activation_not_configured: 'فعالسازی هنوز برای این نسخه پیکربندی نشده است.',
   crypto_unavailable: 'این دستگاه امکان بررسی امن کد را ندارد. نسخه WebView باید به‌روزرسانی شود.',
   invalid_code: 'کد واردشده معتبر نیست.',
   invalid_code_format: 'ساختار کد صحیح نیست.',
-  invalid_signature: 'امضای کد معتبر نیست؛ کد را از مالک برنامه دریافت کنید.',
+  invalid_signature: 'امضای کد معتبر نیست؛ کد را از پشتیبانی برنامه دریافت کنید.',
   wrong_target: 'این کد برای شناسه نصب دیگری صادر شده است.',
-  code_expired: 'اعتبار زمانی این کد به پایان رسیده است.',
+  code_expired: 'اعتبار زمانی کد به پایان رسیده است.',
   invalid_issued_at: 'زمان صدور کد معتبر نیست.',
   invalid_expiry: 'تاریخ انقضای کد معتبر نیست.',
   invalid_public_key: 'کلید عمومی برنامه معتبر نیست.',
@@ -32,6 +36,10 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [busy, setBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncProgress, setSyncProgress] = useState(null);
+  const [step, setStep] = useState(1);
+  const [paidAt, setPaidAt] = useState('');
+  const [payerCardLast4, setPayerCardLast4] = useState('');
+  const [trackingCode, setTrackingCode] = useState('');
   const isAndroidNative = globalThis.Capacitor?.isNativePlatform?.() === true;
 
   useEffect(() => {
@@ -42,24 +50,36 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   useEffect(() => {
     if (access.status === 'verified') {
-      setMessage('کد از نظر امضا و شناسه نصب معتبر است؛ دریافت محتوای کامل به سرویس آنلاین نیاز دارد و این تأیید به معنی فعال‌شدن محتوای پولی آفلاین نیست.');
+      setMessage('کد از نظر امضا و شناسه نصب معتبر است؛ برای استفاده آفلاین باید دریافت و ذخیره رمز‌شده محتوا را نیز کامل کنی.');
     } else if (access.status === 'unverified') {
       setMessage(ERROR_MESSAGES[access.reason] || 'کد ذخیره شده اما هنوز قابل بررسی نیست.');
     } else if (access.status === 'free') {
       setMessage(access.reason
-        ? (ERROR_MESSAGES[access.reason] || 'کد قبلی معتبر نبود؛ برای فعال‌سازی دوباره کد تازه بگیرید.')
+        ? (ERROR_MESSAGES[access.reason] || 'کد قبلی معتبر نبود؛ برای فعال‌سازی دوباره با پشتیبانی تماس بگیر.')
         : 'هنوز کد دسترسی کامل روی این نصب فعال نشده است.');
     } else if (access.status === 'error') {
       setMessage('شناسه نصب ساخته یا ذخیره نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.');
     }
   }, [access]);
 
+  const smsBody = useMemo(() => [
+    'درخواست ارتقای مسیر ۲۸',
+    `شناسه نصب: ${access.installationId || 'در دسترس نیست'}`,
+    `مبلغ واریزی: ${UPGRADE_PRICE} تومان`,
+    `تاریخ و ساعت واریز: ${paidAt || 'ثبت نشده'}`,
+    `چهار رقم آخر کارت مبدأ: ${payerCardLast4 || 'ثبت نشده'}`,
+    `شماره پیگیری: ${trackingCode.trim() || 'ثبت نشده'}`,
+  ].join('\n'), [access.installationId, paidAt, payerCardLast4, trackingCode]);
+
+  const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
+  const paymentDetailsReady = Boolean(access.installationId && paidAt && /^\d{4}$/.test(payerCardLast4));
+
   const copyId = async () => {
     try {
       await navigator.clipboard.writeText(access.installationId);
-      setMessage('شناسه نصب کپی شد. آن را برای مالک برنامه بفرستید.');
+      setMessage('شناسه نصب کپی شد.');
     } catch {
-      setMessage('کپی خودکار ممکن نشد؛ شناسه را با نگه‌داشتن متن انتخاب و کپی کنید.');
+      setMessage('کپی خودکار ممکن نشد؛ شناسه را با نگه‌داشتن متن انتخاب و کپی کن.');
     }
   };
 
@@ -72,13 +92,12 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد از نظر امضا و شناسه نصب معتبر است و ذخیره شد؛ دریافت و استفاده از محتوای کامل به پیکربندی و دسترس‌بودن سرویس آنلاین نیاز دارد. این تأیید به‌تنهایی به معنی آماده‌بودن استفاده آفلاین از محتوای پولی نیست.');
+      setMessage('کد از نظر امضا و شناسه نصب معتبر است و ذخیره شد؛ برای استفاده آفلاین، دریافت و ذخیره رمز‌شده محتوا را هم کامل کن.');
       setCode('');
     } finally {
       setBusy(false);
     }
   };
-
 
   const syncOfflineContent = async () => {
     if (syncBusy || access.status !== 'verified') return;
@@ -110,27 +129,88 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       <button type="button" className="secondary" onClick={onBack}>{buttonLabel('بازگشت')}</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
-      <p>روش درخواست ارتقای دسترسی:</p>
-      <ol className="accessUpgradeSteps">
-        <li>شناسه نصب را کپی کن و همراه عبارت «درخواست ارتقای مسیر ۲۸» به شماره پشتیبانی پیامک کن.</li>
-        <li>پس از بررسی درخواست و تأیید پرداخت، پشتیبانی کد فعال‌سازی مخصوص همین نصب را برایت ارسال می‌کند.</li>
-        <li>کد دریافتی را در کادر مربوط به همین صفحه وارد کن تا دسترسی کاملت تأیید و فعال شود.</li>
-      </ol>
-      <a className="secondary accessUpgradeSms" href="sms:09190889062?body=درخواست%20ارتقای%20مسیر%20۲۸">ارسال درخواست ارتقا با پیامک به ۰۹۱۹۰۸۸۹۰۶۲</a>
-      <section className="accessInstallation" aria-label="شناسه نصب">
-        <strong>شناسه نصب</strong>
-        <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
-        <button type="button" className="secondary" onClick={copyId} disabled={!access.installationId}>کپی شناسه</button>
-      </section>
-      <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
-      <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a1.…" />
-      <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}>{busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
+
+      <nav aria-label="مراحل ارتقای دسترسی" className="accessUpgradeSteps">
+        <ol>
+          <li aria-current={step === 1 ? 'step' : undefined}>معرفی امکانات</li>
+          <li aria-current={step === 2 ? 'step' : undefined}>پرداخت و ثبت درخواست</li>
+          <li aria-current={step === 3 ? 'step' : undefined}>فعال‌سازی</li>
+        </ol>
+      </nav>
+
+      {step === 1 && (
+        <section aria-labelledby="upgradeFeaturesTitle">
+          <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
+          <ul>
+            <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
+            <li>تمرین‌ها و اقدام‌های اختصاصی روزانه برای هر موضوع.</li>
+            <li>گفت‌وگو با دستیار راهنمای مسیر ۲۸ برای دریافت راهنمایی متناسب با موضوع و روز مسیر.</li>
+            <li>پنج کتاب اختصاصی مسیر ۲۸.</li>
+            <li>ثبت تجربه‌ها، پیگیری پیشرفت، ارزیابی آغاز و پایان و آرشیو مسیرهای قبلی.</li>
+            <li>امکان ذخیره رمزنگاری‌شده محتوا روی همین گوشی برای استفاده آفلاین، پس از فعال‌سازی و دریافت کامل محتوا.</li>
+          </ul>
+          <p className="muted">دستیار مسیر ۲۸ ابزار راهنماست و جایگزین روان‌شناس، روان‌پزشک یا خدمات تخصصی درمانی نیست.</p>
+          <p><strong>هزینه ارتقا: {UPGRADE_PRICE_LABEL}</strong></p>
+          <button type="button" className="primary" onClick={() => setStep(2)}>ارتقای مسیر ۲۸</button>
+        </section>
+      )}
+
+      {step === 2 && (
+        <section aria-labelledby="upgradePaymentTitle">
+          <h3 id="upgradePaymentTitle">پرداخت و ثبت درخواست</h3>
+          <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
+          <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
+            <strong>مبلغ قابل پرداخت: {UPGRADE_PRICE_LABEL}</strong>
+            <p>شماره کارت</p>
+            <code dir="ltr">۶۲۱۹ ۸۶۱۰ ۹۰۵۲ ۰۱۳۰</code>
+            <p>شماره شبا</p>
+            <code dir="ltr">IR۱۱۰۵۶۰۲۱۳۷۸۰۰۰۵۱۹۳۵۰۴۰۰۱</code>
+            <p>به نام: حسن عابدی برنجستانکی</p>
+          </section>
+
+          <label htmlFor="upgradePaidAt">تاریخ و ساعت واریز</label>
+          <input id="upgradePaidAt" type="text" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} placeholder="مثلاً ۱۴۰۵/۰۹/۱۱ - ساعت ۱۴:۳۰" autoComplete="off" />
+          <label htmlFor="upgradePayerCard">چهار رقم آخر کارت مبدأ</label>
+          <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
+          <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
+          <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
+          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" />
+          <section className="accessInstallation" aria-label="شناسه نصب این گوشی">
+            <strong>شناسه نصب این گوشی</strong>
+            <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
+            <button type="button" className="secondary" onClick={copyId} disabled={!access.installationId}>کپی شناسه نصب</button>
+          </section>
+          <a className={`secondary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
+            باز کردن پیامک و آماده‌کردن اطلاعات برای پشتیبانی
+          </a>
+          <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
+          <button type="button" className="primary" onClick={() => setStep(3)}>رفتن به مرحله فعال‌سازی</button>
+          <button type="button" className="secondary" onClick={() => setStep(1)}>بازگشت به معرفی امکانات</button>
+        </section>
+      )}
+
+      {step === 3 && (
+        <section aria-labelledby="upgradeActivationTitle">
+          <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
+          <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
+          <section className="accessInstallation" aria-label="شناسه نصب">
+            <strong>شناسه نصب</strong>
+            <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
+            <button type="button" className="secondary" onClick={copyId} disabled={!access.installationId}>کپی شناسه</button>
+          </section>
+          <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
+          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a1.…" />
+          <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}>{busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
+          <button type="button" className="secondary" onClick={() => setStep(2)}>بازگشت به اطلاعات پرداخت</button>
+        </section>
+      )}
+
       <p className="accessStatus" role="status" aria-live="polite">{message}</p>
 
       {access.status === 'verified' && isAndroidNative && (
         <section className="accessInstallation" aria-label="ذخیره آفلاین محتوای خریداری‌شده">
-          <strong>استفاده آفلاین دائمی روی همین گوشی</strong>
-          <p>برای آماده‌شدن استفاده بدون اینترنت، محتوای کامل ۳۴ موضوع و پنج کتاب را یک‌بار دریافت و رمز‌شده ذخیره کن. این کار ممکن است به اینترنت و فضای خالی نیاز داشته باشد.</p>
+          <strong>ذخیره رمزنگاری‌شده محتوا برای استفاده آفلاین روی همین گوشی</strong>
+          <p>برای آماده‌شدن استفاده بدون اینترنت، محتوای کامل ۳۴ موضوع و پنج کتاب را دریافت و رمز‌شده ذخیره کن. این کار به اینترنت و فضای خالی نیاز دارد.</p>
           <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
             {syncBusy ? 'در حال ذخیره محتوا…' : 'ذخیره همه محتوا برای استفاده آفلاین'}
           </button>
@@ -144,7 +224,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {access.status === 'verified' && access.entitlement?.expiresAt && <p>اعتبار تا: {new Date(access.entitlement.expiresAt).toLocaleDateString('fa-IR')}</p>}
-      <p className="muted">کد به شناسه همین نصب متصل است. در این نسخه، تغییر دستگاه یا پاک‌کردن داده‌های برنامه ممکن است به دریافت کد تازه نیاز داشته باشد.</p>
+      <p className="muted">کد به شناسه همین نصب متصل است. تغییر دستگاه یا پاک‌کردن داده‌های برنامه ممکن است به دریافت کد تازه نیاز داشته باشد.</p>
     </main>
   );
 }
