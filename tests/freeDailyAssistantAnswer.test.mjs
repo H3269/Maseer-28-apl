@@ -72,8 +72,8 @@ test('offline prepared-answer engine covers all 34 topics, all three free days, 
           const criterion = String(dailyContent.success_criterion || dailyContent.successCriterion || '').trim();
           if (criterion) assert.ok(answer.includes(criterion),
             topic.topic_id + ' day ' + day + ' q06 must use the matching explicit success criterion');
-          const closingCriterion = String(dailyContent.closing || '').split(/\\r?\\n/u)
-            .map((line) => line.trim().match(/^(?:معیار موفقیت|معیار امروز)\\s*[:：]\\s*(.+)$/u)?.[1]?.trim() || '')
+          const closingCriterion = String(dailyContent.closing || '').split(/\r?\n/u)
+            .map((line) => line.trim().match(/^(?:معیار موفقیت|معیار امروز)\s*[:：]\s*(.+)$/u)?.[1]?.trim() || '')
             .find(Boolean);
           if (!criterion && closingCriterion) assert.ok(answer.includes(closingCriterion),
             topic.topic_id + ' day ' + day + ' q06 must recover the replacement criterion from its own closing text');
