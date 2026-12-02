@@ -60,14 +60,6 @@ export function mergeDailyTextOverrides(content, overrides) {
             .filter((field) => typeof replacement[field] === 'string' && replacement[field].trim())
             .map((field) => [field, replacement[field]]),
         );
-        const isT11Record = categoryKey === 'عادت‌های تکراری'
-          && (day?.topic_id === 'T11'
-            || /^عادت‌های تکراری-[0-9]{1,2}$/u.test(String(day?.id || ''))
-            || /^T11-D[0-9]{1,2}$/i.test(String(day?.id || '')));
-        const isT12Record = categoryKey === 'مرزبندی و نه گفتن'
-          && (day?.topic_id === 'T12'
-            || /^مرزبندی و نه گفتن-[0-9]{1,2}$/u.test(String(day?.id || ''))
-            || /^T12-D[0-9]{1,2}$/i.test(String(day?.id || '')));
         const isT07Record = categoryKey === 'احساس گناه'
           && (day?.topic_id === 'T07'
             || /^احساس گناه-[0-9]{1,2}$/u.test(String(day?.id || ''))
