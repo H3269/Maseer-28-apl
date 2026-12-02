@@ -66,7 +66,7 @@ export async function activateAccessCode(code, {
 } = {}) {
   let installationId = '';
   try {
-    installationId = getOrCreateInstallationId(storage, cryptoProvider);
+    installationId = (await getInstallationIdentity({ storage, cryptoProvider })).installationId;
     const result = await verifyActivationCode(String(code || '').trim(), publicKey, {
       targetId: installationId, cryptoProvider,
     });
