@@ -4,38 +4,18 @@ const RUNTIME_TEXT_FIELDS = Object.freeze([
   'restExerciseText', 'restActionText', 'exerciseExample', 'actionExample',
 ]);
 
-const T11_RUNTIME_METADATA_FIELDS = Object.freeze([
+const DAILY_RUNTIME_METADATA_FIELDS = Object.freeze([
   'objective', 'skill', 'mechanism', 'lightVersion', 'progressVersion', 'restVersion',
   'successCriterion', 'reflectionQuestion', 'stopCondition', 'stopConditions',
   'contraindications', 'whenToSeekHumanSupport', 'durationMinutes', 'durationStatus',
-  'exerciseType', 'riskLevel', 'sourceIds', 'evidenceGrade',
-  'subtopicId', 'subtopicIds', 'subtopicMappingStatus', 'duration_minutes',
-  'duration_status', 'exercise_type', 'risk_level', 'source_ids', 'evidence_grade',
-  'subtopic_ids', 'subtopic_mapping_status', 'stop_conditions',
-  'when_to_seek_human_support',
+  'exerciseType', 'sourceIds', 'evidenceGrade', 'subtopicId', 'subtopicIds',
+  'subtopicMappingStatus', 'duration_minutes', 'duration_status', 'exercise_type',
+  'risk_level', 'evidence_grade', 'source_ids', 'subtopic_ids', 'subtopic_mapping_status',
+  'stop_conditions', 'when_to_seek_human_support', 'learning_objective', 'target_skill',
+  'teaching_point', 'instructions', 'success_criterion', 'reflection_prompt',
+  'stop_condition_text',
 ]);
 
-
-const T07_RUNTIME_METADATA_FIELDS = Object.freeze([
-  'topic_id', 'objective', 'skill', 'mechanism', 'learning_objective', 'target_skill', 'teaching_point',
-  'exercise_type', 'duration_minutes', 'duration_status', 'risk_level', 'evidence_grade', 'instructions', 'instructions',
-  'source_ids', 'subtopic_ids', 'success_criterion', 'reflection_prompt', 'stop_condition_text',
-  'stop_conditions', 'contraindications', 'when_to_seek_human_support',
-]);
-
-const T08_RUNTIME_METADATA_FIELDS = Object.freeze([
-  'topic_id', 'objective', 'skill', 'mechanism', 'learning_objective', 'target_skill', 'teaching_point',
-  'exercise_type', 'duration_minutes', 'duration_status', 'risk_level', 'evidence_grade', 'instructions',
-  'source_ids', 'subtopic_ids', 'success_criterion', 'reflection_prompt', 'stop_condition_text',
-  'stop_conditions', 'contraindications', 'when_to_seek_human_support',
-]);
-
-const T12_RUNTIME_METADATA_FIELDS = Object.freeze([
-  'topic_id', 'objective', 'skill', 'subtopic_ids', 'risk_level',
-  'successCriterion', 'reflectionQuestion', 'stopCondition', 'stopConditions',
-  'contraindications', 'whenToSeekHumanSupport', 'exerciseType', 'stop_conditions', 'when_to_seek_human_support',
-  'success_criterion', 'reflection_prompt', 'exercise_type',
-]);
 
 // Safety metadata is part of the canonical daily record contract for every
 // topic, not only the legacy topic-specific metadata migrations below.
@@ -96,13 +76,24 @@ export function mergeDailyTextOverrides(content, overrides) {
           && (day?.topic_id === 'T08'
             || /^وابستگی عاطفی-[0-9]{1,2}$/u.test(String(day?.id || ''))
             || /^T08-D[0-9]{1,2}$/i.test(String(day?.id || '')));
-        const metadataFields = isT11Record ? T11_RUNTIME_METADATA_FIELDS
-          : isT12Record ? T12_RUNTIME_METADATA_FIELDS
-            : isT07Record ? T07_RUNTIME_METADATA_FIELDS
-              : isT08Record ? T08_RUNTIME_METADATA_FIELDS : [];
-        const runtimeMetadata = Object.fromEntries(metadataFields
+        // Day overlays may replace the exercise while the source record still
+        // contains metadata authored for the previous exercise. Merge explicit
+        // metadata for every topic and invalidate inherited success/reflection
+        // criteria when their exercise source changes without a replacement.
+        const runtimeMetadata = Object.fromEntries(DAILY_RUNTIME_METADATA_FIELDS
           .filter((field) => Object.prototype.hasOwnProperty.call(replacement, field))
           .map((field) => [field, replacement[field]]));
+        const exerciseChanged = typeof replacement.exercise === 'string'
+          && replacement.exercise.trim()
+          && replacement.exercise !== day.exercise;
+        const hasReplacementSuccessCriterion = Object.prototype.hasOwnProperty.call(replacement, 'success_criterion')
+          || Object.prototype.hasOwnProperty.call(replacement, 'successCriterion');
+        const hasReplacementReflection = Object.prototype.hasOwnProperty.call(replacement, 'reflection_prompt')
+          || Object.prototype.hasOwnProperty.call(replacement, 'reflectionQuestion');
+        const staleExerciseMetadata = exerciseChanged ? {
+          ...(!hasReplacementSuccessCriterion ? { success_criterion: null, successCriterion: null } : {}),
+          ...(!hasReplacementReflection ? { reflection_prompt: null, reflectionQuestion: null } : {}),
+        } : {};
         const safetyMetadata = Object.fromEntries(SAFETY_RUNTIME_METADATA_FIELDS
           .filter((field) => Object.prototype.hasOwnProperty.call(replacement, field))
           .map((field) => [field, replacement[field]]));
@@ -114,7 +105,7 @@ export function mergeDailyTextOverrides(content, overrides) {
             runtimeMetadata.action = replacement.actionText;
           }
         }
-        return { ...day, ...textOverrides, ...safetyMetadata, ...runtimeMetadata };
+        return { ...day, ...textOverrides, ...staleExerciseMetadata, ...safetyMetadata, ...runtimeMetadata };
       }),
     };
   }
