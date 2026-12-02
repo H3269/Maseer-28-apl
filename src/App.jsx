@@ -512,7 +512,7 @@ function MainApp() {
     return loadedPremiumBook;
   }
 
-  function requestUpgrade(resourceLabel) {
+  function requestUpgrade() {
     setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
     setUpgradeMessage('در حال حاضر از نسخه رایگان استفاده می‌کنی. برای دسترسی به تمامی امکانات اپلیکیشن، درخواست ارتقا ثبت کن.');
     navigate('upgrade');
