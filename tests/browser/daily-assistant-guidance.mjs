@@ -3,12 +3,14 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { buildSharedDailyAssistantAnswerFromDailyContent } from '../../src/features/assistant/sharedDailyAssistantEngine.js';
 import { getDailySafetyMode } from '../../src/features/content/dailySafety.js';
+import { mergeDailyTextOverrides } from '../../src/features/content/dailyTextOverrides.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173';
 const dailyTextOverrides = JSON.parse(await readFile(new URL('../../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
 const canonicalPathContent = JSON.parse(await readFile(new URL('../../public/content/path-content.json', import.meta.url), 'utf8'));
+const effectiveDailyContent = mergeDailyTextOverrides(canonicalPathContent, dailyTextOverrides);
 const controlRestrictedRestExercise = 'امروز فقط مکث کن و بررسی کن آیا به استراحت یا حمایت نیاز داری؛ اجرای تمرین لازم نیست.';
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
 const runtimeIndexResponse = await fetch(new URL('content/runtime-v1/index.json', previewBaseURL));
@@ -495,7 +497,7 @@ try {
         await panel.waitFor({ state: 'detached' });
         const visibleExercise = normalizeVisibleDailyText(await readExpandedDailyText(page, '#dayExercise'));
         assert.ok(visibleExercise, topic.id + ' day 1 q06 visible exercise must exist');
-        const canonicalDay = canonicalPathContent.categories?.[topic.name]?.days
+        const canonicalDay = effectiveDailyContent.categories?.[topic.name]?.days
           ?.find((item) => Number(item.day) === 1);
         assert.ok(canonicalDay?.exercise,
           topic.id + ' day 1 q06 must resolve the protected canonical daily record');
