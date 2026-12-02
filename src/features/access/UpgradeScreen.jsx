@@ -7,6 +7,7 @@ import {
   subscribeAccessState,
 } from './accessService.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
+import { buttonLabel } from '../../shared/buttonLabel.jsx';
 
 const ERROR_MESSAGES = {
   activation_not_configured: 'فعالسازی هنوز برای این نسخه پیکربندی نشده است.',
@@ -106,14 +107,14 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
-      <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
+      <button type="button" className="secondary" onClick={onBack}>{buttonLabel('بازگشت')}</button>
       <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
-      <p>فرایند ارتقا در این نسخه دستی و زیر نظر مالک برنامه انجام می‌شود:</p>
+      <p>روش درخواست ارتقای دسترسی:</p>
       <ol className="accessUpgradeSteps">
         <li>شناسه نصب را کپی کن و همراه عبارت «درخواست ارتقای مسیر ۲۸» به شماره پشتیبانی پیامک کن.</li>
-        <li>مالک برنامه درخواست و پرداخت را بررسی می‌کند؛ پس از تأیید، کد فعال‌سازی مخصوص همین نصب را برایت می‌فرستد.</li>
-        <li>کد دریافتی را در همین صفحه وارد کن. امکانات پولی فقط پس از اعتبارسنجی واقعی کد باز می‌شوند.</li>
+        <li>پس از بررسی درخواست و تأیید پرداخت، پشتیبانی کد فعال‌سازی مخصوص همین نصب را برایت ارسال می‌کند.</li>
+        <li>کد دریافتی را در کادر مربوط به همین صفحه وارد کن تا دسترسی کاملت تأیید و فعال شود.</li>
       </ol>
       <a className="secondary accessUpgradeSms" href="sms:09190889062?body=درخواست%20ارتقای%20دسترسی%20مسیر%202۸">ارسال درخواست ارتقا با پیامک به ۰۹۱۹۰۸۸۹۰۶۲</a>
       <section className="accessInstallation" aria-label="شناسه نصب">
