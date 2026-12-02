@@ -5,6 +5,44 @@ import { getDailyAssistantQuestionById } from './dailyAssistantQuestions.js';
 const clean = (value) => String(value ?? '').trim();
 const list = (value) => Array.isArray(value) ? value.map(clean).filter(Boolean) : clean(value) ? [clean(value)] : [];
 const paragraph = (...parts) => parts.map(clean).filter(Boolean).join('\n\n');
+
+function extractClosingCriterion(value) {
+  for (const line of String(value ?? '').split(/\\r?\\n/u)) {
+    const match = line.trim().match(/^(?:معیار موفقیت|معیار امروز)\\s*[:：]\\s*(.+)$/u);
+    if (match) return match[1].trim();
+  }
+  return '';
+}
+
+function buildObservableExerciseChecks(exercise) {
+  const checks = [];
+  if (/توصیف کن/u.test(exercise)) checks.push('آیا توصیفی روشن و قابل فهم نوشته‌ای، نه فقط یک عنوان کلی؟');
+  if (/ثبت کن|یادداشت کن|بنویس/u.test(exercise)) checks.push('آیا همه مواردی را که دستور خواسته، واقعاً ثبت کرده‌ای؟');
+  if (/شناسایی کن|مشخص کن|تعیین کن|انتخاب کن/u.test(exercise)) checks.push('آیا مورد یا انتخاب خواسته‌شده را مشخص کرده‌ای و آن را با حدس یا قضاوت جایگزین نکرده‌ای؟');
+  if (/مقایسه کن|تفکیک کن|جدا کن/u.test(exercise)) checks.push('آیا بخش‌های موردنظر را جداگانه نوشته‌ای تا تفاوتشان دیده شود؟');
+  if (/برنامه|طراحی کن|گام/u.test(exercise)) checks.push('آیا خروجی برنامه یا گام مشخصی را که دستور خواسته، آماده کرده‌ای؟');
+  if (/امتحان کن|اجرا کن|به.?کار ببر/u.test(exercise)) checks.push('آیا همان اقدام را فقط در موقعیت امن و مناسب انجام داده‌ای و نتیجه واقعی را ثبت کرده‌ای؟');
+  if (!checks.length) checks.push('آیا خروجی‌ای را که فعل اصلی دستور تمرین می‌خواهد، واقعاً تهیه کرده‌ای؟');
+  return checks;
+}
+
+function buildFreeSuccessAnswer({ dailyContent, exercise, success }) {
+  // When an exercise is replaced, inherited metadata is deliberately cleared.
+  // A criterion authored in that same day's closing text is still valid; if
+  // none exists, evaluate only the observable instruction, never invent a
+  // therapeutic outcome.
+  const criterion = success || extractClosingCriterion(dailyContent?.closing);
+  const checks = buildObservableExerciseChecks(exercise);
+  return paragraph(
+    criterion
+      ? 'معیار ثبت‌شده موفقیت امروز: ' + criterion
+      : 'برای بررسی درست انجام‌شدن، متن تمرین را کنار خروجی خودت بگذار و این موارد را کنترل کن: ' + checks.map((item, index) => (['۱', '۲', '۳', '۴', '۵', '۶'][index] || String(index + 1)) + ') ' + item).join(' '),
+    criterion
+      ? 'برای سنجش، یک شاهد واقعی از خروجی خودت پیدا کن و بنویس کدام بخش معیار برآورده شده و کدام بخش هنوز نه. تغییر فوری احساس یا نتیجه بیرونی شرط موفقیت نیست.'
+      : 'اگر یکی از بخش‌های دستور جا مانده، فقط همان بخش را تکمیل کن؛ لازم نیست کل تمرین را از ابتدا تکرار کنی. انجام‌نشدن کامل تمرین به معنی شکست تو نیست.',
+    'متن دقیق تمرین امروز برای مقایسه: ' + exercise,
+  );
+}
 const CONTACT_PATTERN = /(?:با|از|به)\s*(?:فرد|شخص|دوست|همکار|عضو خانواده|درمانگر|مشاور|طرف مقابل)|(?:گفت.?وگو|تماس|پیام|درخواست بازخورد|مطرح کن|در میان بگذار|هماهنگ کن)/u;
 
 export function buildFreeDailyAssistantAnswer({
@@ -87,10 +125,7 @@ export function buildFreeDailyAssistantAnswer({
         'اگر انجام تمرین مناسب یا امن نیست، مکث کن و در فرصت مناسب برگرد. بخش ایمنی‌محور را خودسرانه تغییر نده.',
       );
     case 'success':
-      return paragraph(
-        success ? 'معیار ثبت‌شده موفقیت امروز: ' + success : 'برای این روز معیار موفقیت جداگانه‌ای ثبت نشده است؛ معیار تازه‌ای حدس نمی‌زنم.',
-        'فقط شواهد واقعی از کاری را که انجام دادی ثبت کن. انجام‌نشدن کامل تمرین به معنی شکست تو نیست.',
-      );
+      return buildFreeSuccessAnswer({ dailyContent, exercise, success });
     case 'stop':
     case 'distress_increased':
     case 'anger_increased':
