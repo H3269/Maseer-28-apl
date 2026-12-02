@@ -1,5 +1,5 @@
 import { getAccessSnapshot } from '../access/accessService.js';
-import { storeEncryptedOfflineRecord, readEncryptedOfflineRecord } from '../access/nativeOfflineVault.js';
+import { storeEncryptedOfflineRecord, readEncryptedOfflineRecord, getInstallationIdentity, signWithInstallationKey } from '../access/nativeOfflineVault.js';
 import { makeDailyAssistantTurn } from '../assistant/dailyAssistantTurn.js';
 import { getDailyAssistantQuestionById } from '../assistant/dailyAssistantQuestions.js';
 import { getCanonicalTopicIdForCategory } from '../journey/relationshipSafetyGate.js';
@@ -22,6 +22,23 @@ function buildAuthorizationHeaders({ installationId, activationCode }, testFullA
   };
 }
 
+
+async function addInstallationProof(headers, { method, path, body = '', installationId } = {}) {
+  if (globalThis.Capacitor?.isNativePlatform?.() !== true || !headers.Authorization) return headers;
+  const identity = await getInstallationIdentity();
+  if (!installationId || identity.installationId !== installationId) {
+    throw new Error('installation_identity_mismatch');
+  }
+  const timestamp = String(Date.now());
+  const message = [String(method).toUpperCase(), path, timestamp, installationId.toLowerCase(), body].join('\\n');
+  const proof = await signWithInstallationKey(message);
+  if (proof.installationId !== installationId) throw new Error('installation_signature_identity_mismatch');
+  headers['X-Installation-Public-Key'] = identity.publicKey;
+  headers['X-Installation-Timestamp'] = timestamp;
+  headers['X-Installation-Signature'] = proof.signature;
+  return headers;
+}
+
 async function requestJson(path, credentials, {
   fetchImpl = globalThis.fetch,
   apiBaseUrl = DEFAULT_API_BASE,
@@ -30,9 +47,15 @@ async function requestJson(path, credentials, {
   if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس محتوای امن در دسترس نیست.');
   let base = String(apiBaseUrl || '/api');
   while (base.endsWith('/')) base = base.slice(0, -1);
+  const headers = buildAuthorizationHeaders(credentials, testFullAccess);
+  await addInstallationProof(headers, {
+    method: 'GET',
+    path,
+    installationId: credentials?.installationId,
+  });
   const response = await fetchImpl(`${base}${path}`, {
     method: 'GET',
-    headers: buildAuthorizationHeaders(credentials, testFullAccess),
+    headers,
     cache: 'no-store',
     credentials: 'omit',
     redirect: 'error',
