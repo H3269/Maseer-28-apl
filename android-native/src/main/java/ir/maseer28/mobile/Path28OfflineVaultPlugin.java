@@ -1,0 +1,273 @@
+package ir.maseer28.mobile;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.security.spec.ECGenParameterSpec;
+import java.util.Locale;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+@CapacitorPlugin(name = "Path28OfflineVault")
+public final class Path28OfflineVaultPlugin extends Plugin {
+    private static final String IDENTITY_ALIAS = "path28_install_sign_v1";
+    private static final String CONTENT_ALIAS = "path28_content_aes_v1";
+    private static final String FILE_PREFIX = "path28_vault_";
+    private static final String PRODUCT_ID = "maseer28";
+    private static final int GCM_TAG_BITS = 128;
+    private static final int GCM_IV_BYTES = 12;
+    private static final int MAX_RECORD_BYTES = 2 * 1024 * 1024;
+
+    private KeyStore keyStore() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        return store;
+    }
+
+    private KeyPair installationKeyPair() throws Exception {
+        KeyStore store = keyStore();
+        if (store.containsAlias(IDENTITY_ALIAS)) {
+            return new KeyPair(store.getCertificate(IDENTITY_ALIAS).getPublicKey(),
+                    (PrivateKey) store.getKey(IDENTITY_ALIAS, null));
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+        generator.initialize(new KeyGenParameterSpec.Builder(
+                IDENTITY_ALIAS,
+                KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
+                .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(false)
+                .build());
+        return generator.generateKeyPair();
+    }
+
+    private String installationId() throws Exception {
+        byte[] encoded = installationKeyPair().getPublic().getEncoded();
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(encoded);
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte value : digest) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
+    }
+
+    private SecretKey contentKey() throws Exception {
+        KeyStore store = keyStore();
+        if (store.containsAlias(CONTENT_ALIAS)) {
+            return (SecretKey) store.getKey(CONTENT_ALIAS, null);
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(
+                CONTENT_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setUserAuthenticationRequired(false)
+                .build());
+        return generator.generateKey();
+    }
+
+    private String canonicalAad(String contentId, String revision, String installationId) {
+        return PRODUCT_ID + "|1|" + contentId + "|" + revision + "|" + installationId;
+    }
+
+    private String fileName(String contentId) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(contentId.getBytes(StandardCharsets.UTF_8));
+        return FILE_PREFIX + Base64.encodeToString(digest, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+    }
+
+    private void validateRecordInput(String contentId, String revision) {
+        if (contentId == null || !contentId.matches("[A-Za-z0-9._:-]{1,160}")) {
+            throw new IllegalArgumentException("invalid_content_id");
+        }
+        if (revision == null || !revision.matches("[A-Za-z0-9._:-]{1,80}")) {
+            throw new IllegalArgumentException("invalid_content_revision");
+        }
+    }
+
+    private JSONObject readRecord(String contentId) throws Exception {
+        File file = new File(getContext().getFilesDir(), fileName(contentId));
+        if (!file.isFile() || file.length() > MAX_RECORD_BYTES) return null;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        }
+        return new JSONObject(output.toString(StandardCharsets.UTF_8.name()));
+    }
+
+    @PluginMethod
+    public void getInstallationIdentity(PluginCall call) {
+        try {
+            KeyPair pair = installationKeyPair();
+            JSObject result = new JSObject();
+            result.put("installationId", installationId());
+            result.put("publicKey", Base64.encodeToString(
+                    pair.getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("installation_identity_unavailable", error);
+        }
+    }
+
+    @PluginMethod
+    public void signMessage(PluginCall call) {
+        try {
+            String message = call.getString("message");
+            if (message == null || message.length() > 8192) {
+                call.reject("invalid_signing_message");
+                return;
+            }
+            PrivateKey privateKey = installationKeyPair().getPrivate();
+            Signature signer = Signature.getInstance("SHA256withECDSA");
+            signer.initSign(privateKey);
+            signer.update(message.getBytes(StandardCharsets.UTF_8));
+            JSObject result = new JSObject();
+            result.put("signature", Base64.encodeToString(
+                    signer.sign(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            result.put("installationId", installationId());
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("device_signature_failed", error);
+        }
+    }
+
+    @PluginMethod
+    public void putEncryptedRecord(PluginCall call) {
+        try {
+            String contentId = call.getString("contentId");
+            String revision = call.getString("revision");
+            String plaintext = call.getString("plaintext");
+            validateRecordInput(contentId, revision);
+            if (plaintext == null || plaintext.getBytes(StandardCharsets.UTF_8).length > MAX_RECORD_BYTES) {
+                call.reject("invalid_record_payload");
+                return;
+            }
+            String installId = installationId();
+            byte[] iv = new byte[GCM_IV_BYTES];
+            new java.security.SecureRandom().nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(canonicalAad(contentId, revision, installId).getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+
+            JSONObject record = new JSONObject();
+            record.put("schema", 1);
+            record.put("contentId", contentId);
+            record.put("revision", revision);
+            record.put("installationId", installId);
+            record.put("iv", Base64.encodeToString(iv, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            record.put("ciphertext", Base64.encodeToString(encrypted, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            File target = new File(getContext().getFilesDir(), fileName(contentId));
+            File temporary = new File(getContext().getFilesDir(), fileName(contentId) + ".tmp");
+            try (FileOutputStream output = new FileOutputStream(temporary, false)) {
+                output.write(record.toString().getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (target.exists() && !target.delete()) throw new IllegalStateException("record_replace_failed");
+            if (!temporary.renameTo(target)) throw new IllegalStateException("record_commit_failed");
+            JSObject result = new JSObject();
+            result.put("stored", true);
+            result.put("contentId", contentId);
+            result.put("revision", revision);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("encrypted_record_store_failed", error);
+        }
+    }
+
+    @PluginMethod
+    public void getDecryptedRecord(PluginCall call) {
+        try {
+            String contentId = call.getString("contentId");
+            String revision = call.getString("revision");
+            validateRecordInput(contentId, revision);
+            JSONObject record = readRecord(contentId);
+            if (record == null || record.getInt("schema") != 1
+                    || !contentId.equals(record.getString("contentId"))
+                    || !revision.equals(record.getString("revision"))
+                    || !installationId().equals(record.getString("installationId"))) {
+                call.reject("offline_record_unavailable");
+                return;
+            }
+            byte[] iv = Base64.decode(record.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+            byte[] encrypted = Base64.decode(record.getString("ciphertext"), Base64.URL_SAFE | Base64.NO_WRAP);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(canonicalAad(contentId, revision, installationId()).getBytes(StandardCharsets.UTF_8));
+            String plaintext = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+            JSObject result = new JSObject();
+            result.put("contentId", contentId);
+            result.put("revision", revision);
+            result.put("plaintext", plaintext);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("offline_record_integrity_failed", error);
+        }
+    }
+
+    @PluginMethod
+    public void deleteRecord(PluginCall call) {
+        try {
+            String contentId = call.getString("contentId");
+            if (contentId == null || !contentId.matches("[A-Za-z0-9._:-]{1,160}")) {
+                call.reject("invalid_content_id");
+                return;
+            }
+            File file = new File(getContext().getFilesDir(), fileName(contentId));
+            if (file.exists() && !file.delete()) throw new IllegalStateException("record_delete_failed");
+            JSObject result = new JSObject();
+            result.put("deleted", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("offline_record_delete_failed", error);
+        }
+    }
+
+    @PluginMethod
+    public void clearVault(PluginCall call) {
+        try {
+            File[] files = getContext().getFilesDir().listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    if (file.getName().startsWith(FILE_PREFIX) && !file.delete()) {
+                        throw new IllegalStateException("vault_file_delete_failed");
+                    }
+                }
+            }
+            KeyStore store = keyStore();
+            if (store.containsAlias(CONTENT_ALIAS)) store.deleteEntry(CONTENT_ALIAS);
+            if (store.containsAlias(IDENTITY_ALIAS)) store.deleteEntry(IDENTITY_ALIAS);
+            JSObject result = new JSObject();
+            result.put("cleared", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("offline_vault_clear_failed", error);
+        }
+    }
+}
