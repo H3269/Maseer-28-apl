@@ -37,3 +37,83 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+
+/* Android: the daily lock is a distinct, readable countdown panel. */
+#validationModal .dailyLockCountdown {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 16px 0 18px;
+  padding: 16px 12px 14px;
+  border: 1px solid #d7e5df;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #f7fbf8 0%, #edf5f0 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 18px rgba(20,86,79,.08);
+  text-align: center;
+}
+#validationModal .dailyLockCountdownTitle {
+  margin: 0 0 12px !important;
+  color: #355b52;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.8;
+}
+#validationModal .dailyLockCountdownValues {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(7px, 2.8vw, 14px);
+  direction: ltr;
+}
+#validationModal .dailyLockCountdownUnit {
+  display: flex;
+  min-width: 42px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+#validationModal .dailyLockCountdownValue {
+  color: #14564f;
+  font-size: clamp(27px, 7.5vw, 34px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+#validationModal .dailyLockCountdownSeparator {
+  padding-top: 1px;
+  color: #c29a3d;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1;
+}
+#validationModal .dailyLockCountdownUnit small {
+  color: #647a72;
+  font-size: 10px;
+  line-height: 1.4;
+}
+#validationModal .dailyLockCountdown.isReady {
+  border-color: #b7d8c6;
+  background: linear-gradient(145deg, #f2faf4 0%, #e4f3e8 100%);
+}
+#validationModal .dailyLockCountdown.isReady .dailyLockCountdownValue {
+  color: #176b43;
+}
+#validationModal .dailyLockCountdownUnavailable {
+  color: #755a27;
+  background: #fbf7ed;
+  border-color: #eadfbd;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+/* Keep a deliberate safe inset on both sides of every fixed reader line.
+   The paginator below also reserves extra width for this Android-only inset. */
+#bookReader .readerFixedLine {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-inline: clamp(28px, 7vw, 56px) !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: clip !important;
+}
