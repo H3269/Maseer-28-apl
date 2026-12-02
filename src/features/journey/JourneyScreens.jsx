@@ -6,7 +6,7 @@ import { preserveDailyGuidanceSourceIdentity } from '../assistant/dailyGuidanceS
 import { buttonLabel } from '../../shared/buttonLabel.jsx';
 import { getJourneyProgressCounts } from './progress.js';
 import { copyTextToClipboard, fa, formatDate, normalizeDigits } from '../../shared/utils.js';
-import { burdenScoreFromAnswers, evaluatePqhtEligibility, getTrustedNowMs, safeText, validDailyAnswer, validName, validPathDuration, validPersianText, validPhone } from './journeyStore.js';
+import { burdenScoreFromAnswers, evaluatePqhtEligibility, getTrustedNowMs, nextCalendarMidnightMs, safeText, validDailyAnswer, validName, validPathDuration, validPersianText, validPhone } from './journeyStore.js';
 import { exportArchivesZip, triggerBlobDownload } from './archiveExport.js';
 import { selectCanonicalDailyRecord, selectDailyContentCategory } from '../content/dailyContentSelector.js';
 import { getCanonicalTopicIdForCategory } from './relationshipSafetyGate.js';
@@ -581,39 +581,10 @@ export function Footer() {
 }
 
 export function CopyrightModal({ onAccept }) { return <div className="copyrightModal" id="copyrightModal"><div className="copyrightCard"><div className="copyrightIcon"><AppIcon name="lock" size={24} /></div><h2>احترام به حقوق اثر</h2><p className="muted">محتوای کتاب‌ها، تمرین‌ها و مطالب آموزشی این برنامه متعلق به مرکز هیپنوتراپی شفا و صاحب اثر است و استفاده از آن برای کاربر مجاز برنامه در نظر گرفته شده است.</p><p className="muted">کپی، انتشار، بازنشر، فروش، ارسال برای دیگران یا استفاده تجاری از محتوای کتاب‌ها و مطالب برنامه بدون اجازه صاحب اثر مجاز نیست.</p><p className="muted">طبق قانون جبران و احترام به حقوق صاحب اثر؛ جهت استفاده قانونی از اپلیکیشن مسیر ۲۸، لطفاً از طریق راه‌های ارتباطی مرکز هیپنوتراپی شفا اقدام نمایید.</p><p className="muted">ارسال کد M28 به شماره ۰۹۱۹۰۸۸۹۰۶۲</p><p className="muted">ارسال کد M28 به آدرس تلگرام</p><p className="muted"><a href="http://t.me/Hypnotherapy_admin" target="_blank" rel="noopener noreferrer">http://t.me/Hypnotherapy_admin</a></p><button className="primary" onClick={onAccept}>{buttonLabel('متوجه شدم و ورود به مسیر را ادامه می‌دهم')}</button></div></div>; }
-function nextTehranMidnightMs(nowMs) {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Tehran',
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const partsToValues = (ms) => Object.fromEntries(
-    formatter.formatToParts(new Date(ms)).map(({ type, value }) => [type, Number(value)])
-  );
-  const today = partsToValues(nowMs);
-  const nextUtcMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
-  const targetParts = partsToValues(nextUtcMidnight);
-  const targetAsUtc = Date.UTC(
-    targetParts.year,
-    targetParts.month - 1,
-    targetParts.day,
-    targetParts.hour,
-    targetParts.minute,
-    targetParts.second
-  );
-  const tehranOffsetMs = targetAsUtc - nextUtcMidnight;
-  return nextUtcMidnight - tehranOffsetMs;
-}
-
 function DailyLockCountdown() {
   const [remaining, setRemaining] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let intervalId = null;
@@ -621,7 +592,19 @@ function DailyLockCountdown() {
 
     async function startCountdown() {
       const trustedNowMs = await getTrustedNowMs();
-      if (!active || !Number.isFinite(trustedNowMs)) return;
+      if (!active) return;
+      if (!Number.isFinite(trustedNowMs)) {
+        setUnavailable(true);
+        return;
+      }
+
+      // Capture the next Tehran midnight once. Recomputing the target every
+      // second would silently roll the timer into another 24-hour cycle.
+      const unlockAtMs = nextCalendarMidnightMs(trustedNowMs, 'Asia/Tehran');
+      if (!Number.isFinite(unlockAtMs)) {
+        setUnavailable(true);
+        return;
+      }
 
       const hasMonotonicClock = typeof performance !== 'undefined' && typeof performance.now === 'function';
       const startClock = hasMonotonicClock ? performance.now() : Date.now();
@@ -630,27 +613,28 @@ function DailyLockCountdown() {
         const currentClock = hasMonotonicClock ? performance.now() : Date.now();
         const elapsed = Math.max(0, currentClock - startClock);
         const nowMs = trustedNowMs + elapsed;
-        const remainingMs = nextTehranMidnightMs(nowMs) - nowMs;
-
-        if (remainingMs <= 0) {
-          setRemaining(null);
-          if (intervalId !== null) window.clearInterval(intervalId);
-          return;
-        }
-
+        const remainingMs = Math.max(0, unlockAtMs - nowMs);
         const totalSeconds = Math.ceil(remainingMs / 1000);
+
         setRemaining({
           seconds: totalSeconds % 60,
           minutes: Math.floor(totalSeconds / 60) % 60,
           hours: Math.floor(totalSeconds / 3600),
         });
+
+        if (remainingMs <= 0) {
+          setReady(true);
+          if (intervalId !== null) window.clearInterval(intervalId);
+        }
       };
 
       update();
-      if (active) intervalId = window.setInterval(update, 1000);
+      if (active && !ready) intervalId = window.setInterval(update, 1000);
     }
 
-    startCountdown().catch(() => setRemaining(null));
+    startCountdown().catch(() => {
+      if (active) setUnavailable(true);
+    });
 
     return () => {
       active = false;
@@ -658,11 +642,18 @@ function DailyLockCountdown() {
     };
   }, []);
 
+  if (unavailable) {
+    return (
+      <div className="dailyLockCountdown dailyLockCountdownUnavailable" role="status">
+        ساعت دستگاه برای محاسبه زمان بازشدن قابل تأیید نیست. تنظیم تاریخ و ساعت را بررسی کن.
+      </div>
+    );
+  }
   if (!remaining) return null;
 
   return (
-    <div className="dailyLockCountdown" role="timer" aria-label="زمان باقی‌مانده تا باز شدن مرحله بعدی">
-      <p className="muted dailyLockCountdownTitle">زمان باقی‌مانده تا باز شدن مرحله بعدی</p>
+    <div className={`dailyLockCountdown${ready ? ' isReady' : ''}`} role="timer" aria-live="polite" aria-label="زمان باقی‌مانده تا باز شدن مرحله بعدی">
+      <p className="dailyLockCountdownTitle">{ready ? 'زمان باز شدن مرحله بعدی فرا رسیده است' : 'زمان باقی‌مانده تا باز شدن مرحله بعدی'}</p>
       <div className="dailyLockCountdownValues" dir="ltr">
         <div className="dailyLockCountdownUnit"><span className="dailyLockCountdownValue">{fa(String(remaining.hours).padStart(2, '0'))}</span><small>ساعت</small></div>
         <span className="dailyLockCountdownSeparator" aria-hidden="true">:</span>
