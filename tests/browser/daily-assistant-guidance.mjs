@@ -128,7 +128,7 @@ async function assertAssistantUsesVisibleDailySource(page, panel, topic, dayNumb
   await page.waitForFunction((icon) => icon?.getAttribute('data-assistant-state') === 'idle', speakerIconHandle, { timeout: 10000 });
   const reply = normalizeVisibleDailyText(await panel.locator('.assistantMessage').last().innerText());
   if (topic !== 'خشم') {
-    assert.ok(reply.includes('روز ' + dayNumber), 'assistant answer must use the selected day context');
+    assert.ok(reply.includes('روز ' + dayNumber), 'assistant answer must use the selected day context; topic=' + topic + '; day=' + dayNumber + '; reply=' + reply);
   } else {
     assert.doesNotMatch(reply, /موضوع: خشم|دستیار هوشمند مسیر ۲۸|جمع‌بندی امروز/u,
       'anger answer must not repeat topic labels or a daily summary');
