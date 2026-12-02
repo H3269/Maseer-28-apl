@@ -191,17 +191,25 @@ export async function postDailyAssistantTurn({
   }
   let base = String(apiBaseUrl || '/api');
   while (base.endsWith('/')) base = base.slice(0, -1);
+  const requestPath = '/v1/assistant/daily-turn';
+  const requestBody = JSON.stringify({
+    topicKey: topicKey.trim(),
+    day: Number(day),
+    questionId,
+    relationshipSafetyResponse,
+  });
+  await addInstallationProof(headers, {
+    method: 'POST',
+    path: requestPath,
+    body: requestBody,
+    installationId: credentials?.installationId,
+  });
   let response;
   try {
-    response = await fetchImpl(`${base}/v1/assistant/daily-turn`, {
+    response = await fetchImpl(`${base}${requestPath}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        topicKey: topicKey.trim(),
-        day: Number(day),
-        questionId,
-        relationshipSafetyResponse,
-      }),
+      body: requestBody,
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',
