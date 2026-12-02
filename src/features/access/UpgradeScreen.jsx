@@ -151,6 +151,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           </ul>
           <p className="muted">دستیار مسیر ۲۸ ابزار راهنماست و جایگزین روان‌شناس، روان‌پزشک یا خدمات تخصصی درمانی نیست.</p>
           <p><strong>هزینه ارتقا: {UPGRADE_PRICE_LABEL}</strong></p>
+          <p>کد فعال‌سازی در این شیوه بدون تاریخ انقضا صادر می‌شود؛ بنابراین دسترسی روی همین گوشی دائمی است. برای استفاده بدون اینترنت، باید محتوای موردنیاز را پس از فعال‌سازی دریافت و رمزنگاری‌شده ذخیره کنی.</p>
           <button type="button" className="primary" onClick={() => setStep(2)}>ارتقای مسیر ۲۸</button>
         </section>
       )}
