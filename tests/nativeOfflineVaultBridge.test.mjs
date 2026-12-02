@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  getInstallationIdentity,
+  getNativeOfflineVaultPlugin,
+  storeEncryptedOfflineRecord,
+  readEncryptedOfflineRecord,
+} from '../src/features/access/nativeOfflineVault.js';
+
+const previous = globalThis.Capacitor;
+
+test('native Android identity comes from the registered Keystore plugin', async () => {
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async getInstallationIdentity() {
+          return {
+            installationId: 'a'.repeat(64),
+            publicKey: 'encoded-public-key',
+            secureHardware: false,
+          };
+        },
+      },
+    },
+  };
+  const identity = await getInstallationIdentity();
+  assert.equal(identity.installationId, 'a'.repeat(64));
+  assert.equal(identity.publicKey, 'encoded-public-key');
+  assert.equal(identity.secureHardware, false);
+});
+
+test('native Android fails closed when the Keystore plugin is absent', async () => {
+  globalThis.Capacitor = { isNativePlatform: () => true, Plugins: {} };
+  assert.throws(() => getNativeOfflineVaultPlugin(), /android_keystore_plugin_unavailable/u);
+  await assert.rejects(getInstallationIdentity(), /android_keystore_plugin_unavailable/u);
+});
+
+test('native vault bridge passes encrypted record metadata without a web-storage fallback', async () => {
+  const calls = [];
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async putEncryptedRecord(value) { calls.push(['put', value]); return { stored: true }; },
+        async getDecryptedRecord(value) { calls.push(['get', value]); return { plaintext: '{"ok":true}' }; },
+      },
+    },
+  };
+  assert.deepEqual(await storeEncryptedOfflineRecord({
+    contentId: 'topic:T02',
+    revision: 'r1',
+    plaintext: '{"secret":"content"}',
+  }), { stored: true });
+  assert.deepEqual(await readEncryptedOfflineRecord({
+    contentId: 'topic:T02',
+    revision: 'r1',
+  }), { plaintext: '{"ok":true}' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][1].plaintext, '{"secret":"content"}');
+});
+
+test('non-native browser keeps its separate local installation identity', async () => {
+  globalThis.Capacitor = undefined;
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const cryptoProvider = {
+    getRandomValues(bytes) { bytes.fill(7); return bytes; },
+  };
+  const identity = await getInstallationIdentity({ storage, cryptoProvider });
+  assert.equal(identity.hardwareBacked, false);
+  assert.match(identity.installationId, /^[a-f0-9-]{36}$/u);
+});
+
+test.after(() => {
+  if (previous === undefined) delete globalThis.Capacitor;
+  else globalThis.Capacitor = previous;
+});
