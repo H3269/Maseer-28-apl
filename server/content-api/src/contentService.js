@@ -81,6 +81,23 @@ export function createContentService({
   const content = loadJson(rootDir, 'public/content/path-content.json');
   const overrides = loadJson(rootDir, 'public/content/daily-text-overrides.v1.json');
   const mergedContent = mergeDailyTextOverrides(content, overrides);
+  // Premium examples stay server-side and are included only in an authorized
+  // full-topic response. The client receives them inside its encrypted topic
+  // vault record rather than in the JavaScript application bundle.
+  const exampleCatalog = loadJson(rootDir, 'src/features/assistant/sharedDailyAssistantExamples.v1.json');
+  const examplesByDay = new Map((exampleCatalog.records || []).map((record) => [
+    record.topicId + ':' + record.day,
+    record,
+  ]));
+  const attachDailyExamples = (category) => ({
+    ...category,
+    days: category.days.map((day) => {
+      const topic = (topicsRegistry.topics || []).find((item) => item.name === category.name);
+      const record = topic && examplesByDay.get(topic.topic_id + ':' + day.day);
+      if (!record || record.exerciseSource !== day.exercise || record.actionSource !== day.actionText) return day;
+      return { ...day, exerciseExample: record.exerciseExample, actionExample: record.actionExample };
+    }),
+  });
   const topicsRegistry = loadJson(rootDir, 'public/assistant/knowledge/topics.v1.json');
   const libraryManifest = loadJson(rootDir, 'public/content/library.seed.json');
   const books = new Map([1, 2, 3, 4, 5].map((id) => [
@@ -184,15 +201,17 @@ export function createContentService({
 
   function getTopic(topicKey, headers = {}) {
     if (!topicKeys.has(topicKey)) fail('topic_not_found', 404);
-    const category = mergedContent.categories?.[topicKey];
-    if (!category || !Array.isArray(category.days) || category.days.length !== 28) fail('topic_content_unavailable', 503);
+    const sourceCategory = mergedContent.categories?.[topicKey];
+    if (!sourceCategory || !Array.isArray(sourceCategory.days) || sourceCategory.days.length !== 28) fail('topic_content_unavailable', 503);
     const access = authorize(headers);
     if (access.invalid) fail(access.reason, 401);
     return {
       topicKey,
-      contentRevision: contentRevision(category),
+      contentRevision: contentRevision(attachDailyExamples(sourceCategory)),
       access: { tier: access.premium ? 'full' : 'free-preview', freePercent: FREE_PERCENT, freeDays: FREE_TOPIC_DAYS },
-      category: access.premium ? category : toFreeTopicPreview(category),
+      category: access.premium
+        ? attachDailyExamples(sourceCategory)
+        : toFreeTopicPreview(attachDailyExamples(sourceCategory)),
     };
   }
 
