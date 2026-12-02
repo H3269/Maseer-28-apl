@@ -629,7 +629,7 @@ function DailyLockCountdown() {
       };
 
       update();
-      if (active && !ready) intervalId = window.setInterval(update, 1000);
+      if (active && unlockAtMs > trustedNowMs) intervalId = window.setInterval(update, 1000);
     }
 
     startCountdown().catch(() => {
