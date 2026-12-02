@@ -26,7 +26,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /ارسال درخواست ارتقا/);
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
-  assert.match(screen, /entryReveal \.24s ease/);
+  assert.match(screen, /m28SoftPageEnter 280ms cubic-bezier/);
   assert.match(screen, /کد فعال‌سازی/);
   assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
   assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);
