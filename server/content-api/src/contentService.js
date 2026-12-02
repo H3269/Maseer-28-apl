@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createPublicKey, verify as verifySignature } from 'node:crypto';
+import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mergeDailyTextOverrides } from '../../../src/features/content/dailyTextOverrides.js';
 import { routeAssistantTurn } from '../../../src/features/assistant/assistantTurnEngine.js';
@@ -47,6 +47,9 @@ function canonicalPayload(payload) {
 }
 function loadJson(rootDir, relativePath) {
   return JSON.parse(fs.readFileSync(path.join(rootDir, relativePath), 'utf8'));
+}
+function contentRevision(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 function toFreeTopicPreview(category) {
   return {
@@ -187,7 +190,7 @@ export function createContentService({
     if (access.invalid) fail(access.reason, 401);
     return {
       topicKey,
-      contentRevision: String(content.version || 'legacy'),
+      contentRevision: contentRevision(category),
       access: { tier: access.premium ? 'full' : 'free-preview', freePercent: FREE_PERCENT, freeDays: FREE_TOPIC_DAYS },
       category: access.premium ? category : toFreeTopicPreview(category),
     };
@@ -267,7 +270,7 @@ export function createContentService({
       ...book,
       access: { tier: 'full', freePercent: FREE_PERCENT, totalPages: book.pages.length, accessiblePages: book.pages.length },
     } : toFreeBookPreview(book);
-    return { bookId: id, contentRevision: String(libraryManifest.revision || content.version || 'legacy'), access: result.access, content: result };
+    return { bookId: id, contentRevision: contentRevision(book), access: result.access, content: result };
   }
 
   return Object.freeze({ getCatalog, getTopic, getBook, answerDailyAssistant, verifyEntitlementCode });
