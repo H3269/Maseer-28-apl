@@ -8,6 +8,11 @@ import {
 } from './accessService.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
+const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
+const persianDigits=v=>String(v??'').replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
+function formatPaymentDateTime(v){const d=asciiDigits(v).replace(/\\D/g,'').slice(0,12);let o=d.slice(0,4);if(d.length>4)o+='/'+d.slice(4,6);if(d.length>6)o+='/'+d.slice(6,8);if(d.length>8)o+=' - '+d.slice(8,10);if(d.length>10)o+=':'+d.slice(10,12);return persianDigits(o);}
+function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\\d{4})\\/(\\d{2})\\/(\\d{2}) - (\\d{2}):(\\d{2})$/);if(!m)return false;const[,ys,ms,ds,hs,ns]=m,y=+ys,mo=+ms,d=+ds,h=+hs,n=+ns;if(y<1300||y>1500||mo<1||mo>12||h>23||n>59)return false;const leap=[1,5,9,13,17,22,26,30].includes(y%33);return d>=1&&d<=(mo<=6?31:mo<=11?30:leap?30:29);}
+
 
 const SUPPORT_PHONE = '09190889062';
 const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
@@ -37,6 +42,8 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncProgress, setSyncProgress] = useState(null);
   const [step, setStep] = useState(1);
+  const [stepDirection,setStepDirection]=useState('forward');
+  const changeStep=next=>{setStepDirection(next>step?'forward':'backward');setStep(next);};
   const [paidAt, setPaidAt] = useState('');
   const [payerCardLast4, setPayerCardLast4] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
@@ -72,7 +79,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   ].join('\n'), [access.installationId, paidAt, payerCardLast4, trackingCode]);
 
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
-  const paymentDetailsReady = Boolean(access.installationId && paidAt && /^\d{4}$/.test(payerCardLast4));
+  const paymentDetailsReady = Boolean(access.installationId && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
 
   const activate = async () => {
     if (!code.trim() || busy) return;
@@ -119,14 +126,14 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
       <header className="accessUpgradeHeader">
         <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
-        <button type="button" className="secondary accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
+        <button type="button" className="accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
           <AppIcon name="x" size={20} />
         </button>
       </header>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section className="accessUpgradeStepPanel" aria-labelledby="upgradeFeaturesTitle">
+        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
           <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
@@ -138,13 +145,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           </ul>
           <p className="muted">دستیار مسیر ۲۸ ابزار راهنماست و جایگزین روان‌شناس، روان‌پزشک یا خدمات تخصصی درمانی نیست.</p>
           <p><strong>هزینه ارتقا: {UPGRADE_PRICE_LABEL}</strong></p>
-          <p>کد فعال‌سازی در این شیوه بدون تاریخ انقضا صادر می‌شود؛ بنابراین دسترسی روی همین گوشی دائمی است. برای استفاده بدون اینترنت، باید محتوای موردنیاز را پس از فعال‌سازی دریافت و رمزنگاری‌شده ذخیره کنی.</p>
-          <button type="button" className="primary" onClick={() => setStep(2)}><AppIcon name="arrow" size={17} className="buttonIcon" /> ارتقای مسیر ۲۸</button>
+          <p>کد فعال سازی بدون تاریخ انقضا صادر می‌شود؛ بنابراین دسترسی روی همین گوشی دائمی است. قابلیت استفاده بدون اینترنت از اپلیکیشن بعد از ارتقا فعال می‌گردد.</p>
+          <button type="button" className="primary" onClick={() => changeStep(2)}><AppIcon name="arrow" size={17} className="buttonIcon" /> ارتقای مسیر ۲۸</button>
         </section>
       )}
 
       {step === 2 && (
-        <section className="accessUpgradeStepPanel" aria-labelledby="upgradePaymentTitle">
+        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradePaymentTitle">
           <h3 id="upgradePaymentTitle">پرداخت و ثبت درخواست</h3>
           <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
           <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
@@ -157,29 +164,29 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           </section>
 
           <label htmlFor="upgradePaidAt">تاریخ و ساعت واریز</label>
-          <input id="upgradePaidAt" type="text" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} placeholder="مثلاً ۱۴۰۵/۰۹/۱۱ - ساعت ۱۴:۳۰" autoComplete="off" />
+          <input id="upgradePaidAt" type="text" inputMode="numeric" value={paidAt} onChange={(event) => setPaidAt(formatPaymentDateTime(event.target.value))} placeholder="۱۴۰۵/۰۹/۱۱ - ۱۴:۳۰" autoComplete="off" maxLength={18} dir="ltr" />
           <label htmlFor="upgradePayerCard">چهار رقم آخر کارت مبدأ</label>
-          <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
+          <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(persianDigits(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 4)))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
           <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
           <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
           <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" />
           <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
-            <AppIcon name="message" size={17} className="buttonIcon" /> ارسال درخواست ارتقا
+            <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
           </a>
           <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
-          <button type="button" className="primary" onClick={() => setStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
-          <button type="button" className="secondary" onClick={() => setStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>
+          <button type="button" className="primary" onClick={() => changeStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
+          <button type="button" className="secondary" onClick={() => changeStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>
         </section>
       )}
 
       {step === 3 && (
-        <section className="accessUpgradeStepPanel" aria-labelledby="upgradeActivationTitle">
+        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeActivationTitle">
           <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
-          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a1.…" />
+          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a2.…" />
           <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}><AppIcon name="checkCircle" size={17} className="buttonIcon" /> {busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
-          <button type="button" className="secondary" onClick={() => setStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
+          <button type="button" className="secondary" onClick={() => changeStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
         </section>
       )}
 

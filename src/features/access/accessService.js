@@ -1,4 +1,4 @@
-import { verifyActivationCode } from './activationCode.js';
+import { normalizeActivationCodeInput, verifyActivationCode } from './activationCode.js';
 import { getInstallationIdentity } from './nativeOfflineVault.js';
 
 export const ACTIVATION_STORAGE_KEY = 'maseer28_signed_activation_v1';
@@ -37,7 +37,7 @@ export async function refreshAccessState({
   let installationId = '';
   try {
     installationId = (await getInstallationIdentity({ storage, cryptoProvider })).installationId;
-    const code = storage.getItem(ACTIVATION_STORAGE_KEY) || '';
+    const code = normalizeActivationCodeInput(storage.getItem(ACTIVATION_STORAGE_KEY) || '');
     if (!code) {
       return publish({ status: 'free', installationId, entitlement: null, reason: null });
     }
@@ -67,11 +67,12 @@ export async function activateAccessCode(code, {
   let installationId = '';
   try {
     installationId = (await getInstallationIdentity({ storage, cryptoProvider })).installationId;
-    const result = await verifyActivationCode(String(code || '').trim(), publicKey, {
+    const normalizedCode=normalizeActivationCodeInput(code);
+    const result = await verifyActivationCode(normalizedCode, publicKey, {
       targetId: installationId, cryptoProvider,
     });
     if (!result.valid) return result;
-    storage.setItem(ACTIVATION_STORAGE_KEY, String(code).trim());
+    storage.setItem(ACTIVATION_STORAGE_KEY, normalizedCode);
     publish({ status: 'verified', installationId, entitlement: result.entitlement, reason: null });
     return result;
   } catch {

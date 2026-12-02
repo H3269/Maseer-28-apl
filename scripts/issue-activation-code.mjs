@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
-import { createActivationPayload, serializeActivationPayload } from '../src/features/access/activationCode.js';
+import { createActivationPayload, serializeActivationPayload, encodeActivationCodeV2 } from '../src/features/access/activationCode.js';
 
 function readArg(name) {
   const prefix = `--${name}=`;
@@ -29,6 +29,6 @@ const payload = createActivationPayload({
 });
 const message = Buffer.from(serializeActivationPayload(payload), 'utf8');
 const signature = sign(null, message, privateKey);
-const code = `p28a1.${message.toString('base64url')}.${signature.toString('base64url')}`;
+const code = encodeActivationCodeV2(message, signature);
 console.log(code);
 console.error(`Issued full-access code for installation ${payload.targetId}; code ID ${payload.codeId}`);

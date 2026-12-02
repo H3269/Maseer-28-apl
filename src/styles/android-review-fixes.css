@@ -127,3 +127,6 @@
   text-align: right !important;
   text-align-last: right !important;
 }
+
+#bookReader .readerFixedLine.body.justifyLine{text-align:justify!important;text-align-last:justify!important}
+#bookReader .readerFixedLine.body.lineEnd,#bookReader .readerFixedLine.body:not(.justifyLine){text-align:right!important;text-align-last:right!important}

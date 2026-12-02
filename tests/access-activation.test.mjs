@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign, randomUUID, webcrypto } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
-  verifyActivationCode,
+  verifyActivationCode,\n  normalizeActivationCodeInput,\n  encodeActivationCodeV2,
   getOrCreateInstallationId,
 } from '../src/features/access/activationCode.js';
 import {
@@ -124,4 +124,16 @@ test('installation identifier persists and is generated only once', () => {
   const second = getOrCreateInstallationId(storage, webcrypto);
   assert.match(first, /^[a-f0-9-]{36}$/i);
   assert.equal(second, first);
+});
+
+test('p28a2 accepts mixed-case Base32 and rejects signature tampering',async()=>{
+ const targetId='12345678-1234-4234-8234-123456789abc';
+ const payload=createActivationPayload({targetId,codeId:randomUUID(),issuedAt:new Date().toISOString()});
+ const bytes=Buffer.from(serializeActivationPayload(payload),'utf8'),sig=sign(null,bytes,privateKey);
+ const code=encodeActivationCodeV2(bytes,sig);
+ const lower=code.replace(/\.([A-Z2-7]+)\.([A-Z2-7]+)/,(_,a,b)=>'.'+a.toLowerCase()+'.'+b.toLowerCase());
+ assert.equal((await verifyActivationCode(lower,publicKeyBase64Url,{targetId,cryptoProvider:webcrypto})).valid,true);
+ assert.equal(normalizeActivationCodeInput('p28a2.۱۲۳۴.ABCD'),'p28a2.1234.ABCD');
+ const parts=code.split('.');parts[2]=parts[2].slice(0,-1)+(parts[2].endsWith('A')?'B':'A');
+ assert.equal((await verifyActivationCode(parts.join('.'),publicKeyBase64Url,{targetId,cryptoProvider:webcrypto})).valid,false);
 });

@@ -24,10 +24,10 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /ارسال پیامک با تأیید خودت انجام می‌شود/);
   assert.match(screen, /شناسه نصب: \$\{access\.installationId/);
   assert.doesNotMatch(screen, /کپی شناسه|copyId|aria-label="شناسه نصب"/);
-  assert.match(screen, /ارسال درخواست ارتقا/);
+  assert.match(screen, /ارسال پیامک درخواست ارتقا/);\n  assert.match(screen, /accessUpgradeSmsDivider/);\n  assert.match(screen, /کد فعال سازی بدون تاریخ انقضا صادر می‌شود/);
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
-  assert.ok(styles.includes('m28SoftPageEnter 280ms cubic-bezier(.22,.72,.24,1) both'));
+  assert.match(styles, /accessUpgradeSlideForward/);\n  assert.match(styles, /accessUpgradeSlideBackward/);
   assert.match(screen, /کد فعال‌سازی/);
   assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
   assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);

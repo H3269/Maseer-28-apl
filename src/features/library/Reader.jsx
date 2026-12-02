@@ -146,6 +146,7 @@ function calcMetrics(root, article, fontStep, targetVisible) {
 function lineClass(line) {
   const classes = ['readerFixedLine', line?.kind || 'blank'];
   if (line?.paraStart) classes.push('paraStart');
+  if (line?.justifyLine && !line?.paraEnd) classes.push('justifyLine');
   if (line?.paraEnd) classes.push('lineEnd');
   else if (line?.sentenceEnd || endsSentence(line?.text)) classes.push('sentenceEnd');
   else if (line?.lineContinue) classes.push('lineContinue');
