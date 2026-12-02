@@ -64,6 +64,14 @@ test('offline prepared-answer engine covers all 34 topics, all three free days, 
         });
         assert.equal(typeof answer, 'string', topic.topic_id + ' day ' + day + ' ' + questionId);
         assert.ok(answer.trim().length > 0, topic.topic_id + ' day ' + day + ' ' + questionId + ' is empty');
+        if (questionId === 'q09') {
+          assert.ok(answer.includes('روز ' + day), topic.topic_id + ' day ' + day + ' q09 must identify the active day');
+          assert.ok(answer.includes(topic.name), topic.topic_id + ' day ' + day + ' q09 must identify the active topic');
+          assert.ok(answer.includes(String(dailyContent.exercise || dailyContent.instructions || '').trim()),
+            topic.topic_id + ' day ' + day + ' q09 must preserve the exact exercise source');
+          assert.ok(answer.includes(String(dailyContent.actionText || dailyContent.action || '').trim()),
+            topic.topic_id + ' day ' + day + ' q09 must preserve the exact action source');
+        }
         if (questionId === 'q06') {
           assert.match(answer, /برای بررسی|برای سنجش|معیار ثبت‌شده/u,
             topic.topic_id + ' day ' + day + ' q06 must provide an observable evaluation method');
