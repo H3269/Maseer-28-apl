@@ -135,12 +135,27 @@ async function assertAssistantUsesVisibleDailySource(page, panel, topic, dayNumb
   const visibleExercise = normalizeVisibleDailyText(await readExpandedDailyText(page, '#dayExercise'));
   const visibleAction = normalizeVisibleDailyText(await readExpandedDailyText(page, '#dayAction'));
   const visibleSources = { exercise: visibleExercise, action: visibleAction };
+  const canonicalRecord = dailyTextOverrides.categories?.[topic]?.days
+    ?.find((item) => Number(item.day) === Number(dayNumber));
   for (const label of sourceTypes) {
     const source = visibleSources[label];
     assert.ok(source, `unsupported daily source type: ${label}`);
     assert.ok(source.length > 20, `visible ${label} source must be substantial`);
-    assert.ok(reply.includes(source),
-      `assistant response must preserve the exact visible daily ${label} text for ${topic}, day ${dayNumber}; reply=${reply}; source=${source}`);
+
+    // The day screen adds a topic-specific lead-in (for example, "برای مسئله خشم")
+    // around the canonical instruction. Compare the assistant against the exact
+    // canonical instruction body, while separately proving that body is visible
+    // on the page. This avoids treating presentation framing as part of the source.
+    const canonicalText = normalizeVisibleDailyText(
+      label === 'exercise' ? canonicalRecord?.exercise : canonicalRecord?.actionText,
+    );
+    const comparisonSource = canonicalText && source.includes(canonicalText)
+      ? canonicalText
+      : source;
+    assert.ok(canonicalText ? source.includes(canonicalText) : true,
+      `visible daily ${label} must contain its canonical source for ${topic}, day ${dayNumber}`);
+    assert.ok(reply.includes(comparisonSource),
+      `assistant response must preserve the canonical visible daily ${label} text for ${topic}, day ${dayNumber}; reply=${reply}; source=${comparisonSource}`);
   }
   await page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' }).click();
   await panel.waitFor({ state: 'visible' });
