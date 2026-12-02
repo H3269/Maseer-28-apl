@@ -116,7 +116,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         <li>پس از بررسی درخواست و تأیید پرداخت، پشتیبانی کد فعال‌سازی مخصوص همین نصب را برایت ارسال می‌کند.</li>
         <li>کد دریافتی را در کادر مربوط به همین صفحه وارد کن تا دسترسی کاملت تأیید و فعال شود.</li>
       </ol>
-      <a className="secondary accessUpgradeSms" href="sms:09190889062?body=درخواست%20ارتقای%20دسترسی%20مسیر%202۸">ارسال درخواست ارتقا با پیامک به ۰۹۱۹۰۸۸۹۰۶۲</a>
+      <a className="secondary accessUpgradeSms" href="sms:09190889062?body=درخواست%20ارتقای%20مسیر%20۲۸">ارسال درخواست ارتقا با پیامک به ۰۹۱۹۰۸۸۹۰۶۲</a>
       <section className="accessInstallation" aria-label="شناسه نصب">
         <strong>شناسه نصب</strong>
         <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
