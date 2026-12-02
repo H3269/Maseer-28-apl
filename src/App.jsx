@@ -514,7 +514,7 @@ function MainApp() {
 
   function requestUpgrade(resourceLabel) {
     setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
-    setUpgradeMessage(`«${resourceLabel}» در سهمیه رایگان ۱۰ درصدی قرار ندارد. برای دسترسی کامل، درخواست ارتقا ثبت کن.`);
+    setUpgradeMessage('در حال حاضر از نسخه رایگان استفاده می‌کنی. برای دسترسی به تمامی امکانات اپلیکیشن، درخواست ارتقا ثبت کن.');
     navigate('upgrade');
   }
 
