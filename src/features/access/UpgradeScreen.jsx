@@ -7,7 +7,7 @@ import {
   subscribeAccessState,
 } from './accessService.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
-import { buttonLabel } from '../../shared/buttonLabel.jsx';
+import AppIcon from '../../shared/components/AppIcon.jsx';
 
 const SUPPORT_PHONE = '09190889062';
 const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
@@ -74,15 +74,6 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
   const paymentDetailsReady = Boolean(access.installationId && paidAt && /^\d{4}$/.test(payerCardLast4));
 
-  const copyId = async () => {
-    try {
-      await navigator.clipboard.writeText(access.installationId);
-      setMessage('شناسه نصب کپی شد.');
-    } catch {
-      setMessage('کپی خودکار ممکن نشد؛ شناسه را با نگه‌داشتن متن انتخاب و کپی کن.');
-    }
-  };
-
   const activate = async () => {
     if (!code.trim() || busy) return;
     setBusy(true);
@@ -126,20 +117,16 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
-      <button type="button" className="secondary" onClick={onBack}>{buttonLabel('بازگشت')}</button>
-      <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
+      <header className="accessUpgradeHeader">
+        <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
+        <button type="button" className="secondary accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
+          <AppIcon name="x" size={20} />
+        </button>
+      </header>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
-      <nav aria-label="مراحل ارتقای دسترسی" className="accessUpgradeSteps">
-        <ol>
-          <li aria-current={step === 1 ? 'step' : undefined}>معرفی امکانات</li>
-          <li aria-current={step === 2 ? 'step' : undefined}>پرداخت و ثبت درخواست</li>
-          <li aria-current={step === 3 ? 'step' : undefined}>فعال‌سازی</li>
-        </ol>
-      </nav>
-
       {step === 1 && (
-        <section aria-labelledby="upgradeFeaturesTitle">
+        <section className="accessUpgradeStepPanel" aria-labelledby="upgradeFeaturesTitle">
           <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
@@ -152,12 +139,12 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <p className="muted">دستیار مسیر ۲۸ ابزار راهنماست و جایگزین روان‌شناس، روان‌پزشک یا خدمات تخصصی درمانی نیست.</p>
           <p><strong>هزینه ارتقا: {UPGRADE_PRICE_LABEL}</strong></p>
           <p>کد فعال‌سازی در این شیوه بدون تاریخ انقضا صادر می‌شود؛ بنابراین دسترسی روی همین گوشی دائمی است. برای استفاده بدون اینترنت، باید محتوای موردنیاز را پس از فعال‌سازی دریافت و رمزنگاری‌شده ذخیره کنی.</p>
-          <button type="button" className="primary" onClick={() => setStep(2)}>ارتقای مسیر ۲۸</button>
+          <button type="button" className="primary" onClick={() => setStep(2)}><AppIcon name="arrow" size={17} className="buttonIcon" /> ارتقای مسیر ۲۸</button>
         </section>
       )}
 
       {step === 2 && (
-        <section aria-labelledby="upgradePaymentTitle">
+        <section className="accessUpgradeStepPanel" aria-labelledby="upgradePaymentTitle">
           <h3 id="upgradePaymentTitle">پرداخت و ثبت درخواست</h3>
           <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
           <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
@@ -176,33 +163,23 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
           <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
           <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" />
-          <section className="accessInstallation" aria-label="شناسه نصب این گوشی">
-            <strong>شناسه نصب این گوشی</strong>
-            <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
-            <button type="button" className="secondary" onClick={copyId} disabled={!access.installationId}>کپی شناسه نصب</button>
-          </section>
-          <a className={`secondary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
-            باز کردن پیامک و آماده‌کردن اطلاعات برای پشتیبانی
+          <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
+            <AppIcon name="message" size={17} className="buttonIcon" /> ارسال درخواست ارتقا
           </a>
           <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
-          <button type="button" className="primary" onClick={() => setStep(3)}>رفتن به مرحله فعال‌سازی</button>
-          <button type="button" className="secondary" onClick={() => setStep(1)}>بازگشت به معرفی امکانات</button>
+          <button type="button" className="primary" onClick={() => setStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
+          <button type="button" className="secondary" onClick={() => setStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>
         </section>
       )}
 
       {step === 3 && (
-        <section aria-labelledby="upgradeActivationTitle">
+        <section className="accessUpgradeStepPanel" aria-labelledby="upgradeActivationTitle">
           <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
-          <section className="accessInstallation" aria-label="شناسه نصب">
-            <strong>شناسه نصب</strong>
-            <code dir="ltr">{access.installationId || 'در حال ساخت…'}</code>
-            <button type="button" className="secondary" onClick={copyId} disabled={!access.installationId}>کپی شناسه</button>
-          </section>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
           <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a1.…" />
-          <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}>{busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
-          <button type="button" className="secondary" onClick={() => setStep(2)}>بازگشت به اطلاعات پرداخت</button>
+          <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}><AppIcon name="checkCircle" size={17} className="buttonIcon" /> {busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
+          <button type="button" className="secondary" onClick={() => setStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
         </section>
       )}
 
@@ -212,7 +189,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         <section className="accessInstallation" aria-label="ذخیره آفلاین محتوای خریداری‌شده">
           <strong>ذخیره رمزنگاری‌شده محتوا برای استفاده آفلاین روی همین گوشی</strong>
           <p>برای آماده‌شدن استفاده بدون اینترنت، محتوای کامل ۳۴ موضوع و پنج کتاب را دریافت و رمز‌شده ذخیره کن. این کار به اینترنت و فضای خالی نیاز دارد.</p>
-          <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
+          <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}><AppIcon name="save" size={17} className="buttonIcon" /> 
             {syncBusy ? 'در حال ذخیره محتوا…' : 'ذخیره همه محتوا برای استفاده آفلاین'}
           </button>
           {syncProgress && (
