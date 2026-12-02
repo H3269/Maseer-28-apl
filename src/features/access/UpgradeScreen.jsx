@@ -3,8 +3,10 @@ import {
   accessStateReady,
   activateAccessCode,
   getAccessSnapshot,
+  getStoredActivationCode,
   subscribeAccessState,
 } from './accessService.js';
+import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 
 const ERROR_MESSAGES = {
   activation_not_configured: 'فعالسازی هنوز برای این نسخه پیکربندی نشده است.',
@@ -27,6 +29,9 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('در حال بررسی وضعیت دسترسی…');
   const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null);
+  const isAndroidNative = globalThis.Capacitor?.isNativePlatform?.() === true;
 
   useEffect(() => {
     const unsubscribe = subscribeAccessState(setAccess);
@@ -73,6 +78,32 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     }
   };
 
+
+  const syncOfflineContent = async () => {
+    if (syncBusy || access.status !== 'verified') return;
+    setSyncBusy(true);
+    setSyncProgress({ completed: 0, total: 39, label: 'آماده‌سازی دریافت محتوا', failed: 0 });
+    setMessage('در حال دریافت و ذخیره رمز‌شده محتوای کامل ۳۴ موضوع و پنج کتاب… برنامه را تا پایان دریافت نبند.');
+    try {
+      const result = await syncPremiumCatalogOffline({
+        credentials: {
+          installationId: access.installationId,
+          activationCode: getStoredActivationCode(),
+        },
+        onProgress: setSyncProgress,
+      });
+      setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
+      setMessage('تمام محتوای ۳۴ موضوع و پنج کتاب روی همین دستگاه به‌صورت رمز‌شده ذخیره شد و برای استفاده آفلاین آماده است.');
+    } catch (error) {
+      const failed = Array.isArray(error?.failures) ? error.failures : [];
+      setMessage(failed.length
+        ? `دریافت کامل نشد؛ ${failed.length} مورد ذخیره نشد. اتصال را بررسی کن و دوباره تلاش کن.`
+        : 'ذخیره آفلاین کامل نشد. اتصال اینترنت و فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
       <button type="button" className="secondary" onClick={onBack}>بازگشت</button>
@@ -94,6 +125,23 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a1.…" />
       <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}>{busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
       <p className="accessStatus" role="status" aria-live="polite">{message}</p>
+
+      {access.status === 'verified' && isAndroidNative && (
+        <section className="accessInstallation" aria-label="ذخیره آفلاین محتوای خریداری‌شده">
+          <strong>استفاده آفلاین دائمی روی همین گوشی</strong>
+          <p>برای آماده‌شدن استفاده بدون اینترنت، محتوای کامل ۳۴ موضوع و پنج کتاب را یک‌بار دریافت و رمز‌شده ذخیره کن. این کار ممکن است به اینترنت و فضای خالی نیاز داشته باشد.</p>
+          <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
+            {syncBusy ? 'در حال ذخیره محتوا…' : 'ذخیره همه محتوا برای استفاده آفلاین'}
+          </button>
+          {syncProgress && (
+            <p className="accessStatus" role="status" aria-live="polite">
+              {syncProgress.label}: {syncProgress.completed} از {syncProgress.total}
+              {syncProgress.failed ? `؛ ناموفق: ${syncProgress.failed}` : ''}
+            </p>
+          )}
+        </section>
+      )}
+
       {access.status === 'verified' && access.entitlement?.expiresAt && <p>اعتبار تا: {new Date(access.entitlement.expiresAt).toLocaleDateString('fa-IR')}</p>}
       <p className="muted">کد به شناسه همین نصب متصل است. در این نسخه، تغییر دستگاه یا پاک‌کردن داده‌های برنامه ممکن است به دریافت کد تازه نیاز داشته باشد.</p>
     </main>
