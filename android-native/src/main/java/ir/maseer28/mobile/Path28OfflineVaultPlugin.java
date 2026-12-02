@@ -215,12 +215,19 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     public void getDecryptedRecord(PluginCall call) {
         try {
             String contentId = call.getString("contentId");
-            String revision = call.getString("revision");
-            validateRecordInput(contentId, revision);
+            String requestedRevision = call.getString("revision");
+            if (contentId == null || !contentId.matches("[A-Za-z0-9._:-]{1,160}")) {
+                call.reject("invalid_content_id");
+                return;
+            }
+            if (requestedRevision != null && !requestedRevision.matches("[A-Za-z0-9._:-]{1,80}")) {
+                call.reject("invalid_content_revision");
+                return;
+            }
             JSONObject record = readRecord(contentId);
             if (record == null || record.getInt("schema") != 1
                     || !contentId.equals(record.getString("contentId"))
-                    || !revision.equals(record.getString("revision"))
+                    || (requestedRevision != null && !requestedRevision.equals(record.getString("revision")))
                     || !installationId().equals(record.getString("installationId"))) {
                 call.reject("offline_record_unavailable");
                 return;
@@ -229,11 +236,12 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             byte[] encrypted = Base64.decode(record.getString("ciphertext"), Base64.URL_SAFE | Base64.NO_WRAP);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            cipher.updateAAD(canonicalAad(contentId, revision, installationId()).getBytes(StandardCharsets.UTF_8));
+            String storedRevision = record.getString("revision");
+            cipher.updateAAD(canonicalAad(contentId, storedRevision, installationId()).getBytes(StandardCharsets.UTF_8));
             String plaintext = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
             JSObject result = new JSObject();
             result.put("contentId", contentId);
-            result.put("revision", revision);
+            result.put("revision", storedRevision);
             result.put("plaintext", plaintext);
             call.resolve(result);
         } catch (Exception error) {
