@@ -64,6 +64,15 @@ test('offline prepared-answer engine covers all 34 topics, all three free days, 
         });
         assert.equal(typeof answer, 'string', topic.topic_id + ' day ' + day + ' ' + questionId);
         assert.ok(answer.trim().length > 0, topic.topic_id + ' day ' + day + ' ' + questionId + ' is empty');
+        if (questionId === 'q06') {
+          assert.match(answer, /برای بررسی|برای سنجش|معیار ثبت‌شده/u,
+            topic.topic_id + ' day ' + day + ' q06 must provide an observable evaluation method');
+          assert.ok(answer.includes(String(dailyContent.exercise || dailyContent.instructions || '').trim()),
+            topic.topic_id + ' day ' + day + ' q06 must anchor its evaluation to the exact active exercise');
+          const criterion = String(dailyContent.success_criterion || dailyContent.successCriterion || '').trim();
+          if (criterion) assert.ok(answer.includes(criterion),
+            topic.topic_id + ' day ' + day + ' q06 must use the matching explicit success criterion');
+        }
         checked += 1;
       }
     }
