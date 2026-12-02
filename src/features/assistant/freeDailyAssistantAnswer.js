@@ -45,7 +45,7 @@ function buildFreeSuccessAnswer({ dailyContent, exercise, success }) {
 }
 const CONTACT_PATTERN = /(?:با|از|به)\s*(?:فرد|شخص|دوست|همکار|عضو خانواده|درمانگر|مشاور|طرف مقابل)|(?:گفت.?وگو|تماس|پیام|درخواست بازخورد|مطرح کن|در میان بگذار|هماهنگ کن)/u;
 
-export function buildFreeDailyAssistantAnswer({
+function buildFreeDailyAssistantAnswerBody({
   topicId,
   topicName,
   day,
@@ -209,4 +209,16 @@ export function buildFreeDailyAssistantAnswer({
     default:
       return null;
   }
+}
+
+
+// Keep every prepared answer explicitly bound to the active topic/day, including
+// examples and safety/fallback branches whose body may otherwise say only "today".
+export function buildFreeDailyAssistantAnswer(options = {}) {
+  const answer = buildFreeDailyAssistantAnswerBody(options);
+  if (typeof answer !== 'string' || !answer.trim()) return answer;
+  const dayNumber = Number(options.day);
+  const topic = clean(options.topicName);
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 3 || !topic) return answer;
+  return paragraph('این پاسخ مربوط به روز ' + dayNumber + ' از موضوع «' + topic + '» است.', answer);
 }
