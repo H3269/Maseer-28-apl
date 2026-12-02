@@ -38,7 +38,7 @@ test('adapted daily assistant context retains canonical success criteria and clo
     message: 'از کجا بفهمم درست انجامش داده‌ام؟',
     dailyContent: resolved.visibleContent,
   });
-  assert.match(answer, /معیار امروز/u);
+  assert.match(answer, /ملاک ثبت‌شده/u);
   assert.match(answer, /یک موقعیت یا نبود نمونه مشخص، صادقانه ثبت شده باشد/u);
   assert.doesNotMatch(answer, /معیار موفقیت جداگانه‌ای ثبت نشده است/u);
 });
