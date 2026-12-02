@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
 import { getDailySafetyMode } from '../src/features/content/dailySafety.js';
+import { buildSharedDailyAssistantAnswerFromDailyContent } from '../src/features/assistant/sharedDailyAssistantEngine.js';
 
 const readJson = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 
@@ -220,4 +221,56 @@ test('safety metadata overlays survive runtime merging for every topic, includin
   assert.equal(day.when_to_seek_human_support, 'از متخصص یا فرد امن کمک بگیر.');
   assert.equal(day.control_context, 'self_control_need');
   assert.equal(getDailySafetyMode(day), 'caution');
+});
+
+
+test('T01 day-one assistant success guidance uses metadata aligned with the overlaid exercise', async () => {
+  const [base, overrides] = await Promise.all([
+    readJson('../public/content/path-content.json'),
+    readJson('../public/content/daily-text-overrides.v1.json'),
+  ]);
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const day = merged.categories['خشم'].days[0];
+  const answer = buildSharedDailyAssistantAnswerFromDailyContent({
+    topicId: 'T01',
+    topicName: 'خشم',
+    day: 1,
+    message: 'از کجا بفهمم درست انجامش داده‌ام؟',
+    dailyContent: day,
+  });
+
+  assert.ok(day.exercise.includes('چهار مورد را جدا بنویس'));
+  assert.ok(day.success_criterion.includes('چهار جزء خواسته‌شده'));
+  assert.ok(answer.includes(day.exercise), 'success answer must anchor evaluation to the exact overlaid exercise');
+  assert.ok(answer.includes(day.success_criterion), 'success answer must use the matching criterion');
+  assert.ok(answer.includes(day.reflection_prompt), 'success answer must use the matching reflection prompt');
+});
+
+test('changing an exercise invalidates inherited success and reflection metadata unless replaced', () => {
+  const base = {
+    categories: {
+      'موضوع آزمایشی': {
+        days: [{
+          id: 'موضوع آزمایشی-01',
+          day: 1,
+          topic_id: 'T34',
+          exercise: 'تمرین قدیمی',
+          success_criterion: 'معیار تمرین قدیمی',
+          reflection_prompt: 'بازتاب تمرین قدیمی',
+        }],
+      },
+    },
+  };
+  const overrides = {
+    categories: {
+      'موضوع آزمایشی': {
+        days: [{ day: 1, exercise: 'تمرین جدید' }],
+      },
+    },
+  };
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const day = merged.categories['موضوع آزمایشی'].days[0];
+  assert.equal(day.exercise, 'تمرین جدید');
+  assert.equal(day.success_criterion, null, 'old success criterion must not leak onto a changed exercise');
+  assert.equal(day.reflection_prompt, null, 'old reflection prompt must not leak onto a changed exercise');
 });
