@@ -187,6 +187,7 @@ export function createContentService({
     if (access.invalid) fail(access.reason, 401);
     return {
       topicKey,
+      contentRevision: String(content.version || 'legacy'),
       access: { tier: access.premium ? 'full' : 'free-preview', freePercent: FREE_PERCENT, freeDays: FREE_TOPIC_DAYS },
       category: access.premium ? category : toFreeTopicPreview(category),
     };
@@ -266,7 +267,7 @@ export function createContentService({
       ...book,
       access: { tier: 'full', freePercent: FREE_PERCENT, totalPages: book.pages.length, accessiblePages: book.pages.length },
     } : toFreeBookPreview(book);
-    return { bookId: id, access: result.access, content: result };
+    return { bookId: id, contentRevision: String(libraryManifest.revision || content.version || 'legacy'), access: result.access, content: result };
   }
 
   return Object.freeze({ getCatalog, getTopic, getBook, answerDailyAssistant, verifyEntitlementCode });
