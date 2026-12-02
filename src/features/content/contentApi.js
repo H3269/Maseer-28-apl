@@ -310,7 +310,7 @@ export async function syncPremiumCatalogOffline({
       const task = tasks[index];
       try {
         const result = await task.run();
-        if (result?.offlineCacheStatus !== 'stored') throw new Error('offline_record_not_stored');
+        if (!['stored', 'available'].includes(result?.offlineCacheStatus)) throw new Error('offline_record_not_stored');
       } catch (error) {
         failures.push({ label: task.label, reason: error?.code || error?.message || 'sync_failed' });
       } finally {
