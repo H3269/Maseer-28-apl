@@ -70,6 +70,30 @@ test('free topic endpoint exposes only three full days and non-readable placehol
   }
 });
 
+test('daily examples are delivered in the bounded free preview and full premium topic payload only', () => {
+  const service = makeService();
+  const topicKey = 'عادت‌های تکراری';
+  const free = service.getTopic(topicKey);
+  assert.equal(free.access.tier, 'free-preview');
+  for (let day = 1; day <= 3; day += 1) {
+    const record = free.category.days[day - 1];
+    assert.ok(record.exerciseExample, 'free day ' + day + ' exercise example');
+    assert.ok(record.actionExample, 'free day ' + day + ' action example');
+  }
+  assert.equal(Object.hasOwn(free.category.days[3], 'exerciseExample'), false);
+  assert.equal(Object.hasOwn(free.category.days[3], 'actionExample'), false);
+
+  const { code } = issueCode();
+  const premium = service.getTopic(topicKey, premiumHeaders(code));
+  assert.equal(premium.access.tier, 'full');
+  assert.equal(premium.category.days.length, 28);
+  for (let day = 1; day <= 28; day += 1) {
+    const record = premium.category.days[day - 1];
+    assert.ok(record.exerciseExample, 'premium day ' + day + ' exercise example');
+    assert.ok(record.actionExample, 'premium day ' + day + ' action example');
+  }
+});
+
 test('daily assistant resolves canonical content on the server and enforces the three-day free boundary', () => {
   const service = makeService();
   const topicKey = service.getCatalog().topics[0].key;
