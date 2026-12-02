@@ -45,7 +45,7 @@ export async function storeEncryptedOfflineRecord({ contentId, revision, plainte
   return plugin.putEncryptedRecord({ contentId, revision, plaintext });
 }
 
-export async function readEncryptedOfflineRecord({ contentId, revision } = {}) {
+export async function readEncryptedOfflineRecord({ contentId, revision = null } = {}) {
   const plugin = getNativeOfflineVaultPlugin();
   if (!plugin) throw new Error('android_keystore_plugin_required');
   return plugin.getDecryptedRecord({ contentId, revision });
