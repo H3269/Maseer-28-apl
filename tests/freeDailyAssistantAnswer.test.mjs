@@ -64,6 +64,8 @@ test('offline prepared-answer engine covers all 34 topics, all three free days, 
         });
         assert.equal(typeof answer, 'string', topic.topic_id + ' day ' + day + ' ' + questionId);
         assert.ok(answer.trim().length > 0, topic.topic_id + ' day ' + day + ' ' + questionId + ' is empty');
+        assert.ok(answer.includes('روز ' + day), topic.topic_id + ' day ' + day + ' ' + questionId + ' must identify the active day');
+        assert.ok(answer.includes(topic.name), topic.topic_id + ' day ' + day + ' ' + questionId + ' must identify the active topic');
         if (questionId === 'q09') {
           assert.ok(answer.includes('روز ' + day), topic.topic_id + ' day ' + day + ' q09 must identify the active day');
           assert.ok(answer.includes(topic.name), topic.topic_id + ' day ' + day + ' q09 must identify the active topic');
