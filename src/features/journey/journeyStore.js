@@ -13,8 +13,8 @@ export const START_GUARD_KEY = 'maseer28_start_guard_v2';
 // Android APKs use live release rules; browser regression builds retain test behavior.
 const IS_ANDROID_BUILD = import.meta.env?.VITE_ANDROID_BUILD === 'true';
 
-// A short in-memory anchor avoids repeated server-time round trips while a user
-// opens a day and submits its result. Elapsed time uses performance.now(), not device clock.
+// A short in-memory anchor avoids repeated time-source round trips while a user
+// opens a day and submits its result. Elapsed time uses performance.now().
 const TRUSTED_TIME_CACHE_MS = 120000;
 let trustedTimeAnchor = null;
 
@@ -778,9 +778,11 @@ async function fetchServerDateMs(method = 'HEAD') {
 }
 
 /**
- * Returns time supplied by the same web server that serves the app.
- * Device Date/Time and timezone are never used as the authority.
- * A new day stays locked if a trusted server time cannot be obtained.
+ * Prefer the web server's Date header. The standalone Android build can fall
+ * back to the device's absolute clock so daily access works without a network.
+ * The stored high-water mark detects rollback, but forward clock tampering
+ * cannot be detected while permanently offline; timezone conversion remains
+ * fixed to Asia/Tehran and never depends on the device's selected timezone.
  */
 export async function getTrustedNowMs() {
   if (APP_CONFIG.TEST_MODE || !APP_CONFIG.TIME_LOCK_ENABLED) return Date.now();
