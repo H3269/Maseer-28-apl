@@ -28,7 +28,7 @@ export async function getInstallationIdentity({ storage = globalThis.localStorag
   return {
     installationId: identity.installationId.toLowerCase(),
     publicKey: identity.publicKey,
-    hardwareBacked: true,
+    secureHardware: identity.secureHardware === true,
   };
 }
 
