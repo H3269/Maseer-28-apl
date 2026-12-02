@@ -1,3 +1,6 @@
+import { getAccessSnapshot } from '../access/accessService.js';
+import { storeEncryptedOfflineRecord, readEncryptedOfflineRecord } from '../access/nativeOfflineVault.js';
+
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
@@ -46,11 +49,48 @@ async function requestJson(path, credentials, {
   return response.json();
 }
 
+async function requestPremiumWithOfflineFallback(path, credentials, options, contentId) {
+  const native = globalThis.Capacitor?.isNativePlatform?.() === true;
+  try {
+    const payload = await requestJson(path, credentials, options);
+    if (native && payload?.access?.tier === 'full' && typeof payload.contentRevision === 'string') {
+      try {
+        await storeEncryptedOfflineRecord({
+          contentId,
+          revision: payload.contentRevision,
+          plaintext: JSON.stringify(payload),
+        });
+        payload.offlineCacheStatus = 'stored';
+      } catch {
+        // Online access remains available, but the UI must not claim offline readiness.
+        payload.offlineCacheStatus = 'not_stored';
+      }
+    }
+    return payload;
+  } catch (error) {
+    // Never use a cached entitlement after an explicit authorization/HTTP failure.
+    if (!native || error?.status || getAccessSnapshot().status !== 'verified') throw error;
+    try {
+      const record = await readEncryptedOfflineRecord({ contentId });
+      const payload = JSON.parse(record.plaintext);
+      if (payload?.access?.tier !== 'full' || typeof payload.contentRevision !== 'string') throw new Error('invalid_offline_entitlement');
+      return { ...payload, offlineCacheStatus: 'available' };
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export function fetchPremiumTopicContent(topicKey, credentials, options) {
   if (typeof topicKey !== 'string' || !topicKey.trim()) {
     return Promise.reject(new TypeError('topic_key_required'));
   }
-  return requestJson(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options);
+  return requestPremiumWithOfflineFallback(
+    `/v1/topics/${encodeURIComponent(topicKey)}`,
+    credentials,
+    options,
+    'topic:' + topicKey.trim(),
+  );
 }
 
 export async function postDailyAssistantTurn({
@@ -121,5 +161,10 @@ export function fetchPremiumBookContent(bookId, credentials, options) {
   if (!Number.isInteger(id) || id < 1 || id > 5) {
     return Promise.reject(new TypeError('invalid_book_id'));
   }
-  return requestJson(`/v1/books/${id}`, credentials, options);
+  return requestPremiumWithOfflineFallback(
+    `/v1/books/${id}`,
+    credentials,
+    options,
+    'book:' + id,
+  );
 }
