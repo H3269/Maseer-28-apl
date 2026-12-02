@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173';
 const dailyTextOverrides = JSON.parse(await readFile(new URL('../../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
+const canonicalPathContent = JSON.parse(await readFile(new URL('../../public/content/path-content.json', import.meta.url), 'utf8'));
 const controlRestrictedRestExercise = 'امروز فقط مکث کن و بررسی کن آیا به استراحت یا حمایت نیاز داری؛ اجرای تمرین لازم نیست.';
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
 const runtimeIndexResponse = await fetch(new URL('content/runtime-v1/index.json', previewBaseURL));
@@ -494,17 +495,31 @@ try {
         await panel.waitFor({ state: 'detached' });
         const visibleExercise = normalizeVisibleDailyText(await readExpandedDailyText(page, '#dayExercise'));
         assert.ok(visibleExercise, topic.id + ' day 1 q06 visible exercise must exist');
-        const canonicalExercise = normalizeVisibleDailyText(
+        const canonicalDay = canonicalPathContent.categories?.[topic.name]?.days
+          ?.find((item) => Number(item.day) === 1);
+        assert.ok(canonicalDay?.exercise,
+          topic.id + ' day 1 q06 must resolve the protected canonical daily record');
+        const visibleOverrideExercise = normalizeVisibleDailyText(
           dailyTextOverrides.categories?.[topic.name]?.days
             ?.find((item) => Number(item.day) === 1)?.exercise,
         );
-        assert.ok(canonicalExercise,
-          topic.id + ' day 1 q06 must resolve the canonical exercise record');
-        assert.ok(visibleExercise.includes(canonicalExercise),
-          topic.id + ' day 1 q06 screen must visibly contain the canonical exercise text');
-        assert.ok(normalizedAnswer.includes(canonicalExercise),
-          topic.id + ' day 1 q06 must refer to the canonical exercise text; answer='
-            + normalizedAnswer + '; canonical=' + canonicalExercise);
+        assert.ok(visibleOverrideExercise && visibleExercise.includes(visibleOverrideExercise),
+          topic.id + ' day 1 q06 screen must visibly contain its approved presentation override');
+
+        // q06 is an evaluation question, not a request to repeat q01's exercise.
+        // When the protected record defines an explicit success criterion, the
+        // answer must use that criterion. Otherwise the engine must derive its
+        // checks from the canonical exercise instruction. Comparing every q06
+        // answer to the presentation override incorrectly rejects valid,
+        // criterion-led answers (notably T01 and T02).
+        const canonicalCriterion = normalizeVisibleDailyText(canonicalDay.success_criterion);
+        const canonicalExercise = normalizeVisibleDailyText(canonicalDay.exercise || canonicalDay.instructions);
+        const q06Evidence = canonicalCriterion || canonicalExercise;
+        assert.ok(q06Evidence,
+          topic.id + ' day 1 q06 must have a canonical success criterion or exercise source');
+        assert.ok(normalizedAnswer.includes(q06Evidence),
+          topic.id + ' day 1 q06 must use the canonical evaluation source; answer='
+            + normalizedAnswer + '; source=' + q06Evidence);
         await page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' }).click();
         await panel.waitFor({ state: 'visible' });
         if (topic.id === 'T34') {
