@@ -14,6 +14,7 @@ function formatPaymentDateTime(v){const d=asciiDigits(v).replace(/\D/g,'').slice
 function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\d{4})\/(\d{2})\/(\d{2}) - (\d{2}):(\d{2})$/);if(!m)return false;const[,ys,ms,ds,hs,ns]=m,y=+ys,mo=+ms,d=+ds,h=+hs,n=+ns;if(y<1300||y>1500||mo<1||mo>12||h>23||n>59)return false;const leap=[1,5,9,13,17,22,26,30].includes(y%33);return d>=1&&d<=(mo<=6?31:mo<=11?30:leap?30:29);}
 
 
+// Approved Android-specific upgrade form refinements are kept isolated here.
 const SUPPORT_PHONE = '09190889062';
 const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
 const UPGRADE_PRICE_LABEL = '۲٬۰۰۰٬۰۰۰ تومان';
