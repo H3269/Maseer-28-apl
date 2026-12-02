@@ -226,13 +226,18 @@ export default function Reader({ book, onClose, initialVersion = null, initialSo
       READER_LAYOUT_CACHE.delete(cacheKey);
       READER_LAYOUT_CACHE.set(cacheKey, nextLayout);
     } else {
+      // Canvas text metrics can be a little narrower than Android WebView's
+      // final Persian glyph shaping. Reserve an additional 4% (at least 16px)
+      // so no line is packed right up against the rendered page's side gutters.
+      const viewportWidth = /bale/i.test(navigator.userAgent || '')
+        ? metrics.width * 0.94
+        : metrics.width;
+      const paginationWidth = Math.max(1, viewportWidth - Math.max(16, viewportWidth * 0.04));
       nextLayout = buildLegacyReaderLayout({
         book: version.content,
         bookId: book.legacyId || book.id,
         cover: book.coverDataUrl || book.coverUrl || '',
-        width: /bale/i.test(navigator.userAgent || '')
-          ? metrics.width * 0.94
-          : metrics.width,
+        width: paginationWidth,
         fontPx: metrics.fontPx,
         fontFamily: metrics.family,
       });
