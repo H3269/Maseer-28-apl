@@ -494,8 +494,17 @@ try {
         await panel.waitFor({ state: 'detached' });
         const visibleExercise = normalizeVisibleDailyText(await readExpandedDailyText(page, '#dayExercise'));
         assert.ok(visibleExercise, topic.id + ' day 1 q06 visible exercise must exist');
-        assert.ok(normalizedAnswer.includes(visibleExercise),
-          topic.id + ' day 1 q06 must refer to the exact visible exercise');
+        const canonicalExercise = normalizeVisibleDailyText(
+          dailyTextOverrides.categories?.[topic.name]?.days
+            ?.find((item) => Number(item.day) === 1)?.exercise,
+        );
+        assert.ok(canonicalExercise,
+          topic.id + ' day 1 q06 must resolve the canonical exercise record');
+        assert.ok(visibleExercise.includes(canonicalExercise),
+          topic.id + ' day 1 q06 screen must visibly contain the canonical exercise text');
+        assert.ok(normalizedAnswer.includes(canonicalExercise),
+          topic.id + ' day 1 q06 must refer to the canonical exercise text; answer='
+            + normalizedAnswer + '; canonical=' + canonicalExercise);
         await page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' }).click();
         await panel.waitFor({ state: 'visible' });
         if (topic.id === 'T34') {
