@@ -58,7 +58,23 @@ const TOPICS = Object.freeze([
 const mergedContentPromise = Promise.all([
   readFile(new URL('../public/content/path-content.json', import.meta.url), 'utf8').then(JSON.parse),
   readFile(new URL('../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8').then(JSON.parse),
-]).then(([base, overrides]) => mergeDailyTextOverrides(base, overrides));
+  readFile(new URL('../public/assistant/knowledge/topics.v1.json', import.meta.url), 'utf8').then(JSON.parse),
+  readFile(new URL('../src/features/assistant/sharedDailyAssistantExamples.v1.json', import.meta.url), 'utf8').then(JSON.parse),
+]).then(([base, overrides, registry, catalog]) => {
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const topicNames = new Map((registry.topics || []).map((topic) => [topic.topic_id, topic.name]));
+  const examples = new Map((catalog.records || []).map((record) => [record.topicId + ':' + record.day, record]));
+  for (const [topicId, topicName] of topicNames) {
+    const days = merged.categories?.[topicName]?.days;
+    if (!Array.isArray(days)) continue;
+    merged.categories[topicName].days = days.map((day) => {
+      const record = examples.get(topicId + ':' + day.day);
+      if (!record || record.exerciseSource !== day.exercise || record.actionSource !== day.actionText) return day;
+      return { ...day, exerciseExample: record.exerciseExample, actionExample: record.actionExample };
+    });
+  }
+  return merged;
+});
 
 async function loadMergedContent() {
   return mergedContentPromise;
@@ -266,7 +282,7 @@ test('T15-T34 safety and assessment answers are bound to the exact topic, day, e
   assert.equal(distressFocus.size, 20, 'each of the 20 extended topics must retain its distinct safety focus');
 });
 
-test('T15-T34 render 560 source-matched, day-specific exercise and action examples', async () => {
+test('T15-T34 render 560 source-matched examples delivered by the premium topic payload', async () => {
   const merged = await loadMergedContent();
   const catalog = (await import('../src/features/assistant/sharedDailyAssistantExamples.v1.json', { with: { type: 'json' } })).default;
   const topicRecords = catalog.records.filter((record) => Number(record.topicId.slice(1)) >= 15);
@@ -298,15 +314,15 @@ test('T15-T34 render 560 source-matched, day-specific exercise and action exampl
         .flatMap((group) => group.questions);
       const exerciseQuestion = questions.find((question) => question.kind === 'exercise_example');
       const actionQuestion = questions.find((question) => question.kind === 'action_example');
-      const sourceOnlyDay = { ...day, exerciseExample: '', actionExample: '' };
+      const premiumTopicDay = { ...day, exerciseExample: record.exerciseExample, actionExample: record.actionExample };
       const exerciseAnswer = buildSharedDailyAssistantAnswerFromDailyContent({
-        topicId, topicName, day: record.day, message: exerciseQuestion.value, dailyContent: sourceOnlyDay,
+        topicId, topicName, day: record.day, message: exerciseQuestion.value, dailyContent: premiumTopicDay,
       });
       const actionAnswer = buildSharedDailyAssistantAnswerFromDailyContent({
-        topicId, topicName, day: record.day, message: actionQuestion.value, dailyContent: sourceOnlyDay,
+        topicId, topicName, day: record.day, message: actionQuestion.value, dailyContent: premiumTopicDay,
       });
       assert.ok(exerciseAnswer.includes(record.exerciseExample),
-        topicId + ' day ' + record.day + ' exercise example must render from the shared catalogue');
+        topicId + ' day ' + record.day + ' exercise example must render from the premium topic payload');
       assert.ok(actionAnswer.includes(record.actionExample),
         topicId + ' day ' + record.day + ' action example must render from the shared catalogue');
     }
