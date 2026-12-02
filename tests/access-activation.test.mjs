@@ -4,7 +4,9 @@ import { generateKeyPairSync, sign, randomUUID, webcrypto } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
-  verifyActivationCode,\n  normalizeActivationCodeInput,\n  encodeActivationCodeV2,
+  verifyActivationCode,
+  normalizeActivationCodeInput,
+  encodeActivationCodeV2,
   getOrCreateInstallationId,
 } from '../src/features/access/activationCode.js';
 import {
