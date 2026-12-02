@@ -276,17 +276,33 @@ export default function Reader({ book, onClose, initialVersion = null, initialSo
   }, [version, settings.fontStep, target, initialSourcePage, initialPage, book]);
 
   useLayoutEffect(() => {
-  if (!version) return undefined;
+    if (!version) return undefined;
 
-  const frame = requestAnimationFrame(() => {
-    const anchor = preserveAnchorRef.current;
-    preserveAnchorRef.current = null;
+    let cancelled = false;
+    const frame = requestAnimationFrame(() => {
+      const buildAfterFonts = () => {
+        if (cancelled) return;
+        const anchor = preserveAnchorRef.current;
+        preserveAnchorRef.current = null;
+        rebuild(anchor);
+      };
 
-    rebuild(anchor);
-  });
+      // Android WebView can mount the reader before the Persian webfont is
+      // ready. Measuring with the fallback font creates lines that are wider
+      // than the final glyphs and clips the RTL text at the page's right edge.
+      const fontsReady = document.fonts?.ready;
+      if (fontsReady && typeof fontsReady.then === 'function') {
+        fontsReady.then(buildAfterFonts, buildAfterFonts);
+      } else {
+        buildAfterFonts();
+      }
+    });
 
-  return () => cancelAnimationFrame(frame);
-}, [version, settings.fontStep, rebuild]);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [version, settings.fontStep, rebuild]);
   useEffect(() => {
     const onResize = () => {
       clearTimeout(onResize.timer);
