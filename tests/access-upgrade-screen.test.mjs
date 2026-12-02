@@ -2,14 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('upgrade screen uses the shared back-button label and approved access instructions', async () => {
+test('upgrade screen presents the approved three-step payment and activation flow', async () => {
   const screen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
   assert.match(screen, /buttonLabel\('بازگشت'\)/);
-  assert.match(screen, /روش درخواست ارتقای دسترسی/);
-  assert.match(screen, /درخواست ارتقای مسیر ۲۸/);
-  assert.match(screen, /تأیید پرداخت/);
-  assert.match(screen, /کد فعال‌سازی مخصوص همین نصب/);
+  assert.match(screen, /معرفی امکانات/);
+  assert.match(screen, /پرداخت و ثبت درخواست/);
+  assert.match(screen, /فعال‌سازی دسترسی/);
+  assert.match(screen, /۳۴ موضوع تخصصی/);
+  assert.match(screen, /پنج کتاب اختصاصی/);
+  assert.match(screen, /۲٬۰۰۰٬۰۰۰ تومان/);
+  assert.match(screen, /۶۲۱۹ ۸۶۱۰ ۹۰۵۲ ۰۱۳۰/);
+  assert.match(screen, /IR۱۱۰۵۶۰۲۱۳۷۸۰۰۰۵۱۹۳۵۰۴۰۰۱/);
+  assert.match(screen, /حسن عابدی برنجستانکی/);
+  assert.match(screen, /09190889062/);
+  assert.match(screen, /چهار رقم آخر کارت مبدأ/);
+  assert.match(screen, /شماره پیگیری/);
+  assert.match(screen, /encodeURIComponent\(smsBody\)/);
+  assert.match(screen, /ارسال پیامک با تأیید خودت انجام می‌شود/);
+  assert.match(screen, /شناسه نصب/);
+  assert.match(screen, /کد فعال‌سازی/);
+  assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
+  assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);
   assert.doesNotMatch(screen, /فرایند ارتقا در این نسخه/);
+});
+
+test('upgrade screen does not ask for full card number or banking credentials by SMS', async () => {
+  const screen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن/);
+  assert.match(screen, /replace\(\/\\D\/g/);
 });
 
 test('upgrade entry notice is concise and no longer names the blocked resource', async () => {
