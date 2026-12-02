@@ -11,6 +11,8 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /۳۴ موضوع تخصصی/);
   assert.match(screen, /پنج کتاب اختصاصی/);
   assert.match(screen, /۲٬۰۰۰٬۰۰۰ تومان/);
+  assert.match(screen, /بدون تاریخ انقضا صادر می‌شود/);
+  assert.match(screen, /دسترسی روی همین گوشی دائمی است/);
   assert.match(screen, /۶۲۱۹ ۸۶۱۰ ۹۰۵۲ ۰۱۳۰/);
   assert.match(screen, /IR۱۱۰۵۶۰۲۱۳۷۸۰۰۰۵۱۹۳۵۰۴۰۰۱/);
   assert.match(screen, /حسن عابدی برنجستانکی/);
