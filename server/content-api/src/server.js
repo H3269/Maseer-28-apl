@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createContentService } from './contentService.js';
+import { verifyInstallationProof } from './installationProof.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -76,6 +77,29 @@ function rateLimited(request) {
   return current.count > MAX_REQUESTS_PER_MINUTE;
 }
 
+
+function verifyPremiumRequestProof(request, body = '') {
+  const authorization = request.headers.authorization || '';
+  if (!authorization) return;
+  if (process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true'
+    && request.headers['x-test-full-access'] === 'true') return;
+  const result = verifyInstallationProof({
+    method: request.method,
+    path: request.url,
+    timestamp: request.headers['x-installation-timestamp'],
+    installationId: request.headers['x-installation-id'],
+    publicKey: request.headers['x-installation-public-key'],
+    signature: request.headers['x-installation-signature'],
+    body,
+  });
+  if (!result.valid) {
+    const error = new Error(result.reason);
+    error.status = 401;
+    error.code = result.reason;
+    throw error;
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   const origin = request.headers.origin || '';
   if (origin && !allowedOrigins.has(origin)) return send(response, 403, { error: 'origin_not_allowed' }, '');
@@ -85,8 +109,8 @@ const server = http.createServer(async (request, response) => {
       ...securityHeaders(origin),
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': process.env.NODE_ENV === 'test' && process.env.CONTENT_API_TEST_MODE === 'true'
-        ? 'Authorization, X-Installation-ID, Cache-Control, Content-Type, X-Test-Full-Access'
-        : 'Authorization, X-Installation-ID, Cache-Control, Content-Type',
+        ? 'Authorization, X-Installation-ID, X-Installation-Public-Key, X-Installation-Timestamp, X-Installation-Signature, Cache-Control, Content-Type, X-Test-Full-Access'
+        : 'Authorization, X-Installation-ID, X-Installation-Public-Key, X-Installation-Timestamp, X-Installation-Signature, Cache-Control, Content-Type',
       'Access-Control-Max-Age': '600',
     });
     return response.end();
@@ -108,6 +132,7 @@ const server = http.createServer(async (request, response) => {
         || !Number.isInteger(Number(input.day))) {
         return send(response, 400, { error: 'invalid_request' }, origin);
       }
+      verifyPremiumRequestProof(request, JSON.stringify(input));
       return send(response, 200, service.answerDailyAssistant({
         topicKey: input.topicKey,
         day: Number(input.day),
@@ -124,11 +149,13 @@ const server = http.createServer(async (request, response) => {
     }
     const topicMatch = /^\/v1\/topics\/([^/]+)$/.exec(url.pathname);
     if (topicMatch) {
+      verifyPremiumRequestProof(request);
       const topicKey = decodeURIComponent(topicMatch[1]);
       return send(response, 200, service.getTopic(topicKey, request.headers), origin);
     }
     const bookMatch = /^\/v1\/books\/([1-5])$/.exec(url.pathname);
     if (bookMatch) {
+      verifyPremiumRequestProof(request);
       return send(response, 200, service.getBook(bookMatch[1], request.headers), origin);
     }
     return send(response, 404, { error: 'not_found' }, origin);
