@@ -5,7 +5,7 @@ const RUNTIME_TEXT_FIELDS = Object.freeze([
 ]);
 
 const DAILY_RUNTIME_METADATA_FIELDS = Object.freeze([
-  'objective', 'skill', 'mechanism', 'lightVersion', 'progressVersion', 'restVersion',
+  'topic_id', 'action', 'objective', 'skill', 'mechanism', 'lightVersion', 'progressVersion', 'restVersion',
   'successCriterion', 'reflectionQuestion', 'stopCondition', 'stopConditions',
   'contraindications', 'whenToSeekHumanSupport', 'durationMinutes', 'durationStatus',
   'exerciseType', 'sourceIds', 'evidenceGrade', 'subtopicId', 'subtopicIds',
