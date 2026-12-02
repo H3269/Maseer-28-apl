@@ -1,6 +1,7 @@
 package ir.maseer28.mobile;
 
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
@@ -19,6 +20,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.KeyFactory;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
@@ -62,6 +64,13 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 .setUserAuthenticationRequired(false)
                 .build());
         return generator.generateKeyPair();
+    }
+
+    private boolean signingKeyInsideSecureHardware() throws Exception {
+        PrivateKey privateKey = installationKeyPair().getPrivate();
+        KeyInfo info = KeyFactory.getInstance(privateKey.getAlgorithm(), "AndroidKeyStore")
+                .getKeySpec(privateKey, KeyInfo.class);
+        return info.isInsideSecureHardware();
     }
 
     private String installationId() throws Exception {
@@ -129,6 +138,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             result.put("installationId", installationId());
             result.put("publicKey", Base64.encodeToString(
                     pair.getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            result.put("secureHardware", signingKeyInsideSecureHardware());
             call.resolve(result);
         } catch (Exception error) {
             call.reject("installation_identity_unavailable", error);
@@ -189,7 +199,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 output.write(record.toString().getBytes(StandardCharsets.UTF_8));
                 output.getFD().sync();
             }
-            if (target.exists() && !target.delete()) throw new IllegalStateException("record_replace_failed");
+            // Same-directory rename replaces the prior record atomically on Android filesystems.
             if (!temporary.renameTo(target)) throw new IllegalStateException("record_commit_failed");
             JSObject result = new JSObject();
             result.put("stored", true);
