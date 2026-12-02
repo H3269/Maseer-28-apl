@@ -7,8 +7,8 @@ const list = (value) => Array.isArray(value) ? value.map(clean).filter(Boolean) 
 const paragraph = (...parts) => parts.map(clean).filter(Boolean).join('\n\n');
 
 function extractClosingCriterion(value) {
-  for (const line of String(value ?? '').split(/\\r?\\n/u)) {
-    const match = line.trim().match(/^(?:معیار موفقیت|معیار امروز)\\s*[:：]\\s*(.+)$/u);
+  for (const line of String(value ?? '').split(/\r?\n/u)) {
+    const match = line.trim().match(/^(?:معیار موفقیت|معیار امروز)\s*[:：]\s*(.+)$/u);
     if (match) return match[1].trim();
   }
   return '';
