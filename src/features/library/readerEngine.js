@@ -389,7 +389,10 @@ function measureFactory(width, fontPx, family) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const safeCtx = ctx || { font: '', measureText: (value) => ({ width: String(value).length * fontPx * 0.55 }) };
-  const pad = Math.max(18, Math.min(44, width * 0.055));
+  // Match the rendered .readerFixedLine padding exactly. The previous 5.5%/18–44px
+  // estimate was narrower than the CSS 6vw/21–48px gutters on phones, so the
+  // paginator packed a few extra pixels into every RTL line and clipped its right edge.
+  const pad = Math.max(21, Math.min(48, width * 0.06));
   const available = Math.max(130, width - pad * 2 - 2);
   function font(size = fontPx, weight = 450) {
     safeCtx.font = `${weight} ${size}px ${family}`;
