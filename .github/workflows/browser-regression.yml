@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/browser-regression.yml'
+      - '.github/workflows/android-debug-apk.yml'
       - 'tests/**'
       - 'scripts/**'
       - 'index.html'
