@@ -1,4 +1,4 @@
-import SHARED_DAILY_ASSISTANT_EXAMPLES from './sharedDailyAssistantExamples.v1.json' with { type: 'json' };
+import SHARED_DAILY_ASSISTANT_EXAMPLES from './sharedDailyAssistantExamples.free.v1.json' with { type: 'json' };
 
 const TOPIC_NAMES = Object.freeze({
   T01: 'خشم',
