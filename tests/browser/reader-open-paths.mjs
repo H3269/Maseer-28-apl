@@ -82,6 +82,20 @@ async function waitForFirstBodyParagraph(page) {
   throw new Error(`Reader opened, but no first readable body paragraph was found within ${scanLimit} scanned pages (total=${totalPages}). diagnostics=${JSON.stringify(diagnostics)}`);
 }
 
+async function setViewportSizeForRegression(page, width, height) {
+  // Avoid Browser.setWindowBounds: Chromium CI can reject resizing when its
+  // headless window has entered a maximized/fullscreen state. CDP device
+  // metrics update the CSS viewport without changing host window bounds.
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile: false,
+    });
+  } finally {
+    await session.detach();
+  }
+}
+
 async function assertNoReaderTextOverflow(page, scenario) {
   const diagnostics = await page.evaluate(() => {
     const article = document.querySelector('#bookReaderText');
@@ -190,10 +204,10 @@ try {
         for (let step = 0; step < 4; step += 1) await increaseFont.click();
         await page.waitForTimeout(350);
         await assertNoReaderTextOverflow(page, `maximum font book ${bookId}`);
-        await page.setViewportSize({ width: 320, height: 844 });
+        await setViewportSizeForRegression(page, 320, 844);
         await page.waitForTimeout(500);
         await assertNoReaderTextOverflow(page, `320px maximum-font book ${bookId}`);
-        await page.setViewportSize({ width: 390, height: 844 });
+        await setViewportSizeForRegression(page, 390, 844);
         await page.waitForTimeout(350);
       }
 
