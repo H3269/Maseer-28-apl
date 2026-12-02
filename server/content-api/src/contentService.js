@@ -88,7 +88,7 @@ export function createContentService({
 
   function verifyEntitlementCode(code, installationId) {
     if (typeof code !== 'string' || !code || code.length > MAX_CODE_LENGTH) return { valid: false, reason: 'invalid_code' };
-    if (typeof installationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(installationId)) {
+    if (typeof installationId !== 'string' || !/^(?:[a-f0-9-]{36}|[a-f0-9]{64})$/i.test(installationId)) {
       return { valid: false, reason: 'invalid_installation_id' };
     }
     const parts = code.trim().split('.');
