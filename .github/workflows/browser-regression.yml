@@ -89,7 +89,9 @@ jobs:
           import { execFileSync } from 'node:child_process';
           import { writeFileSync } from 'node:fs';
 
-          const baselineCommit = 'b9f2de1898c5e023e35840b0c86883546a7204d4';
+          // The reader pagination gutters were intentionally corrected in this commit.
+          // Freeze parity against the corrected layout, not the pre-fix line wrapping.
+          const baselineCommit = 'bbbc865f0095c845659edfe968e0efdc2596ff99';
           const source = execFileSync('git', [
             'show',
             `${baselineCommit}:src/features/library/readerEngine.js`,
