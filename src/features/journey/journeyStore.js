@@ -32,6 +32,52 @@ if (IS_ANDROID_BUILD) {
   APP_CONFIG.TIME_LOCK_ENABLED = true;
 }
 
+export function resolveAndroidOfflineTimeMs(localNowMs, lastTrustedMs = 0) {
+  const localMs = Number(localNowMs);
+  const lastMs = Number(lastTrustedMs || 0);
+  if (!Number.isFinite(localMs) || localMs <= 0) return null;
+  if (Number.isFinite(lastMs) && lastMs > 0
+    && localMs + SERVER_CLOCK_BACKWARD_TOLERANCE_MS < lastMs) return null;
+  return Math.max(localMs, Number.isFinite(lastMs) && lastMs > 0 ? lastMs : 0);
+}
+
+export function nextCalendarMidnightMs(nowMs, timeZone = APP_CONFIG.TIME_ZONE) {
+  const timestamp = Number(nowMs);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    const partsToValues = (ms) => Object.fromEntries(
+      formatter.formatToParts(new Date(ms)).map(({ type, value }) => [type, Number(value)])
+    );
+    const today = partsToValues(timestamp);
+    const nextUtcMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
+    const targetParts = partsToValues(nextUtcMidnight);
+    const targetAsUtc = Date.UTC(
+      targetParts.year,
+      targetParts.month - 1,
+      targetParts.day,
+      targetParts.hour,
+      targetParts.minute,
+      targetParts.second
+    );
+    const timeZoneOffsetMs = targetAsUtc - nextUtcMidnight;
+    return nextUtcMidnight - timeZoneOffsetMs;
+  } catch {
+    return null;
+  }
+}
+
 export function defaultJourneyState() {
   return {
     schema: 7,
@@ -763,10 +809,19 @@ export async function getTrustedNowMs() {
     try { serverMs = await fetchServerDateMs('GET'); }
     catch { serverMs = null; }
   }
-  if (!Number.isFinite(serverMs)) return null;
-
   const guard = readJsonStorage(CLOCK_GUARD_KEY);
   const lastServerMs = Number(guard?.serverMs || 0);
+  if (!Number.isFinite(serverMs)) {
+    // The standalone Android app must keep its daily schedule usable offline.
+    // In that mode the device clock is the only available source; the persisted
+    // high-water mark detects clock rollback, but cannot detect a clock moved forward.
+    if (!IS_ANDROID_BUILD) return null;
+    serverMs = resolveAndroidOfflineTimeMs(Date.now(), lastServerMs);
+    if (!Number.isFinite(serverMs)) return null;
+    writeJsonStorage(CLOCK_GUARD_KEY, { serverMs });
+    if (typeof performance !== 'undefined') trustedTimeAnchor = { serverMs, performanceMs: performance.now() };
+    return serverMs;
+  }
   if (Number.isFinite(lastServerMs) && lastServerMs > 0) {
     // A server/proxy moving backwards materially is suspicious. Small clock
     // corrections are tolerated while keeping the local trusted clock monotonic.
