@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { buildFreeDailyAssistantAnswer } from '../src/features/assistant/freeDailyAssistantAnswer.js';
+import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
 
 const dailyContent = {
   day: 1,
@@ -29,4 +31,42 @@ test('the free answer module does not import the paid shared example engine', as
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/features/assistant/freeDailyAssistantAnswer.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /sharedDailyAssistantEngine|SHARED_DAILY_ASSISTANT_EXAMPLES|MIGRATED_EXAMPLES/);
+});
+
+
+test('offline prepared-answer engine covers all 34 topics, all three free days, and all 14 question types', async () => {
+  const readJson = async (relativePath) => JSON.parse(
+    await readFile(new URL('../' + relativePath, import.meta.url), 'utf8'),
+  );
+  const [source, overrides, registry] = await Promise.all([
+    readJson('public/content/path-content.json'),
+    readJson('public/content/daily-text-overrides.v1.json'),
+    readJson('public/assistant/knowledge/topics.v1.json'),
+  ]);
+  const merged = mergeDailyTextOverrides(source, overrides);
+  assert.equal(registry.topics.length, 34);
+  assert.equal(Object.keys(merged.categories).length, 34);
+  let checked = 0;
+  for (const topic of registry.topics) {
+    const category = merged.categories[topic.name];
+    assert.ok(category, 'missing canonical content for ' + topic.name);
+    for (let day = 1; day <= 3; day += 1) {
+      const dailyContent = category.days.find((item) => Number(item.day) === day);
+      assert.ok(dailyContent, 'missing free day ' + day + ' for ' + topic.name);
+      for (let question = 1; question <= 14; question += 1) {
+        const questionId = 'q' + String(question).padStart(2, '0');
+        const answer = buildFreeDailyAssistantAnswer({
+          topicId: topic.topic_id,
+          topicName: topic.name,
+          day,
+          questionId,
+          dailyContent,
+        });
+        assert.equal(typeof answer, 'string', topic.topic_id + ' day ' + day + ' ' + questionId);
+        assert.ok(answer.trim().length > 0, topic.topic_id + ' day ' + day + ' ' + questionId + ' is empty');
+        checked += 1;
+      }
+    }
+  }
+  assert.equal(checked, 34 * 3 * 14);
 });
