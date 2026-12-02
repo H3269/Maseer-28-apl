@@ -56,6 +56,29 @@ if (/<application\b[^>]*\bandroid:allowBackup=/s.test(manifest)) {
 if (!manifest.includes('android:allowBackup="false"')) {
   throw new Error('Android backup exclusion could not be enforced.');
 }
+if (!manifest.includes('android:dataExtractionRules="@xml/path28_data_extraction_rules"')) {
+  manifest = manifest.replace(/android:allowBackup="false"/, 'android:allowBackup="false" android:dataExtractionRules="@xml/path28_data_extraction_rules"');
+}
+const xmlDirectory = path.join(generatedAndroid, 'app/src/main/res/xml');
+fs.mkdirSync(xmlDirectory, { recursive: true });
+fs.writeFileSync(path.join(xmlDirectory, 'path28_data_extraction_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>
+`, 'utf8');
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
 console.log('Installed Path28OfflineVault (Android Keystore AES-GCM + installation signing key); app backup disabled.');
