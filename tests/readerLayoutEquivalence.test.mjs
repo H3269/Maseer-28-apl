@@ -13,7 +13,9 @@ const androidReaderCss = await readSource(new URL('../src/styles/android-review-
 
 test('reader pagination reserves a real-rendering safety gutter and Android enforces page insets', () => {
   assert.match(readerSource, /viewportWidth - Math\.max\(16, viewportWidth \* 0\.04\)/);
-  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?padding-inline: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?padding-right: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?padding-left: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(androidReaderCss, /text-align: right !important;[\s\S]*?text-align-last: right !important;/);
   assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?overflow: hidden !important/);
 });
 
