@@ -238,7 +238,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
     });
     assert.equal(state.status, 'verified');
     const records = [
-      { type: 'topic', key: 'anxiety', contentId: 'topic:anxiety', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
+      { type: 'topic', key: 'anxiety', contentId: 'topic:T01', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
       ...Array.from({ length: 33 }, (_, i) => ({
         type: 'topic', key: 'topic-' + (i + 2), contentId: 'topic:topic-' + (i + 2),
         revision: String(i + 1).padStart(64, '0'), file: 'topics/T' + String(i + 2).padStart(2, '0') + '.json.enc',
@@ -259,7 +259,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
           }) };
         }
         return { ok: true, json: async () => ({
-          schema: 1, contentId: 'topic:anxiety', revision: 'a'.repeat(64),
+          schema: 1, contentId: 'topic:T01', revision: 'a'.repeat(64),
           iv: 'a'.repeat(16), ciphertext: 'b'.repeat(32),
         }) };
       },
