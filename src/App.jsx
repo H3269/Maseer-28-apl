@@ -152,6 +152,12 @@ function MainApp() {
   const [assistantLauncherOpenRequested, setAssistantLauncherOpenRequested] = useState(false);
   const [, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
+
+  useEffect(() => {
+    if (!assistantLauncherLoaded || !assistantLauncherOpenRequested) return undefined;
+    const frame = requestAnimationFrame(() => setAssistantLauncherOpenRequested(false));
+    return () => cancelAnimationFrame(frame);
+  }, [assistantLauncherLoaded, assistantLauncherOpenRequested]);
   const [journey, setJourney] = useState(initial.state);
   const [userProfile, setUserProfileState] = useState(initial.user);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(initial.onboardingComplete);
