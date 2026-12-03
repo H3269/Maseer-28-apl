@@ -5,6 +5,7 @@ import {
   getNativeOfflineVaultPlugin,
   storeEncryptedOfflineRecord,
   readEncryptedOfflineRecord,
+  storeEncryptedBundleRecord,
 } from '../src/features/access/nativeOfflineVault.js';
 
 const previous = globalThis.Capacitor;
@@ -28,6 +29,7 @@ test('native Android identity comes from the registered Keystore plugin', async 
   const identity = await getInstallationIdentity();
   assert.equal(identity.installationId, 'a'.repeat(64));
   assert.equal(identity.publicKey, 'encoded-public-key');
+  assert.equal(identity.contentPublicKey, 'encoded-rsa-content-public-key');
   assert.equal(identity.contentPublicKey, 'encoded-rsa-content-public-key');
   assert.equal(identity.secureHardware, false);
 });
@@ -81,3 +83,29 @@ test.after(() => {
   if (previous === undefined) delete globalThis.Capacitor;
   else globalThis.Capacitor = previous;
 });
+
+test('native vault bridge imports device-wrapped encrypted bundle records', async () => {
+  const calls = [];
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async decryptAndStoreEncryptedRecord(value) {
+          calls.push(value);
+          return { stored: true, contentId: value.contentId };
+        },
+      },
+    },
+  };
+  const result = await storeEncryptedBundleRecord({
+    contentId: 'topic:اضطراب',
+    revision: 'a'.repeat(64),
+    wrappedContentKey: 'wrapped-key',
+    iv: 'initialization-vector',
+    ciphertext: 'encrypted-payload',
+  });
+  assert.equal(result.stored, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].wrappedContentKey, 'wrapped-key');
+});
+
