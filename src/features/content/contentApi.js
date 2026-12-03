@@ -143,7 +143,7 @@ async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
 async function loadOfflinePremiumRecord(contentId, {
   fetchImpl = globalThis.fetch,
   entitlement = getAccessSnapshot().entitlement,
-  forceBundleRead = false,
+  manifest: suppliedManifest = null,
 } = {}) {
   if (globalThis.Capacitor?.isNativePlatform?.() !== true
     || getAccessSnapshot().status !== 'verified') {
@@ -152,10 +152,10 @@ async function loadOfflinePremiumRecord(contentId, {
   if (typeof entitlement?.wrappedContentKey !== 'string' || !entitlement.wrappedContentKey) {
     throw new Error('activation_code_requires_reissue_with_device_content_key');
   }
-  const manifest = await loadPaidBundleManifest(fetchImpl);
+  const manifest = suppliedManifest || await loadPaidBundleManifest(fetchImpl);
   const item = manifest.records.find((record) => record.contentId === contentId);
   if (!item) throw new Error('paid_bundle_content_not_found');
-  if (!forceBundleRead) {
+  {
     try {
       const existing = await readEncryptedOfflineRecord({ contentId });
       if (existing?.revision === item.revision) {
@@ -357,7 +357,7 @@ export async function syncPremiumCatalogOffline({
   const failures = [];
   for (const item of manifest.records) {
     try {
-      await loadOfflinePremiumRecord(item.contentId, { fetchImpl });
+      await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest });
     } catch (error) {
       failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
     } finally {
