@@ -148,7 +148,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
+        <section key={step} ref={stepPanelRef} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
           <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
@@ -166,7 +166,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {step === 2 && (
-        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradePaymentTitle">
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradePaymentTitle">
           <h3 id="upgradePaymentTitle">پرداخت و ثبت درخواست</h3>
           <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
           <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
@@ -195,7 +195,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {step === 3 && (
-        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeActivationTitle">
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeActivationTitle">
           <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
