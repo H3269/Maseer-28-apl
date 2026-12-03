@@ -11,6 +11,7 @@ const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const libraryManifest = JSON.parse(await readFile(new URL('../public/content/library.seed.json', import.meta.url), 'utf8'));
 const contentApi = await readFile(new URL('../src/features/content/contentApi.js', import.meta.url), 'utf8');
 const upgradeScreen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
+const buildContentAudit = await readFile(new URL('../scripts/audit-build-protected-content.mjs', import.meta.url), 'utf8');
 const nativeVault = await readFile(new URL('../android-native/src/main/java/ir/maseer28/mobile/Path28OfflineVaultPlugin.java', import.meta.url), 'utf8');
 
 test('offline hydration caches only 34 free topic preview shards and five book previews', () => {
@@ -111,6 +112,9 @@ test('Android offline catalogue sync yields between records and accepts Base64-e
   assert.ok(app.includes('Offline catalogue recovery did not complete'));
   assert.ok(upgradeScreen.includes('syncPremiumCatalogOffline({'));
   assert.ok(upgradeScreen.includes('autoSyncStartedRef.current = true'));
+  assert.ok(buildContentAudit.includes('global 10 percent allocation'));
+  assert.ok(buildContentAudit.includes('index.free_book_page_limits[bookId]'));
+  assert.doesNotMatch(buildContentAudit, /Math\.ceil\(preview\.access\.totalPages \* 0\.1\)/);
   assert.ok(nativeVault.includes('MAX_PLAINTEXT_BYTES = 2 * 1024 * 1024'));
   assert.ok(nativeVault.includes('MAX_ENCRYPTED_BYTES = MAX_PLAINTEXT_BYTES + 16'));
   assert.ok(nativeVault.includes('MAX_RECORD_FILE_BYTES = 3 * 1024 * 1024'));
