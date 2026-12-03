@@ -180,3 +180,97 @@ test('Android installation proof uses the exact newline-delimited message accept
     else globalThis.Capacitor = previous;
   }
 });
+
+test('Android full access reads encrypted bundled catalog and never calls a runtime content API', async () => {
+  const { generateKeyPairSync, sign, randomUUID, webcrypto } = await import('node:crypto');
+  const {
+    createActivationPayload, serializeActivationPayload, encodeActivationCodeV3,
+  } = await import('../src/features/access/activationCode.js');
+  const { refreshAccessState } = await import('../src/features/access/accessService.js');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const publicDer = publicKey.export({ type: 'spki', format: 'der' });
+  const publicKeyBase64Url = publicDer.subarray(publicDer.length - 32).toString('base64url');
+  const installationId = 'a'.repeat(64);
+  const wrappedContentKey = Buffer.alloc(256, 9).toString('base64url');
+  const payload = createActivationPayload({
+    targetId: installationId, codeId: randomUUID(),
+    issuedAt: new Date().toISOString(), wrappedContentKey,
+  });
+  const payloadBytes = Buffer.from(serializeActivationPayload(payload));
+  const activationCode = encodeActivationCodeV3(payloadBytes, sign(null, payloadBytes, privateKey));
+  const storageValues = new Map([['maseer28_signed_activation_v1', activationCode]]);
+  const storage = {
+    getItem: (key) => storageValues.get(key) ?? null,
+    setItem: (key, value) => storageValues.set(key, value),
+    removeItem: (key) => storageValues.delete(key),
+  };
+  let storedRecord = null;
+  let bundleFetches = [];
+  const previous = globalThis.Capacitor;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async getInstallationIdentity() {
+          return { installationId, publicKey: 'ec-public', contentPublicKey: 'rsa-public', secureHardware: true };
+        },
+        async getDecryptedRecord() {
+          if (!storedRecord) throw new Error('offline_record_unavailable');
+          return storedRecord;
+        },
+        async decryptAndStoreEncryptedRecord(input) {
+          storedRecord = {
+            contentId: input.contentId,
+            revision: input.revision,
+            plaintext: JSON.stringify({
+              access: { tier: 'full' },
+              category: { days: [{ day: 1 }, { day: 2 }, { day: 3 }, { day: 4, exercise: 'روز چهارم' }] },
+            }),
+          };
+          return { stored: true };
+        },
+      },
+    },
+  };
+  try {
+    const state = await refreshAccessState({
+      storage, cryptoProvider: webcrypto, publicKey: publicKeyBase64Url,
+    });
+    assert.equal(state.status, 'verified');
+    const records = [
+      { type: 'topic', key: 'anxiety', contentId: 'topic:anxiety', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
+      ...Array.from({ length: 33 }, (_, i) => ({
+        type: 'topic', key: 'topic-' + (i + 2), contentId: 'topic:topic-' + (i + 2),
+        revision: String(i + 1).padStart(64, '0'), file: 'topics/T' + String(i + 2).padStart(2, '0') + '.json.enc',
+      })),
+      ...Array.from({ length: 5 }, (_, i) => ({
+        type: 'book', id: i + 1, contentId: 'book:' + (i + 1),
+        revision: String(i + 50).padStart(64, '0'), file: 'books/book' + (i + 1) + '.json.enc',
+      })),
+    ];
+    const result = await fetchPremiumTopicContent('anxiety', {
+      installationId, activationCode,
+    }, {
+      fetchImpl: async (url) => {
+        bundleFetches.push(String(url));
+        if (String(url).endsWith('/manifest.json')) {
+          return { ok: true, json: async () => ({
+            schema: 1, productId: 'maseer28', records,
+          }) };
+        }
+        return { ok: true, json: async () => ({
+          schema: 1, contentId: 'topic:anxiety', revision: 'a'.repeat(64),
+          iv: 'a'.repeat(16), ciphertext: 'b'.repeat(32),
+        }) };
+      },
+    });
+    assert.equal(result.access.tier, 'full');
+    assert.equal(result.contentRevision, 'a'.repeat(64));
+    assert.equal(bundleFetches.length, 2);
+    assert.ok(bundleFetches.every((url) => url.includes('/content/paid-v1/')));
+    assert.equal(bundleFetches.some((url) => url.includes('/api/')), false);
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+  }
+});
