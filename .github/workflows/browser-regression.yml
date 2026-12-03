@@ -54,6 +54,16 @@ jobs:
       - name: Audit content quality
         run: npm run audit:content-quality
 
+      - name: Build encrypted paid-content fixture for package audit
+        env:
+          PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
+            echo "PAID_CONTENT_ENCRYPTION_KEY repository secret is required."
+            exit 1
+          fi
+          npm run content:build-paid-package
+
       - name: Build test app
         # Preserve full-catalog regression coverage only in this non-deploying CI build.
         run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true VITE_CONTENT_API_URL=http://127.0.0.1:8080 npm run build -- --base=./
