@@ -106,10 +106,8 @@ jobs:
             cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png";
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          styles="android/app/src/main/res/values/styles.xml"
-          if [ -f "$styles" ]; then
-            sed -i 's#<item name="android:windowSplashScreenAnimatedIcon">[^<]*</item>#<item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>#g' "$styles"
-          fi
+          # Keep Android 12+ system splash artwork instead of forcing a transparent
+          # icon, which caused a blank-color flash before the in-app animated splash.
           npx cap sync android
 
       - name: Build installable debug APK
