@@ -18,8 +18,19 @@ try {
   const comparisons = await page.evaluate(async ({ baseURL: appBase, engineFile: optimizedFile }) => {
     const optimized = await import(new URL('assets/' + optimizedFile, appBase).href);
     const baseline = await import(new URL('test-fixtures/readerEngine-baseline.js', appBase).href);
+    // Justification is presentation metadata: it must not alter pagination,
+    // authored text, page count, or the legacy structural layout.
+    const parityShape = (value) => {
+      if (Array.isArray(value)) return value.map(parityShape);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value)
+          .filter(([key]) => key !== 'justifyLine')
+          .map(([key, child]) => [key, parityShape(child)]));
+      }
+      return value;
+    };
     const digest = async (value) => {
-      const bytes = new TextEncoder().encode(JSON.stringify(value));
+      const bytes = new TextEncoder().encode(JSON.stringify(parityShape(value)));
       const hash = await crypto.subtle.digest('SHA-256', bytes);
       return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     };
@@ -88,8 +99,13 @@ try {
         }
         const oldSignature = await digest(oldLayout);
         const newSignature = await digest(newLayout);
+        const justifiedLines = newLayout.pages.flatMap((page) => page.lines || []).filter((line) => line.justifyLine === true);
+        const invalidJustifiedLines = justifiedLines.filter((line) =>
+          line.kind !== 'body' || line.paraEnd === true || String(line.text || '').trim().split(/\\s+/u).length < 4
+        );
         results.push({
           bookId, width: viewport.width, oldPageCount: oldLayout.pageCount, newPageCount: newLayout.pageCount,
+          justifiedLineCount: justifiedLines.length, invalidJustifiedLineCount: invalidJustifiedLines.length,
           baselineMs: { p50: Number(percentile(baselineSamples, 50).toFixed(2)), p95: Number(percentile(baselineSamples, 95).toFixed(2)) },
           optimizedMs: { p50: Number(percentile(optimizedSamples, 50).toFixed(2)), p95: Number(percentile(optimizedSamples, 95).toFixed(2)) },
           oldSignature, newSignature,
@@ -105,7 +121,8 @@ try {
       console.error('Reader layout parity mismatch details:', JSON.stringify({ bookId: result.bookId, width: result.width, differences: result.differences }, null, 2));
     }
     assert.equal(result.newPageCount, result.oldPageCount, 'book ' + result.bookId + ', width ' + result.width + ': page count changed');
-    assert.equal(result.newSignature, result.oldSignature, 'book ' + result.bookId + ', width ' + result.width + ': rendered page structure or text changed');
+    assert.equal(result.newSignature, result.oldSignature, 'book ' + result.bookId + ', width ' + result.width + ': pagination, authored text, or page structure changed');
+    assert.equal(result.invalidJustifiedLineCount, 0, 'book ' + result.bookId + ', width ' + result.width + ': only non-final body lines with at least four words may be justified');
   }
   console.log('PASS: exact reader-layout parity for all five canonical books at mobile and desktop widths (' + comparisons.length + ' comparisons).');
   console.log('Reader layout timing diagnostics (5 measured runs per implementation after warm-up; headless Chromium only):');
