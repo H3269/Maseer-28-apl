@@ -1,6 +1,20 @@
 name: Full Browser Regression (No Deployment)
 
 on:
+  push:
+    branches: [android-foundation]
+    paths:
+      - '.github/workflows/browser-regression.yml'
+      - '.github/workflows/android-debug-apk.yml'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'index.html'
+      - '*.config.*'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
   pull_request:
     branches: [main]
     paths:
