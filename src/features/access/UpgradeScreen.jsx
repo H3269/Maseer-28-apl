@@ -85,9 +85,17 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     }
   }, [access]);
 
+  const [deviceContentPublicKey, setDeviceContentPublicKey] = useState('');
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    getInstallationIdentity().then((identity) => setDeviceContentPublicKey(identity.contentPublicKey || '')).catch(() => setDeviceContentPublicKey(''));
+  }, [isAndroidNative]);
+
   const smsBody = useMemo(() => [
     'درخواست ارتقای مسیر ۲۸',
     `شناسه نصب: ${access.installationId || 'در دسترس نیست'}`,
+    `کلید عمومی دستگاه: ${deviceContentPublicKey || 'در دسترس نیست'}`,
     `مبلغ واریزی: ${UPGRADE_PRICE} تومان`,
     `تاریخ و ساعت واریز: ${paidAt || 'ثبت نشده'}`,
     `چهار رقم آخر کارت مبدأ: ${payerCardLast4 || 'ثبت نشده'}`,
