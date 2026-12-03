@@ -52,7 +52,7 @@ test('Vite never copies full source content into public build output', () => {
 
 test('offline manifests point to free book previews, never full book sources', () => {
   assert.ok(viteConfig.includes('book.file'));
-  assert.ok(viteConfig.includes('path28-free-preview-assets-v2'));
+  assert.ok(viteConfig.includes('path28-offline-paid-assets-v3'));
   assert.equal(libraryManifest.revision, '2026-12-01-secure-content-v2');
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
   assert.equal(serviceWorker.includes('content/books/'), false);
