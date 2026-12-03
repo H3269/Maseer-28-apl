@@ -90,8 +90,13 @@ jobs:
           # Generate an Android adaptive icon from the exact original logo artwork.
           # The foreground is inset into the platform's safe zone; Android applies
           # the launcher-specific rounded/circular mask without altering the logo.
-          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/mipmap-anydpi-v26
-          npx --yes --package=sharp-cli@6.1.0 -- sharp --input "scripts/assets/Logo m24.webp" --output android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png --format png resize 288 288 --fit contain --background "#00000000" extend 72 72 --background "#00000000"
+          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input "scripts/assets/Logo m24.webp" --output android/app/src/main/res/drawable-nodpi/ic_launcher_art.png --format png resize 432 432 --fit contain --background "#ffffff"
+          cat > android/app/src/main/res/drawable/ic_launcher_foreground_inset.xml <<'XML'
+          <inset xmlns:android="http://schemas.android.com/apk/res/android"
+            android:drawable="@drawable/ic_launcher_art"
+            android:inset="16.6667%" />
+          XML
           for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
             density="${spec%%:*}"; pixels="${spec##*:}"; mkdir -p "android/app/src/main/res/mipmap-${density}";
             npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output "android/app/src/main/res/mipmap-${density}/ic_launcher.png" --format png resize "${pixels}" "${pixels}" --fit contain --background "#ffffff";
@@ -105,13 +110,13 @@ jobs:
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
             <background android:drawable="@color/ic_launcher_background" />
-            <foreground android:drawable="@drawable/ic_launcher_foreground" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
           </adaptive-icon>
           XML
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'XML'
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
             <background android:drawable="@color/ic_launcher_background" />
-            <foreground android:drawable="@drawable/ic_launcher_foreground" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
           </adaptive-icon>
           XML
           # Keep Android 12+ system splash artwork instead of forcing a transparent
