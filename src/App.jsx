@@ -474,10 +474,20 @@ function MainApp() {
   function getAccessibleBookVersion(version, bookId = null) {
     if (!version?.content || !Array.isArray(version.content.pages)) return version;
     if (version.content.access?.tier === 'free-preview' || hasFullCatalogAccess()) return version;
-    const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent, bookId, freeAccessPolicy.free.bookPageLimits);
+    const totalPages = Number(version.content.access?.totalPages) || version.content.pages.length;
+    const freePageLimit = getFreeBookPageLimit(totalPages, freeAccessPolicy.freePercent, bookId, freeAccessPolicy.free.bookPageLimits);
     return {
       ...version,
-      content: { ...version.content, pages: version.content.pages.slice(0, freePageLimit) },
+      content: {
+        ...version.content,
+        pages: version.content.pages.slice(0, freePageLimit),
+        access: {
+          ...version.content.access,
+          tier: 'free-preview',
+          totalPages,
+          accessiblePages: freePageLimit,
+        },
+      },
     };
   }
 
@@ -539,6 +549,26 @@ function MainApp() {
     }
     return loadedPremiumBook;
   }
+
+  // If activation finishes while a free preview is already open, replace that
+  // reader's clipped seed version with the decrypted full book immediately.
+  useEffect(() => {
+    const current = readerState;
+    const legacyId = Number(current?.book?.legacyId);
+    if (!current || legacyId < 1 || legacyId > 5
+      || current.version?.content?.access?.tier !== 'free-preview'
+      || !hasFullCatalogAccess()) return undefined;
+    let active = true;
+    loadBookContent(current.book).then(({ book: readyBook, version }) => {
+      if (!active || version?.content?.access?.tier !== 'full') return;
+      setReaderState((previous) => previous?.book?.id === current.book.id
+        ? { ...previous, book: readyBook, version }
+        : previous);
+    }).catch((error) => {
+      console.error('Full offline book could not replace its free preview', error);
+    });
+    return () => { active = false; };
+  }, [readerState, offlineCatalogRevision, accessSnapshot]);
 
   function requestUpgrade() {
     setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
@@ -1188,7 +1218,7 @@ function navigate(next) {
   if (screen === 'bookReader' && readerState) {
     // The immersive reader hides only the bottom navigation; the global assistant stays present.
     return <>
-      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && !hasFullCatalogAccess()} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
+      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && (!hasFullCatalogAccess() || readerState.version?.content?.access?.tier === 'free-preview')} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
       {onboardingComplete && !assistantLauncherLoaded && <button type="button" className="globalAssistantLauncher" onClick={openAssistantLauncher} aria-label="باز کردن دستیار مسیر۲۸" aria-haspopup="dialog"><AppIcon name="message" size={20} /><span>دستیار</span></button>}
       {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
         initialOpen={assistantLauncherOpenRequested}
