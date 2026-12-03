@@ -15,6 +15,7 @@ jobs:
     env:
       ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
       PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
     steps:
       - name: Checkout Android work branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -62,7 +63,23 @@ jobs:
             echo "Required repository Actions secrets are missing."
             exit 1
           fi
-          printf '%s' "$ACTIVATION_PRIVATE_KEY_PEM" > "$RUNNER_TEMP/activation-private.pem"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createPrivateKey, createPublicKey } from 'node:crypto';
+          const raw = String(process.env.ACTIVATION_PRIVATE_KEY_PEM || '').trim();
+          const pem = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/^["']|["']$/g, '');
+          let privateKey;
+          try {
+            privateKey = createPrivateKey(pem);
+          } catch {
+            throw new Error('activation_private_key_secret_is_not_valid_pkcs8_pem; restore the exact contents of ACTIVATION_PRIVATE_KEY_PEM.txt with PEM line breaks');
+          }
+          if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('activation_private_key_must_be_ed25519');
+          const expectedPublic = String(process.env.VITE_ACTIVATION_PUBLIC_KEY || '').trim();
+          const actualPublic = createPublicKey(privateKey).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+          if (!expectedPublic || actualPublic !== expectedPublic) throw new Error('activation_private_key_does_not_match_VITE_ACTIVATION_PUBLIC_KEY_repository_variable');
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/activation-private.pem', pem, { mode: 0o600 });
+          NODE
           chmod 600 "$RUNNER_TEMP/activation-private.pem"
           EXPIRY_ARG=""
           if [ -n "${EXPIRES_AT:-}" ]; then EXPIRY_ARG="--expires-at=$EXPIRES_AT"; fi
