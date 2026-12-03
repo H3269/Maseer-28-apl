@@ -6,7 +6,7 @@ import {
   activateAccessCode,
   refreshAccessState,
 } from '../src/features/access/accessService.js';
-import { createActivationPayload, serializeActivationPayload } from '../src/features/access/activationCode.js';
+import { createActivationPayload, serializeActivationPayload, encodeActivationCodeV3 } from '../src/features/access/activationCode.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const der = publicKey.export({ type: 'spki', format: 'der' });
@@ -77,4 +77,79 @@ test('activation stores only a verified signed code', async () => {
   const bad = await activateAccessCode('not-a-valid-code', { storage, cryptoProvider: webcrypto, publicKey: publicKeyBase64Url });
   assert.equal(bad.valid, false);
   assert.equal(storage.getItem(ACTIVATION_STORAGE_KEY), goodCode);
+});
+
+test('Android refuses legacy signed codes without the device-wrapped offline content key', async () => {
+  const previous = globalThis.Capacitor;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async getInstallationIdentity() {
+          return {
+            installationId: 'a'.repeat(64),
+            publicKey: 'device-signing-key',
+            contentPublicKey: 'device-content-key',
+            secureHardware: true,
+          };
+        },
+      },
+    },
+  };
+  try {
+    const storage = makeStorage({
+      [ACTIVATION_STORAGE_KEY]: issueCode({ target: 'a'.repeat(64) }),
+    });
+    const state = await refreshAccessState({
+      storage, cryptoProvider: webcrypto, publicKey: publicKeyBase64Url,
+    });
+    assert.equal(state.status, 'unverified');
+    assert.equal(state.reason, 'activation_requires_update');
+    const result = await activateAccessCode(issueCode({ target: 'a'.repeat(64) }), {
+      storage: makeStorage(), cryptoProvider: webcrypto, publicKey: publicKeyBase64Url,
+    });
+    assert.equal(result.valid, false);
+    assert.equal(result.reason, 'activation_requires_update');
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+  }
+});
+
+test('Android accepts a signed activation code containing the wrapped offline content key', async () => {
+  const previous = globalThis.Capacitor;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async getInstallationIdentity() {
+          return {
+            installationId: 'a'.repeat(64),
+            publicKey: 'device-signing-key',
+            contentPublicKey: 'device-content-key',
+            secureHardware: true,
+          };
+        },
+      },
+    },
+  };
+  try {
+    const wrappedContentKey = Buffer.alloc(256, 3).toString('base64url');
+    const payload = createActivationPayload({
+      targetId: 'a'.repeat(64), codeId: randomUUID(),
+      issuedAt: new Date().toISOString(), wrappedContentKey,
+    });
+    const bytes = Buffer.from(serializeActivationPayload(payload));
+    const code = encodeActivationCodeV3(bytes, sign(null, bytes, privateKey));
+    const storage = makeStorage();
+    const result = await activateAccessCode(code, {
+      storage, cryptoProvider: webcrypto, publicKey: publicKeyBase64Url,
+    });
+    assert.equal(result.valid, true);
+    assert.equal(result.entitlement.wrappedContentKey, wrappedContentKey);
+    assert.equal(storage.getItem(ACTIVATION_STORAGE_KEY), code);
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+  }
 });
