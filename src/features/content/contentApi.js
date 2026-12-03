@@ -9,7 +9,6 @@ import { SHARED_DAILY_ASSISTANT_TOPIC_NAMES } from '../assistant/sharedDailyAssi
 import { createRuntimeContentRepository } from './runtimeContentRepository.js';
 
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
-const freeRuntimeContentRepository = createRuntimeContentRepository({ baseUrl: '/' });
 
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
   if (testFullAccess) {
