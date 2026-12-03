@@ -50,13 +50,29 @@ for (const topic of index.topics) {
 }
 const library = readJson('public/content/library.seed.json');
 if (library.books?.length !== 5) fail('five-book manifest missing.');
+const bookFiles = library.books.map((book) => readJson(`public/content/books/book${book.legacyId}.json`));
+const totalBookPages = bookFiles.reduce((sum, book) => sum + book.pages.length, 0);
+const totalContentUnits = (index.topics.length * 28) + totalBookPages;
+const freeTopicUnits = index.topics.length * index.free_days_per_topic;
+const freeBookUnits = index.free_book_page_limits && typeof index.free_book_page_limits === 'object'
+  ? Object.values(index.free_book_page_limits).reduce((sum, count) => sum + Number(count || 0), 0)
+  : -1;
+if (Object.keys(index.free_book_page_limits || {}).sort().join(',') !== '1,2,3,4,5'
+  || !Object.values(index.free_book_page_limits).every((count) => Number.isInteger(count) && count >= 0)
+  || index.total_content_units !== totalContentUnits
+  || index.free_content_units !== Math.ceil(totalContentUnits * index.free_percent / 100)
+  || freeTopicUnits + freeBookUnits !== index.free_content_units) {
+  fail('global 10 percent allocation does not match the complete topic-day and book-page inventory.');
+}
 for (const book of library.books) {
-  if (!/^content\/free-preview\/books\/book[1-5]\.json$/.test(book.file || '')) fail(`unsafe book manifest path: ${book.file}`);
+  if (!/^content\\/free-preview\\/books\\/book[1-5]\\.json$/.test(book.file || '')) fail(`unsafe book manifest path: ${book.file}`);
   const preview = JSON.parse(fs.readFileSync(path.join(dist, book.file), 'utf8'));
+  const bookId = Number(book.legacyId);
+  const expectedPages = Number(index.free_book_page_limits[bookId]);
   if (preview.access?.tier !== 'free-preview' || !Array.isArray(preview.pages)
     || preview.access.accessiblePages !== preview.pages.length
-    || preview.pages.length !== Math.max(1, Math.ceil(preview.access.totalPages * 0.1))) {
-    fail(`book preview is not exactly the configured 10 percent: ${book.id}`);
+    || preview.pages.length !== expectedPages) {
+    fail(`book preview does not match the global 10 percent allocation: ${book.id}`);
   }
 }
 const paidManifestPath = path.join(dist, 'content/paid-v1/manifest.json');
@@ -130,7 +146,6 @@ for (const [topicKey, category] of Object.entries(merged.categories || {})) {
     }
   }
 }
-const bookFiles = library.books.map((book) => readJson(`public/content/books/book${book.legacyId}.json`));
 for (let index = 0; index < bookFiles.length; index += 1) {
   const full = bookFiles[index];
   const previewCount = Math.max(1, Math.ceil(full.pages.length * 0.1));
