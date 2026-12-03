@@ -139,7 +139,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       });
       setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
       try {
-        globalThis.localStorage?.setItem('maseer28_offline_catalog_ready_v1:' + currentAccess.installationId, '39');
+        globalThis.localStorage?.setItem('maseer28_offline_catalog_ready_v2:' + currentAccess.installationId, '39');
       } catch { /* the encrypted vault remains authoritative */ }
       setMessage('تمام محتوای ۳۴ موضوع و پنج کتاب روی همین دستگاه به‌صورت رمز‌شده ذخیره شد و برای استفاده آفلاین آماده است.');
     } catch (error) {
@@ -155,7 +155,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   useEffect(() => {
     if (!isAndroidNative || access.status !== 'verified' || autoSyncStartedRef.current) return;
-    const readyKey = 'maseer28_offline_catalog_ready_v1:' + access.installationId;
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + access.installationId;
     try {
       if (globalThis.localStorage?.getItem(readyKey) === '39') return;
     } catch { /* attempt the sync rather than treating storage errors as readiness */ }
