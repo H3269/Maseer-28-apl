@@ -53,9 +53,16 @@ test('daily reading recommendations are limited independently to the first three
 test('full entitlement bypasses each category gate while invalid policies fail closed', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
   const entitlement = { productId: 'maseer28', level: 'full', status: 'active' };
-  assert.equal(canAccessResource({
-    policy, entitlement, resource: { type: 'book-page', bookId: 5, pageNumber: 1000, pageCount: 1000 },
-  }).allowed, true);
+  const paidResources = [
+    { type: 'topic-day', topicKey: topicKeys[0], day: 28 },
+    { type: 'assistant-day', topicKey: topicKeys[0], day: 28 },
+    { type: 'reading-recommendation-day', topicKey: topicKeys[0], day: 28 },
+    { type: 'book', bookId: 5 },
+    { type: 'book-page', bookId: 5, pageNumber: 1000, pageCount: 1000 },
+  ];
+  for (const resource of paidResources) {
+    assert.equal(canAccessResource({ policy, entitlement, resource }).allowed, true, resource.type);
+  }
   assert.equal(validateAccessPolicy({ ...policy, version: 1 }).valid, false);
 });
 
