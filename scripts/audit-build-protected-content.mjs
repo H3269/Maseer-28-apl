@@ -59,8 +59,43 @@ for (const book of library.books) {
     fail(`book preview is not exactly the configured 10 percent: ${book.id}`);
   }
 }
+const paidManifestPath = path.join(dist, 'content/paid-v1/manifest.json');
+if (!fs.existsSync(paidManifestPath)) fail('encrypted paid-content manifest is missing from the APK build.');
+const paidManifest = JSON.parse(fs.readFileSync(paidManifestPath, 'utf8'));
+if (paidManifest.schema !== 1 || paidManifest.productId !== 'maseer28'
+  || paidManifest.encryption !== 'AES-256-GCM'
+  || paidManifest.keyEnvelope !== 'RSA-2048-OAEP-SHA256'
+  || !Array.isArray(paidManifest.records) || paidManifest.records.length !== 39) {
+  fail('encrypted paid-content manifest has an invalid schema or inventory.');
+}
+const paidIds = new Set();
+for (const item of paidManifest.records) {
+  if (!item || typeof item.contentId !== 'string' || paidIds.has(item.contentId)
+    || typeof item.revision !== 'string' || !/^[a-f0-9]{64}$/.test(item.revision)
+    || typeof item.file !== 'string'
+    || !/^(?:topics\/T(?:0[1-9]|[12][0-9]|3[0-4])\.json\.enc|books\/book[1-5]\.json\.enc)$/.test(item.file)) {
+    fail('encrypted paid-content manifest contains an invalid record.');
+  }
+  paidIds.add(item.contentId);
+  const encryptedPath = path.join(dist, 'content/paid-v1', item.file);
+  if (!fs.existsSync(encryptedPath)) fail('encrypted paid-content record is missing: ' + item.contentId);
+  const encrypted = JSON.parse(fs.readFileSync(encryptedPath, 'utf8'));
+  if (encrypted.schema !== 1 || encrypted.contentId !== item.contentId
+    || encrypted.revision !== item.revision || typeof encrypted.iv !== 'string'
+    || typeof encrypted.ciphertext !== 'string' || encrypted.ciphertext.length < 24) {
+    fail('encrypted paid-content record metadata is invalid: ' + item.contentId);
+  }
+}
+if (paidManifest.records.filter((item) => item.type === 'topic').length !== 34
+  || paidManifest.records.filter((item) => item.type === 'book').length !== 5) {
+  fail('encrypted paid-content inventory must contain 34 topics and five books.');
+}
 const assetManifest = JSON.parse(fs.readFileSync(path.join(dist, 'offline-assets.json'), 'utf8'));
 if (assetManifest.schema !== 2 || !Array.isArray(assetManifest.files)) fail('offline asset manifest is not the safe-preview schema.');
+for (const item of paidManifest.records) {
+  const expected = 'content/paid-v1/' + item.file;
+  if (!assetManifest.files.includes(expected)) fail('offline asset manifest omits encrypted paid content: ' + item.contentId);
+}
 for (const file of assetManifest.files) {
   if (forbiddenPathPatterns.some((pattern) => pattern.test(file))) fail(`offline manifest references private content: ${file}`);
 }
