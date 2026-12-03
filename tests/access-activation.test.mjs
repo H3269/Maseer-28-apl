@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constants, generateKeyPairSync, privateDecrypt, publicEncrypt, sign, randomUUID, webcrypto } from 'node:crypto';
+import { constants, createHash, generateKeyPairSync, privateDecrypt, sign, randomUUID, webcrypto } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
@@ -10,6 +10,7 @@ import {
   encodeActivationCodeV3,
   getOrCreateInstallationId,
 } from '../src/features/access/activationCode.js';
+import { wrapContentKeyForDevice } from '../scripts/device-content-key-envelope.mjs';
 import {
   canAccessResource,
   validateAccessPolicy,
@@ -158,11 +159,7 @@ test('p28a3 signed entitlement carries a valid-size device-wrapped content key',
   const targetId = 'a'.repeat(64);
   const device = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const rawContentKey = Buffer.alloc(32, 7);
-  const wrappedContentKey = publicEncrypt({
-    key: device.publicKey,
-    padding: constants.RSA_PKCS1_OAEP_PADDING,
-    oaepHash: 'sha256',
-  }, rawContentKey).toString('base64url');
+  const wrappedContentKey = wrapContentKeyForDevice(device.publicKey, rawContentKey);
   const payload = createActivationPayload({
     targetId, codeId: randomUUID(), issuedAt: new Date().toISOString(), wrappedContentKey,
   });
@@ -173,12 +170,29 @@ test('p28a3 signed entitlement carries a valid-size device-wrapped content key',
   });
   assert.equal(result.valid, true);
   assert.equal(result.entitlement.wrappedContentKey, wrappedContentKey);
-  const unwrapped = privateDecrypt({
+  const encodedMessage = privateDecrypt({
     key: device.privateKey,
-    padding: constants.RSA_PKCS1_OAEP_PADDING,
-    oaepHash: 'sha256',
+    padding: constants.RSA_NO_PADDING,
   }, Buffer.from(result.entitlement.wrappedContentKey, 'base64url'));
-  assert.deepEqual(unwrapped, rawContentKey);
+  assert.equal(encodedMessage[0], 0);
+  const maskedSeed = encodedMessage.subarray(1, 33);
+  const maskedDb = encodedMessage.subarray(33);
+  const mgf1 = (seed, length) => {
+    const blocks = [];
+    for (let counter = 0; Buffer.concat(blocks).length < length; counter += 1) {
+      const c = Buffer.alloc(4); c.writeUInt32BE(counter);
+      blocks.push(createHash('sha1').update(seed).update(c).digest());
+    }
+    return Buffer.concat(blocks).subarray(0, length);
+  };
+  const seedMask = mgf1(maskedDb, 32);
+  const seed = Buffer.from(maskedSeed.map((value, index) => value ^ seedMask[index]));
+  const dbMask = mgf1(seed, maskedDb.length);
+  const db = Buffer.from(maskedDb.map((value, index) => value ^ dbMask[index]));
+  assert.deepEqual(db.subarray(0, 32), createHash('sha256').digest());
+  const delimiter = db.indexOf(1, 32);
+  assert.ok(delimiter > 32);
+  assert.deepEqual(db.subarray(delimiter + 1), rawContentKey);
   assert.equal(normalizeActivationCodeInput(code.toUpperCase()).startsWith('p28a3.'), true);
 });
 
