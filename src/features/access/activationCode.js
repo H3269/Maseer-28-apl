@@ -2,6 +2,7 @@ import { ACCESS_PRODUCT_ID } from './accessPolicy.js';
 
 const LEGACY_CODE_PREFIX='p28a1';
 const CURRENT_CODE_PREFIX='p28a2';
+const ENVELOPE_CODE_PREFIX='p28a3';
 const BASE32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const MAX_CODE_LENGTH = 4096;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -27,21 +28,24 @@ function b32d(value){if(typeof value!=='string'||!/^[A-Z2-7]+$/i.test(value))thr
 const KEYMAP=new Map(Array.from('ضصثقفغعهخحجچشسیبلاتنمکگظطزرذدئو').map((c,i)=>[c,"qwertyuiop[]asdfghjkl;'zxcvbnm,"[i]]));
 export function normalizeActivationCodeInput(value){let t=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});t=Array.from(t,c=>KEYMAP.get(c)||c).join('');const a=t.split('.');if(a.length===3&&a[0].toLowerCase()===LEGACY_CODE_PREFIX)return[LEGACY_CODE_PREFIX,a[1],a[2]].join('.');if(a.length===3&&a[0].toLowerCase()===CURRENT_CODE_PREFIX)return[CURRENT_CODE_PREFIX,a[1].replace(/[\s-]/g,'').toUpperCase(),a[2].replace(/[\s-]/g,'').toUpperCase()].join('.');return t.replace(/\s+/g,'');}
 export function encodeActivationCodeV2(payload,signature){return `${CURRENT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
+export function encodeActivationCodeV3(payload,signature){return `${ENVELOPE_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 function stablePayload(payload) {
   // Fixed property order is part of the signing format. Do not alphabetise or
   // otherwise transform this JSON after the signature has been generated.
-  return JSON.stringify({
-    version: 1,
+  const base = {
+    version: payload.version === 2 ? 2 : 1,
     productId: ACCESS_PRODUCT_ID,
     level: 'full',
     targetId: payload.targetId,
     codeId: payload.codeId,
     issuedAt: payload.issuedAt,
     expiresAt: payload.expiresAt ?? null,
-  });
+  };
+  if (payload.version === 2) base.wrappedContentKey = payload.wrappedContentKey;
+  return JSON.stringify(base);
 }
 
-export function createActivationPayload({ targetId, codeId, issuedAt, expiresAt = null }) {
+export function createActivationPayload({ targetId, codeId, issuedAt, expiresAt = null, wrappedContentKey = null }) {
   if (typeof targetId !== 'string' || targetId.trim().length < 8 || targetId.length > 128) {
     throw new TypeError('invalid_target_id');
   }
@@ -58,14 +62,18 @@ export function createActivationPayload({ targetId, codeId, issuedAt, expiresAt 
     }
     expiry = parsed.toISOString();
   }
+  if (wrappedContentKey !== null && (typeof wrappedContentKey !== 'string' || !/^[A-Za-z0-9_-]{342}$/.test(wrappedContentKey))) {
+    throw new TypeError('invalid_wrapped_content_key');
+  }
   return {
-    version: 1,
+    version: wrappedContentKey ? 2 : 1,
     productId: ACCESS_PRODUCT_ID,
     level: 'full',
     targetId: targetId.trim(),
     codeId: codeId.toLowerCase(),
     issuedAt: issued.toISOString(),
     expiresAt: expiry,
+    ...(wrappedContentKey ? { wrappedContentKey } : {}),
   };
 }
 
@@ -88,19 +96,22 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
     const parts=normalizeActivationCodeInput(code).split('.');
     if(parts.length!==3)return fail('invalid_code_format');
     const isV2=parts[0]===CURRENT_CODE_PREFIX;
-    if(!isV2&&parts[0]!==LEGACY_CODE_PREFIX)return fail('invalid_code_format');
-    const payloadBytes=isV2?b32d(parts[1]):base64UrlToBytes(parts[1]);
-    const signatureBytes=isV2?b32d(parts[2]):base64UrlToBytes(parts[2]);
+    const isV3=parts[0]===ENVELOPE_CODE_PREFIX;
+    if(!isV2&&!isV3&&parts[0]!==LEGACY_CODE_PREFIX)return fail('invalid_code_format');
+    const payloadBytes=(isV2||isV3)?b32d(parts[1]):base64UrlToBytes(parts[1]);
+    const signatureBytes=(isV2||isV3)?b32d(parts[2]):base64UrlToBytes(parts[2]);
     if (signatureBytes.length !== 64) return fail('invalid_signature');
     const payloadText = new TextDecoder().decode(payloadBytes);
     const payload = JSON.parse(payloadText);
     const canonical = stablePayload(payload);
     if (canonical !== payloadText) return fail('non_canonical_payload');
 
-    if (payload.version !== 1 || payload.productId !== ACCESS_PRODUCT_ID || payload.level !== 'full') {
+    if (payload.version !== (isV3 ? 2 : 1) || payload.productId !== ACCESS_PRODUCT_ID || payload.level !== 'full') {
       return fail('wrong_product_or_entitlement');
     }
     if (payload.targetId !== targetId.trim()) return fail('wrong_target');
+    if (isV3 && (typeof payload.wrappedContentKey !== 'string' || !/^[A-Za-z0-9_-]{342}$/.test(payload.wrappedContentKey))) return fail('invalid_content_key_envelope');
+    if (!isV3 && Object.hasOwn(payload, 'wrappedContentKey')) return fail('invalid_content_key_envelope');
     if (typeof payload.codeId !== 'string' || !/^[a-f0-9-]{16,64}$/i.test(payload.codeId)) {
       return fail('invalid_code_id');
     }
@@ -133,6 +144,7 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
         targetId: payload.targetId,
         issuedAt: payload.issuedAt,
         expiresAt: payload.expiresAt,
+        wrappedContentKey: isV3 ? payload.wrappedContentKey : null,
       },
     };
   } catch {
