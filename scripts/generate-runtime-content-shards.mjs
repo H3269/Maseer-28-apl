@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
+import { buildGlobalFreeBookPageLimits, DEFAULT_BOOK_PAGE_COUNTS } from '../src/features/access/accessPolicy.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (relativePath) => JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8'));
@@ -12,22 +13,24 @@ const writeJson = (filePath, value) => {
 const FREE_PERCENT = 10;
 const FREE_DAYS = 3;
 
-function freeBookPreview(book, freePercent = FREE_PERCENT) {
+function freeBookPreview(book, freePercent = FREE_PERCENT, accessiblePages = null) {
   if (!book || !Array.isArray(book.pages) || book.pages.length < 1) {
     throw new Error('Book preview generation requires a non-empty pages array.');
   }
   const totalPages = book.pages.length;
-  const accessiblePages = Math.max(1, Math.min(totalPages, Math.ceil(totalPages * freePercent / 100)));
+  const pageLimit = Number.isInteger(accessiblePages)
+    ? Math.max(0, Math.min(totalPages, accessiblePages))
+    : Math.max(1, Math.min(totalPages, Math.ceil(totalPages * freePercent / 100)));
   return {
     ...book,
-    pages: book.pages.slice(0, accessiblePages),
+    pages: book.pages.slice(0, pageLimit),
     chapters: (Array.isArray(book.chapters) ? book.chapters : [])
-      .filter((chapter) => Number(chapter.page) <= accessiblePages),
+      .filter((chapter) => Number(chapter.page) <= pageLimit),
     access: {
       tier: 'free-preview',
       freePercent,
       totalPages,
-      accessiblePages,
+      accessiblePages: pageLimit,
     },
   };
 }
@@ -99,23 +102,35 @@ export function buildRuntimeContentArtifacts({
     access_policy_version: 2,
     free_percent: freePercent,
     free_days_per_topic: FREE_DAYS,
+    free_book_page_limits: globalFreeAllocation.bookPageLimits,
+    free_content_units: globalFreeAllocation.freeContentUnits,
+    total_content_units: globalFreeAllocation.totalContentUnits,
     metadata,
     topics,
   };
 
+  const actualBookPageCounts = books.length
+    ? Object.fromEntries(books.map((entry) => [String(Number(entry?.legacyId)), Number(entry?.content?.pages?.length || 0)]))
+    : DEFAULT_BOOK_PAGE_COUNTS;
+  const globalFreeAllocation = buildGlobalFreeBookPageLimits({
+    topicCount: topicsRegistry.topics.length,
+    dayCount: EXPECTED_DAYS_PER_TOPIC,
+    bookPageCounts: actualBookPageCounts,
+    freePercent,
+  });
   const bookPreviews = new Map();
   for (const entry of books) {
     const id = Number(entry?.legacyId);
     if (!Number.isInteger(id) || id < 1 || id > 5 || !entry?.content) {
       throw new Error('Book preview inventory must contain books 1 through 5.');
     }
-    bookPreviews.set(`book${id}.json`, freeBookPreview(entry.content, freePercent));
+    bookPreviews.set(`book${id}.json`, freeBookPreview(entry.content, freePercent, globalFreeAllocation.bookPageLimits[id]));
   }
   if (books.length && bookPreviews.size !== 5) {
     throw new Error(`Expected five unique book previews; found ${bookPreviews.size}.`);
   }
 
-  return { index, topicFiles, bookPreviews, freePercent };
+  return { index, topicFiles, bookPreviews, freePercent, globalFreeAllocation };
 }
 
 export function writeRuntimeContentArtifacts(
