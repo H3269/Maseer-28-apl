@@ -1139,23 +1139,6 @@ function navigate(next) {
   );
 
   const onboardingComplete = Boolean(userProfile && hasCompletedOnboarding);
-
-  if (screen === 'bookReader' && readerState) {
-    // The immersive reader is the only app screen without the global bottom navigation.
-    return <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>;
-  }
-
-  // Navigation becomes available only after the first profile and baseline
-  // assessment are complete, then remains independent of the active journey.
-  const navVisible = onboardingComplete;
-  // Keep the existing day/library behavior; expose page help during onboarding only.
-  const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
-  const assistantAccessAllowed = (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
-    || (screen === 'day'
-      ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
-      : screen === 'books'
-        ? hasResourceAccess({ type: 'book', bookId: 1 })
-        : false);
   const openAssistantLauncher = async () => {
     if (assistantLauncherLoaded) {
       setAssistantLauncherOpenRequested(true);
@@ -1170,6 +1153,35 @@ function navigate(next) {
       setAssistantLauncherLoaded(false);
     }
   };
+
+  if (screen === 'bookReader' && readerState) {
+    // The immersive reader hides only the bottom navigation; the global assistant stays present.
+    return <>
+      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
+      {onboardingComplete && !assistantLauncherLoaded && <button type="button" className="globalAssistantLauncher" onClick={openAssistantLauncher} aria-label="باز کردن دستیار مسیر۲۸" aria-haspopup="dialog"><AppIcon name="message" size={20} /><span>دستیار</span></button>}
+      {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
+        initialOpen={assistantLauncherOpenRequested}
+        screen={screen}
+        visible={onboardingComplete}
+        accessAllowed={hasFullCatalogAccess()}
+        accessCredentials={{ installationId: accessSnapshot.installationId, activationCode: getStoredActivationCode() }}
+        testFullAccess={APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true'}
+        onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
+      /></Suspense>}
+    </>;
+  }
+
+  // Navigation becomes available only after the first profile and baseline
+  // assessment are complete, then remains independent of the active journey.
+  const navVisible = onboardingComplete;
+  // Keep the existing day/library behavior; expose page help during onboarding only.
+  const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
+  const assistantAccessAllowed = (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
+    || (screen === 'day'
+      ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
+      : screen === 'books'
+        ? hasResourceAccess({ type: 'book', bookId: 1 })
+        : false);
   const archiveEntries = journey.archive || [];
   const currentPathAlreadyArchived = Boolean(journey.pathId) && archiveEntries.some((item) => item.pathId === journey.pathId);
   const resultBookRec = journey.daily?.[resultDay || currentDay]?.bookRec || null;
