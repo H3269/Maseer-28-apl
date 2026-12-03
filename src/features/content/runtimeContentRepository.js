@@ -23,6 +23,11 @@ function assertTopicCategory(category, topicKey) {
 function validateIndex(index) {
   if (!index || index.schema_version !== '1.0.0' || index.access_policy_version !== 2
     || index.free_percent !== 10 || index.free_days_per_topic !== 3
+    || !index.free_book_page_limits || typeof index.free_book_page_limits !== 'object'
+    || Object.keys(index.free_book_page_limits).length !== 5
+    || !Object.values(index.free_book_page_limits).every((count) => Number.isInteger(count) && count >= 0)
+    || !Number.isInteger(index.free_content_units) || !Number.isInteger(index.total_content_units)
+    || index.free_content_units !== Math.ceil(index.total_content_units * index.free_percent / 100)
     || !Array.isArray(index.topics) || index.topics.length !== EXPECTED_TOPIC_COUNT) {
     throw new Error('فهرست محتوای برنامه معتبر نیست.');
   }
