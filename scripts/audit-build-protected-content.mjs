@@ -53,6 +53,7 @@ if (library.books?.length !== 5) fail('five-book manifest missing.');
 const bookFiles = library.books.map((book) => readJson(`public/content/books/book${book.legacyId}.json`));
 const totalBookPages = bookFiles.reduce((sum, book) => sum + book.pages.length, 0);
 const totalContentUnits = (index.topics.length * 28) + totalBookPages;
+const globalBookPageLimits = index.free_book_page_limits || {};
 const freeTopicUnits = index.topics.length * index.free_days_per_topic;
 const freeBookUnits = index.free_book_page_limits && typeof index.free_book_page_limits === 'object'
   ? Object.values(index.free_book_page_limits).reduce((sum, count) => sum + Number(count || 0), 0)
@@ -149,7 +150,7 @@ for (const [topicKey, category] of Object.entries(merged.categories || {})) {
 for (let index = 0; index < bookFiles.length; index += 1) {
   const full = bookFiles[index];
   const bookId = Number(library.books[index].legacyId);
-  const previewCount = Number(index.free_book_page_limits[bookId]);
+  const previewCount = Number(globalBookPageLimits[bookId]);
   const nextPageText = (full.pages[previewCount]?.blocks || []).map((block) => block.text || '').join(' ').trim();
   if (nextPageText.length >= 40 && bundledText.includes(nextPageText)) {
     fail(`paid book page text leaked into the build: book ${index + 1}`);
