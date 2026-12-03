@@ -18,6 +18,7 @@ test('native Android identity comes from the registered Keystore plugin', async 
           return {
             installationId: 'a'.repeat(64),
             publicKey: 'encoded-public-key',
+            contentPublicKey: 'encoded-rsa-content-public-key',
             secureHardware: false,
           };
         },
@@ -27,6 +28,7 @@ test('native Android identity comes from the registered Keystore plugin', async 
   const identity = await getInstallationIdentity();
   assert.equal(identity.installationId, 'a'.repeat(64));
   assert.equal(identity.publicKey, 'encoded-public-key');
+  assert.equal(identity.contentPublicKey, 'encoded-rsa-content-public-key');
   assert.equal(identity.secureHardware, false);
 });
 
