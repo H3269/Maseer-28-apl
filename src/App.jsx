@@ -1166,7 +1166,7 @@ function navigate(next) {
   if (screen === 'bookReader' && readerState) {
     // The immersive reader hides only the bottom navigation; the global assistant stays present.
     return <>
-      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
+      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && !hasFullCatalogAccess()} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
       {onboardingComplete && !assistantLauncherLoaded && <button type="button" className="globalAssistantLauncher" onClick={openAssistantLauncher} aria-label="باز کردن دستیار مسیر۲۸" aria-haspopup="dialog"><AppIcon name="message" size={20} /><span>دستیار</span></button>}
       {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
         initialOpen={assistantLauncherOpenRequested}
