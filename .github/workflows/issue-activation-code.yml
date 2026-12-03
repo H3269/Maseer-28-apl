@@ -93,11 +93,7 @@ jobs:
           mkdir -p delivery
           cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
           rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"
-          printf '%s\\n' \\
-            'The code is bound to the supplied installation ID and contains its wrapped offline content key.' \\
-            'Leave expiry blank for permanent access.' \\
-            "Download the short-lived artifact and send the code only to the same user's verified support number." \\
-            > delivery/README.txt
+          printf '%s\n' 'The code is bound to the supplied installation ID and contains its wrapped offline content key.' 'Leave expiry blank for permanent access.' "Download the short-lived artifact and send the code only to the same user's verified support number." > delivery/README.txt
 
       - name: Upload short-lived activation code artifact
         if: steps.request.outputs.valid == 'true'
