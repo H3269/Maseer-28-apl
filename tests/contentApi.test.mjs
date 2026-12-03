@@ -185,6 +185,8 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
   let storedRecord = null;
   let bundleFetches = [];
   const previous = globalThis.Capacitor;
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = storage;
   globalThis.Capacitor = {
     isNativePlatform: () => true,
     Plugins: {
@@ -252,6 +254,8 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
   } finally {
     if (previous === undefined) delete globalThis.Capacitor;
     else globalThis.Capacitor = previous;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
     await refreshAccessState({
       storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
       cryptoProvider: webcrypto,
