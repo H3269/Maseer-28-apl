@@ -12,6 +12,7 @@ const writeJson = (filePath, value) => {
 };
 const FREE_PERCENT = 10;
 const FREE_DAYS = 3;
+const EXPECTED_DAYS_PER_TOPIC = 28;
 
 function freeBookPreview(book, freePercent = FREE_PERCENT, accessiblePages = null) {
   if (!book || !Array.isArray(book.pages) || book.pages.length < 1) {
