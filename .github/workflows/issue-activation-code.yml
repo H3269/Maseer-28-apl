@@ -1,0 +1,76 @@
+name: Issue Manual Android Activation Code
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: 64-character installation ID from the user's upgrade SMS
+        required: true
+        type: string
+      content_public_key:
+        description: Device content public key from the user's upgrade SMS
+        required: true
+        type: string
+      expires_at:
+        description: Optional ISO expiry date; leave blank for permanent access
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  issue-code:
+    runs-on: ubuntu-latest
+    env:
+      ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
+      PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: android-foundation
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+
+      - name: Generate installation-bound permanent activation code
+        env:
+          TARGET_ID: ${{ inputs.target_id }}
+          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
+          EXPIRES_AT: ${{ inputs.expires_at }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
+            echo "Required repository Actions secrets are missing."
+            exit 1
+          fi
+          if ! printf '%s' "$TARGET_ID" | grep -Eq '^[a-fA-F0-9]{64}$'; then
+            echo "Installation ID must contain exactly 64 hexadecimal characters."
+            exit 1
+          fi
+          printf '%s' "$ACTIVATION_PRIVATE_KEY_PEM" > "$RUNNER_TEMP/activation-private.pem"
+          chmod 600 "$RUNNER_TEMP/activation-private.pem"
+          EXPIRY_ARG=""
+          if [ -n "${EXPIRES_AT:-}" ]; then EXPIRY_ARG="--expires-at=$EXPIRES_AT"; fi
+          node scripts/issue-activation-code.mjs \
+            --private-key="$RUNNER_TEMP/activation-private.pem" \
+            --target-id="$TARGET_ID" \
+            --content-public-key="$CONTENT_PUBLIC_KEY" \
+            $EXPIRY_ARG > "$RUNNER_TEMP/activation-code.txt"
+          ACTIVATION_CODE="$(cat "$RUNNER_TEMP/activation-code.txt")"
+          echo "::add-mask::$ACTIVATION_CODE"
+          mkdir -p delivery
+          cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
+          rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"
+          printf '%s\\n' 'The code is bound to the supplied installation ID and contains its wrapped offline content key.' 'Leave expiry blank for permanent access.' 'Download the private one-day artifact and send the code only to the same user's verified support number.' > delivery/README.txt
+
+      - name: Upload activation code privately for support retrieval
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: path28-activation-code-${{ github.run_id }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 1
