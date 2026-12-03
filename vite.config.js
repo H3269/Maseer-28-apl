@@ -102,7 +102,7 @@ function offlineAssetManifest() {
       this.emitFile({
         type: 'asset',
         fileName: 'offline-assets.json',
-        source: JSON.stringify({ schema: 2, version: 'path28-offline-paid-assets-v3', files: [...files].sort() }),
+        source: JSON.stringify({ schema: 2, version: 'path28-offline-paid-assets-v4', files: [...files].sort() }),
       });
     },
   };
