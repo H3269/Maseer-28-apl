@@ -26,6 +26,9 @@ import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
+import java.security.spec.MGF1ParameterSpec;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
 import java.util.Locale;
 
 import javax.crypto.Cipher;
@@ -36,6 +39,7 @@ import javax.crypto.spec.GCMParameterSpec;
 @CapacitorPlugin(name = "Path28OfflineVault")
 public final class Path28OfflineVaultPlugin extends Plugin {
     private static final String IDENTITY_ALIAS = "path28_install_sign_v1";
+    private static final String CONTENT_WRAP_ALIAS = "path28_content_wrap_rsa_v1";
     private static final String CONTENT_ALIAS = "path28_content_aes_v1";
     private static final String FILE_PREFIX = "path28_vault_";
     private static final String PRODUCT_ID = "maseer28";
@@ -60,6 +64,24 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 IDENTITY_ALIAS,
                 KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(false)
+                .build());
+        return generator.generateKeyPair();
+    }
+
+    private KeyPair contentWrappingKeyPair() throws Exception {
+        KeyStore store = keyStore();
+        if (store.containsAlias(CONTENT_WRAP_ALIAS)) {
+            return new KeyPair(store.getCertificate(CONTENT_WRAP_ALIAS).getPublicKey(),
+                    (PrivateKey) store.getKey(CONTENT_WRAP_ALIAS, null));
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
+        generator.initialize(new KeyGenParameterSpec.Builder(
+                CONTENT_WRAP_ALIAS,
+                KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(2048)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setUserAuthenticationRequired(false)
                 .build());
@@ -138,6 +160,8 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             result.put("installationId", installationId());
             result.put("publicKey", Base64.encodeToString(
                     pair.getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            result.put("contentPublicKey", Base64.encodeToString(
+                    contentWrappingKeyPair().getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
             result.put("secureHardware", signingKeyInsideSecureHardware());
             call.resolve(result);
         } catch (Exception error) {
@@ -281,6 +305,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             KeyStore store = keyStore();
             if (store.containsAlias(CONTENT_ALIAS)) store.deleteEntry(CONTENT_ALIAS);
             if (store.containsAlias(IDENTITY_ALIAS)) store.deleteEntry(IDENTITY_ALIAS);
+            if (store.containsAlias(CONTENT_WRAP_ALIAS)) store.deleteEntry(CONTENT_WRAP_ALIAS);
             JSObject result = new JSObject();
             result.put("cleared", true);
             call.resolve(result);
