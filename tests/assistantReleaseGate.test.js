@@ -35,7 +35,7 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.match(appUi, /<GlobalAssistantLauncher/);
   assert.doesNotMatch(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
   assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef/);
-  assert.ok(appUi.indexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the full assistant UI remains lazy-loaded');
+  assert.ok(appUi.lastIndexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the full assistant UI remains lazy-loaded on ordinary app screens');
   assert.match(appUi, /dailyContext=\{screen === 'day'/);
   assert.match(appUi, /libraryContext=\{screen === 'books'/);
   assert.doesNotMatch(appUi, /DailyExerciseAssistant/);
