@@ -195,11 +195,12 @@ async function loadOfflinePremiumRecord(contentId, {
 
 export function fetchPremiumTopicContent(topicKey, credentials, options = {}) {
   if (typeof topicKey !== 'string' || !topicKey.trim()) return Promise.reject(new TypeError('topic_key_required'));
-  const contentId = 'topic:' + topicKey.trim();
   if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
-    return loadOfflinePremiumRecord(contentId, options);
+    const topicId = getCanonicalTopicIdForCategory(topicKey.trim());
+    if (!topicId) return Promise.reject(new Error('canonical_topic_id_unavailable'));
+    return loadOfflinePremiumRecord('topic:' + topicId, options);
   }
-  return requestPremiumWithOfflineFallback(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options, contentId);
+  return requestPremiumWithOfflineFallback(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options, 'topic:' + topicKey.trim());
 }
 
 export function buildOfflineDailyAssistantTurn({
