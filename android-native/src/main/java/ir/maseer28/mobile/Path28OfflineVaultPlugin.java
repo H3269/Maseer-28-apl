@@ -45,7 +45,11 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     private static final String PRODUCT_ID = "maseer28";
     private static final int GCM_TAG_BITS = 128;
     private static final int GCM_IV_BYTES = 12;
-    private static final int MAX_RECORD_BYTES = 2 * 1024 * 1024;
+    // Payload bytes, ciphertext bytes (including the GCM tag), and the on-disk
+    // JSON envelope have different sizes because Base64 expands binary data.
+    private static final int MAX_PLAINTEXT_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ENCRYPTED_BYTES = MAX_PLAINTEXT_BYTES + 16;
+    private static final int MAX_RECORD_FILE_BYTES = 3 * 1024 * 1024;
 
     private KeyStore keyStore() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -142,7 +146,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
     private JSONObject readRecord(String contentId) throws Exception {
         File file = new File(getContext().getFilesDir(), fileName(contentId));
-        if (!file.isFile() || file.length() > MAX_RECORD_BYTES) return null;
+        if (!file.isFile() || file.length() > MAX_RECORD_FILE_BYTES) return null;
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (FileInputStream input = new FileInputStream(file)) {
             byte[] buffer = new byte[8192];
@@ -198,7 +202,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             String revision = call.getString("revision");
             String plaintext = call.getString("plaintext");
             validateRecordInput(contentId, revision);
-            if (plaintext == null || plaintext.getBytes(StandardCharsets.UTF_8).length > MAX_RECORD_BYTES) {
+            if (plaintext == null || plaintext.getBytes(StandardCharsets.UTF_8).length > MAX_PLAINTEXT_BYTES) {
                 call.reject("invalid_record_payload");
                 return;
             }
@@ -248,7 +252,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             if (wrappedContentKey == null || wrappedContentKey.length() != 342
                     || ivText == null || ivText.length() != 16
                     || ciphertextText == null
-                    || ciphertextText.length() > ((MAX_RECORD_BYTES + 16) * 4 / 3) + 8
+                    || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)
                     || revision == null || !revision.matches("[a-f0-9]{64}")) {
                 call.reject("invalid_encrypted_bundle_record");
                 return;
@@ -257,7 +261,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
             byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
             if (wrappedKey.length != 256 || iv.length != GCM_IV_BYTES
-                    || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_RECORD_BYTES) {
+                    || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_ENCRYPTED_BYTES) {
                 call.reject("invalid_encrypted_bundle_record");
                 return;
             }
@@ -275,7 +279,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             bundleCipher.updateAAD((PRODUCT_ID + "|paid-bundle|" + contentId + "|" + revision)
                     .getBytes(StandardCharsets.UTF_8));
             byte[] plaintextBytes = bundleCipher.doFinal(encrypted);
-            if (plaintextBytes.length > MAX_RECORD_BYTES) throw new IllegalArgumentException("bundle_record_too_large");
+            if (plaintextBytes.length > MAX_PLAINTEXT_BYTES) throw new IllegalArgumentException("bundle_record_too_large");
             String plaintext = new String(plaintextBytes, StandardCharsets.UTF_8);
 
             String installId = installationId();
