@@ -225,7 +225,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
-          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a2.…" />
+          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a3.…" />
           <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}><AppIcon name="checkCircle" size={17} className="buttonIcon" /> {busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
           <button type="button" className="secondary" onClick={() => changeStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
         </section>
