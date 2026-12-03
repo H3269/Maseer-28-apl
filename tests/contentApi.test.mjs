@@ -333,3 +333,52 @@ test('Android free daily assistant answers its first three days from bundled pre
     else globalThis.Capacitor = previous;
   }
 });
+
+test('Android free topic and book previews stay inside the APK without a runtime API', async () => {
+  const previous = globalThis.Capacitor;
+  globalThis.Capacitor = { isNativePlatform: () => true };
+  const topics = Array.from({ length: 34 }, (_, index) => ({
+    key: index === 0 ? 'خشم' : 'موضوع-' + (index + 1),
+    topic_id: 'T' + String(index + 1).padStart(2, '0'),
+    basePath: 'topics/T' + String(index + 1).padStart(2, '0') + '.json',
+  }));
+  const category = {
+    days: Array.from({ length: 28 }, (_, index) => ({
+      day: index + 1,
+      id: 'خشم-' + String(index + 1).padStart(2, '0'),
+      ...(index < 3 ? { exercise: 'تمرین رایگان', action: 'اقدام رایگان' } : { locked: true }),
+    })),
+  };
+  const requests = [];
+  try {
+    const topic = await fetchPremiumTopicContent('خشم', null, {
+      fetchImpl: async (url) => {
+        requests.push(String(url));
+        if (String(url).endsWith('/index.json')) return { ok: true, json: async () => ({
+          schema_version: '1.0.0', access_policy_version: 2,
+          free_percent: 10, free_days_per_topic: 3, topics,
+        }) };
+        return { ok: true, json: async () => category };
+      },
+    });
+    const book = await fetchPremiumBookContent(1, null, {
+      fetchImpl: async (url) => {
+        requests.push(String(url));
+        return { ok: true, json: async () => ({
+          access: { tier: 'free-preview', totalPages: 100, accessiblePages: 10 },
+          pages: Array.from({ length: 10 }, (_, index) => ({ page: index + 1 })),
+        }) };
+      },
+    });
+    assert.equal(topic.access.tier, 'free-preview');
+    assert.equal(topic.category.days.length, 28);
+    assert.equal(topic.category.days[3].locked, true);
+    assert.equal(book.access.tier, 'free-preview');
+    assert.equal(book.content.pages.length, 10);
+    assert.ok(requests.every((url) => url.includes('/content/')));
+    assert.equal(requests.some((url) => url.includes('/api/')), false);
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+  }
+});
