@@ -3,8 +3,13 @@ import { storeEncryptedOfflineRecord, storeEncryptedBundleRecord, readEncryptedO
 import { makeDailyAssistantTurn } from '../assistant/dailyAssistantTurn.js';
 import { getDailyAssistantQuestionById } from '../assistant/dailyAssistantQuestions.js';
 import { getCanonicalTopicIdForCategory } from '../journey/relationshipSafetyGate.js';
+import { getDailyAssistantAccess } from '../assistant/dailyAssistantAccess.js';
+import { buildFreeDailyAssistantAnswer } from '../assistant/freeDailyAssistantAnswer.js';
+import { SHARED_DAILY_ASSISTANT_TOPIC_NAMES } from '../assistant/sharedDailyAssistantEngine.js';
+import { createRuntimeContentRepository } from './runtimeContentRepository.js';
 
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
+const freeRuntimeContentRepository = createRuntimeContentRepository({ baseUrl: '/' });
 
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
   if (testFullAccess) {
@@ -239,6 +244,40 @@ export function buildOfflineDailyAssistantTurn({
   };
 }
 
+async function buildOfflineFreeDailyAssistantTurn({
+  topicKey, day, questionId, relationshipSafetyResponse = '',
+} = {}) {
+  const topicId = getCanonicalTopicIdForCategory(topicKey);
+  const topicName = SHARED_DAILY_ASSISTANT_TOPIC_NAMES[topicId];
+  if (!topicId || !topicName || Number(day) < 1 || Number(day) > 3) {
+    throw new Error('free_daily_assistant_content_unavailable');
+  }
+  const loaded = await freeRuntimeContentRepository.loadTopicsContent([topicKey]);
+  const category = loaded.categories?.[topicKey];
+  const dailyContent = category?.days?.find((item) => Number(item?.day) === Number(day));
+  const access = getDailyAssistantAccess({
+    day: dailyContent,
+    problem: topicKey,
+    relationshipSafetyConfirmed: relationshipSafetyResponse === 'safe',
+  });
+  if (!access.available) {
+    const error = new Error(access.reason || 'free_daily_assistant_safety_blocked');
+    error.code = access.reason || 'free_daily_assistant_safety_blocked';
+    throw error;
+  }
+  const message = buildFreeDailyAssistantAnswer({
+    topicId, topicName, day: Number(day), questionId, relationshipSafetyResponse, dailyContent,
+  });
+  if (typeof message !== 'string' || !message.trim()) throw new Error('free_daily_assistant_answer_unavailable');
+  return {
+    topicKey, day: Number(day), questionId,
+    status: 'daily_guidance_available',
+    message,
+    access: { tier: 'free-preview' },
+    offline: true,
+  };
+}
+
 export async function postDailyAssistantTurn({
   topicKey,
   day,
@@ -256,11 +295,22 @@ export async function postDailyAssistantTurn({
     || !['', 'safe', 'unsafe'].includes(relationshipSafetyResponse)) {
     throw new TypeError('invalid_daily_assistant_request');
   }
-  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
-    const topicPayload = await fetchPremiumTopicContent(topicKey, credentials, { fetchImpl });
-    return buildOfflineDailyAssistantTurn({
-      topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse, topicPayload,
-    });
+  if (globalThis.Capacitor?.isNativePlatform?.() === true) {
+    if (getAccessSnapshot().status === 'verified') {
+      const topicPayload = await fetchPremiumTopicContent(topicKey, credentials, { fetchImpl });
+      return buildOfflineDailyAssistantTurn({
+        topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse, topicPayload,
+      });
+    }
+    if (Number(day) <= 3) {
+      return buildOfflineFreeDailyAssistantTurn({
+        topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse,
+      });
+    }
+    const error = new Error('برای استفاده از راهنمای این روز، دسترسی کامل لازم است.');
+    error.status = 403;
+    error.code = 'premium_access_required';
+    throw error;
   }
   if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس امن دستیار در دسترس نیست.');
   const headers = {
