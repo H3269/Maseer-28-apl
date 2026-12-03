@@ -16,13 +16,12 @@
 ## راه‌اندازی کلیدها — فقط یک بار
 
 1. در GitHub مخزن `H3269/Maseer-28-apl` را باز کن و شاخه `android-foundation` را انتخاب کن.
-2. به بخش **Actions** برو و workflow با نام **Initialize Android Offline Activation Keys** را اجرا کن.
-3. در ورودی تأیید دقیقاً `CREATE_KEYS` را وارد کن.
-4. پس از پایان، artifact با نام `path28-offline-activation-keys` را دریافت کن. این فایل‌ها فقط یک روز نگهداری می‌شوند.
-5. مقدار فایل `ACTIVATION_PRIVATE_KEY_PEM.txt` را در مسیر Settings → Secrets and variables → Actions به‌عنوان Repository secret با نام `ACTIVATION_PRIVATE_KEY_PEM` ثبت کن.
-6. مقدار فایل `PAID_CONTENT_ENCRYPTION_KEY.txt` را به‌عنوان Repository secret با نام `PAID_CONTENT_ENCRYPTION_KEY` ثبت کن.
-7. مقدار فایل `VITE_ACTIVATION_PUBLIC_KEY.txt` را به‌عنوان Repository variable با نام `VITE_ACTIVATION_PUBLIC_KEY` ثبت کن.
-8. پس از ثبت هر سه مقدار، artifact تولید کلید را حذف کن. هیچ‌یک از دو مقدار محرمانه را در فایل‌های مخزن یا پیام عمومی قرار نده.
+2. فایل `support/generate-keys.request` را با ویرایشگر GitHub باز کن؛ مقدار `PENDING` را به `CREATE_KEYS` تغییر بده و همان شاخه را commit کن.
+3. workflow خودکار **Initialize Android Offline Activation Keys** اجرا می‌شود. پس از پایان، artifact با نام `path28-offline-activation-keys` را دریافت کن. این فایل‌ها فقط یک روز نگهداری می‌شوند.
+4. مقدار فایل `ACTIVATION_PRIVATE_KEY_PEM.txt` را در مسیر Settings → Secrets and variables → Actions به‌عنوان Repository secret با نام `ACTIVATION_PRIVATE_KEY_PEM` ثبت کن.
+5. مقدار فایل `PAID_CONTENT_ENCRYPTION_KEY.txt` را به‌عنوان Repository secret با نام `PAID_CONTENT_ENCRYPTION_KEY` ثبت کن.
+6. مقدار فایل `VITE_ACTIVATION_PUBLIC_KEY.txt` را به‌عنوان Repository variable با نام `VITE_ACTIVATION_PUBLIC_KEY` ثبت کن.
+7. artifact تولید کلید را حذف کن و فایل `support/generate-keys.request` را دوباره به `PENDING` برگردان. هیچ‌یک از دو مقدار محرمانه را در فایل‌های مخزن یا پیام عمومی قرار نده.
 
 **این workflow را دوباره اجرا نکن** مگر اینکه عمداً قصد چرخش کلیدها را داشته باشی. چرخش کلیدها باعث می‌شود کدهای قبلی دیگر قابل تأیید نباشند و APK و کدهای کاربران باید دوباره صادر شوند.
 
@@ -39,11 +38,11 @@
 ## صدور کد برای هر کاربر
 
 1. در پیامک درخواست ارتقا، مقدار **شناسه نصب** و **کلید عمومی دستگاه** را دریافت کن.
-2. فقط پس از تطبیق و تأیید واریز بانکی، در Actions شاخه `android-foundation` workflow **Issue Manual Android Activation Code** را اجرا کن.
-3. مقدار ۶۴ کاراکتری شناسه نصب را در `target_id` و مقدار کلید عمومی پیامک‌شده را در `content_public_key` وارد کن.
-4. فیلد `expires_at` را خالی بگذار تا دسترسی دائمی باشد.
-5. artifact یک‌روزه کد را دریافت کن و کد را فقط برای همان کاربری که پرداختش تأیید شده، پیامک کن.
-6. هیچ‌گاه کد یک کاربر را برای شناسه نصب دیگری صادر یا ارسال نکن.
+2. فقط پس از تطبیق و تأیید واریز بانکی، فایل `support/activation-request.json` را در شاخه `android-foundation` ویرایش کن.
+3. مقدار شناسه را در `target_id` و کلید عمومی پیامک‌شده را در `content_public_key` قرار بده. `expires_at` را خالی بگذار تا دسترسی دائمی باشد.
+4. فایل را commit کن. workflow خودکار **Issue Manual Android Activation Code** اجرا می‌شود و artifact یک‌روزه کد را می‌سازد.
+5. artifact را دریافت کن و کد را فقط برای همان کاربری که پرداختش تأیید شده، پیامک کن. سپس مقادیر فایل درخواست را خالی کن و commit بزن.
+6. شناسه نصب و کلید عمومی محرمانه نیستند، اما در تاریخچه مخزن باقی می‌مانند؛ مخزن باید خصوصی بماند. هیچ‌گاه کد یک کاربر را برای شناسه نصب دیگری صادر یا ارسال نکن.
 
 ## مرزهای امنیتی
 
