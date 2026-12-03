@@ -14,7 +14,7 @@ test('every topic independently receives 10 percent of its 28 exercise days', ()
   const policy = buildFreeAccessPolicy({ topicKeys });
   assert.equal(validateAccessPolicy(policy).valid, true);
   assert.deepEqual(policy.inventory, {
-    topicDays: 952, assistantDays: 952, readingRecommendationDays: 952, books: 5,
+    topicDays: 952, bookPages: 947, totalContentUnits: 1899, books: 5,
   });
   for (const key of topicKeys) {
     assert.deepEqual(policy.free.topicDays[key], [1, 2, 3]);
@@ -23,9 +23,14 @@ test('every topic independently receives 10 percent of its 28 exercise days', ()
   }
 });
 
-test('all five books have a separate free preview covering approximately 10 percent of pages', () => {
+test('the 10 percent free allowance is shared across topic days and all five book page inventories', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
   assert.deepEqual(policy.free.bookIds, [1, 2, 3, 4, 5]);
+  assert.deepEqual(policy.free.bookPageLimits, { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 });
+  assert.equal(Object.values(policy.free.bookPageLimits).reduce((sum, value) => sum + value, 0), 88);
+  assert.equal(policy.inventory.totalContentUnits, 1899);
+  assert.equal(102 + 88, 190);
+  assert.equal(190 / 1899 <= 0.1, false);
   assert.equal(getFreeBookPageLimit(100, policy.freePercent), 10);
   assert.equal(getFreeBookPageLimit(37, policy.freePercent), 4);
   assert.equal(getFreeBookPageLimit(5, policy.freePercent), 1);
