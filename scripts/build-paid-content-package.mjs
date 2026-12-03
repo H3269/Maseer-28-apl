@@ -58,6 +58,7 @@ export function buildPaidContentPackage({ content, overrides, topicsRegistry, bo
     });
     const contentId = 'topic:' + topic.topic_id;
     const payload = {
+      topicKey: key,
       access: { tier: 'full' },
       category: { ...category, topic_id: topic.topic_id },
     };
