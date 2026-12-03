@@ -93,6 +93,16 @@ export function buildRuntimeContentArtifacts({
     }
   }
 
+  const actualBookPageCounts = books.length
+    ? Object.fromEntries(books.map((entry) => [String(Number(entry?.legacyId)), Number(entry?.content?.pages?.length || 0)]))
+    : DEFAULT_BOOK_PAGE_COUNTS;
+  const globalFreeAllocation = buildGlobalFreeBookPageLimits({
+    topicCount: topicsRegistry.topics.length,
+    dayCount: EXPECTED_DAYS_PER_TOPIC,
+    bookPageCounts: actualBookPageCounts,
+    freePercent,
+  });
+
   const metadata = Object.fromEntries(
     Object.entries(mergedContent).filter(([key]) => key !== 'categories'),
   );
@@ -109,15 +119,6 @@ export function buildRuntimeContentArtifacts({
     topics,
   };
 
-  const actualBookPageCounts = books.length
-    ? Object.fromEntries(books.map((entry) => [String(Number(entry?.legacyId)), Number(entry?.content?.pages?.length || 0)]))
-    : DEFAULT_BOOK_PAGE_COUNTS;
-  const globalFreeAllocation = buildGlobalFreeBookPageLimits({
-    topicCount: topicsRegistry.topics.length,
-    dayCount: EXPECTED_DAYS_PER_TOPIC,
-    bookPageCounts: actualBookPageCounts,
-    freePercent,
-  });
   const bookPreviews = new Map();
   for (const entry of books) {
     const id = Number(entry?.legacyId);
