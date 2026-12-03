@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constants, generateKeyPairSync, publicEncrypt, sign, randomUUID, webcrypto } from 'node:crypto';
+import { constants, generateKeyPairSync, privateDecrypt, publicEncrypt, sign, randomUUID, webcrypto } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
@@ -173,6 +173,12 @@ test('p28a3 signed entitlement carries a valid-size device-wrapped content key',
   });
   assert.equal(result.valid, true);
   assert.equal(result.entitlement.wrappedContentKey, wrappedContentKey);
+  const unwrapped = privateDecrypt({
+    key: device.privateKey,
+    padding: constants.RSA_PKCS1_OAEP_PADDING,
+    oaepHash: 'sha256',
+  }, Buffer.from(result.entitlement.wrappedContentKey, 'base64url'));
+  assert.deepEqual(unwrapped, rawContentKey);
   assert.equal(normalizeActivationCodeInput(code.toUpperCase()).startsWith('p28a3.'), true);
 });
 
