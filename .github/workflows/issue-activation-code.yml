@@ -67,7 +67,7 @@ jobs:
           rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"
           printf '%s\\n' 'The code is bound to the supplied installation ID and contains its wrapped offline content key.' 'Leave expiry blank for permanent access.' 'Download the private one-day artifact and send the code only to the same user's verified support number.' > delivery/README.txt
 
-      - name: Upload activation code privately for support retrieval
+      - name: Upload short-lived activation code artifact for support retrieval
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: path28-activation-code-${{ github.run_id }}
