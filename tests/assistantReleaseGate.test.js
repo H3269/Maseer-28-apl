@@ -23,18 +23,17 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.ok(supportStart >= 0 && supportEnd > supportStart, 'support screen source must be identifiable');
   const supportUi = journeyUi.slice(supportStart, supportEnd);
 
-  assert.match(appUi, /const GlobalAssistantLauncher = lazy\(\(\) => import\(['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]\)\)/, 'assistant launcher must remain lazy-loaded');
-  assert.match(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
+  assert.match(appUi, /const GlobalAssistantLauncher = lazy\(\(\) => import\(['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]\)\)/, 'assistant dialog must remain lazy-loaded');
+  assert.match(appUi, /await loadGlobalAssistantLauncher\(\)/, 'the heavy assistant module loads only after an explicit launcher tap');
   assert.match(appUi, /setAssistantLauncherLoaded\(true\)/);
   assert.match(appUi, /const assistantVisible = navVisible \|\| \['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'\]\.includes\(screen\)/, 'onboarding pages must expose the page assistant before assessment is complete');
-  assert.match(appUi, /visible=\{assistantVisible\}/);
-  assert.match(appUi, /if \(!content\) return undefined;/, 'assistant chunk may load once core content is ready, before onboarding completes');
+  assert.match(appUi, /\{assistantVisible && !assistantLauncherLoaded && <button[\s\S]*?className="globalAssistantLauncher"[\s\S]*?onClick=\{openAssistantLauncher\}/, 'a stable launcher shell must remain visible before the assistant module loads');
   assert.match(appUi, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.doesNotMatch(appUi, /onPointerDown=\{\(\) => \{ void loadGlobalAssistantLauncher/);
+  assert.match(appUi, /initialOpen=\{assistantLauncherOpenRequested\}/, 'the assistant dialog opens after its module is loaded');
   assert.match(appUi, /<GlobalAssistantLauncher/);
-  assert.doesNotMatch(appUi, /className="globalAssistantLauncher"/, 'App must not render a second, non-draggable assistant button');
-  assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef|assistantOpenRequest/);
-  assert.ok(appUi.indexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the visible draggable launcher must be owned by the assistant component');
+  assert.doesNotMatch(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
+  assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef/);
+  assert.ok(appUi.indexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the full assistant UI remains lazy-loaded');
   assert.match(appUi, /dailyContext=\{screen === 'day'/);
   assert.match(appUi, /libraryContext=\{screen === 'books'/);
   assert.doesNotMatch(appUi, /DailyExerciseAssistant/);
