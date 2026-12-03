@@ -223,6 +223,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
             contentId: input.contentId,
             revision: input.revision,
             plaintext: JSON.stringify({
+              topicKey: 'خشم',
               access: { tier: 'full' },
               category: { days: [{ day: 1 }, { day: 2 }, { day: 3 }, { day: 4, exercise: 'روز چهارم' }] },
             }),
@@ -265,6 +266,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
       },
     });
     assert.equal(result.access.tier, 'full');
+    assert.equal(result.topicKey, 'خشم');
     assert.equal(result.contentRevision, 'a'.repeat(64));
     assert.equal(bundleFetches.length, 2);
     assert.ok(bundleFetches.every((url) => url.includes('/content/paid-v1/')));
