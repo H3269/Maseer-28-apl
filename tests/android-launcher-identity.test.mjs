@@ -17,6 +17,7 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.match(workflow, /mipmap-anydpi-v26\/ic_launcher\.xml/);
   assert.match(workflow, /mipmap-anydpi-v26\/ic_launcher_round\.xml/);
   assert.match(workflow, /Logo m24\.webp/);
+  assert.match(workflow, /neutralize-android-system-splash\.py/);
   assert.equal((workflow.match(/android:drawable="@drawable\/ic_launcher_foreground_inset"/g) || []).length, 2);
   assert.doesNotMatch(workflow, /rm -f android\/app\/src\/main\/res\/mipmap-anydpi-v26\/ic_launcher/);
 });

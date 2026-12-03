@@ -121,9 +121,11 @@ jobs:
             <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
           </adaptive-icon>
           XML
-          # Keep Android 12+ system splash artwork instead of forcing a transparent
-          # icon, which caused a blank-color flash before the in-app animated splash.
           npx cap sync android
+          # Android requires a brief native launch surface. Neutralize its artwork
+          # and match its background to the first in-app splash frame so the user
+          # sees only the Path 28 animated logo/progress screen, not a second logo.
+          python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
 
       - name: Configure stable Android test signing and version
         env:
