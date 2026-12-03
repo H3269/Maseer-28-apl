@@ -87,7 +87,9 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(app, /isDayUnlockedAt\(effectiveJourney, currentDay, trustedNow\)/);
   assert.match(app, /canOpenPendingFirstDay\(journey, currentDay\)/);
   assert.match(app, /reconcilePendingTimeLock\(journey, trustedNow\)/);
-  assert.match(app, /getAccessibleBookVersion\(version\)/);
+  assert.match(app, /getAccessibleBookVersion\(version, book\.legacyId\)/);
+  assert.match(app, /entitlement: hasFullCatalogAccess\(\) \? accessSnapshot\.entitlement : null/);
+  assert.match(app, /bookPageLimits: content\?\.free_book_page_limits/);
   assert.match(app, /function hasFullCatalogAccess/);
   assert.match(app, /pages\.slice\(0, freePageLimit\)/);
   assert.match(app, /type: 'reading-recommendation-day'/);
