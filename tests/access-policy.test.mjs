@@ -106,4 +106,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(reader, /accessLimited && direction === 'next' && pageIndex >= layout\.pageCount - 1/);
   assert.match(reader, /onAccessDenied\?\.\(\)/);
   assert.match(reader, /pageIndex >= total - 1 && !accessLimited/);
+  assert.match(app, /Full offline book could not replace its free preview/);
+  assert.match(app, /offlineCatalogRevision, accessSnapshot/);
+  assert.match(app, /accessiblePages: freePageLimit/);
 });
