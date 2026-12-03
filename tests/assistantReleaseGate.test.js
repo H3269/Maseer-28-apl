@@ -30,6 +30,8 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.match(appUi, /\{assistantVisible && !assistantLauncherLoaded && <button[\s\S]*?className="globalAssistantLauncher"[\s\S]*?onClick=\{openAssistantLauncher\}/, 'a stable launcher shell must remain visible before the assistant module loads');
   assert.match(appUi, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
   assert.match(appUi, /initialOpen=\{assistantLauncherOpenRequested\}/, 'the assistant dialog opens after its module is loaded');
+  assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?className="globalAssistantLauncher"/, 'the immersive reader must retain the global assistant launcher');
+  assert.match(appUi, /setAssistantLauncherOpenRequested\(false\)/, 'the one-time open request must reset before a later screen remount');
   assert.match(appUi, /<GlobalAssistantLauncher/);
   assert.doesNotMatch(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
   assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef/);
