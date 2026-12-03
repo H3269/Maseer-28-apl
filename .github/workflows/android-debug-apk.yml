@@ -136,13 +136,18 @@ jobs:
           ANDROID_TEST_SIGNING_PASSWORD: ${{ secrets.ANDROID_TEST_SIGNING_PASSWORD }}
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
+      - name: Validate APK install identity and update metadata
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: node scripts/validate-android-apk.mjs
+
       - name: Prepare delivery notes
         run: |
           mkdir -p delivery
           cp android/app/build/outputs/apk/debug/app-debug.apk delivery/Maseer-28-debug.apk
           keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk > delivery/SIGNING-CERTIFICATE.txt
           grep -q 'SHA256:' delivery/SIGNING-CERTIFICATE.txt
-          printf '%s\n' 'Build profile: offline paid-content test build.' 'Signing: stable Path28 internal test key (not a production release key).' "Android versionCode: ${GITHUB_RUN_NUMBER}" 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'Device-level decryption and offline-access tests are required before user distribution.' > delivery/BUILD-NOTES.txt
+          printf '%s\n' 'Build profile: offline paid-content test build.' 'Package ID: ir.maseer28.mobile.' 'Signing: stable Path28 internal test key (not a production release key).' "Android versionCode: ${GITHUB_RUN_NUMBER}" 'Update compatibility: installs over earlier builds signed with the same stable certificate only.' 'Legacy migration: APKs signed with the former ephemeral debug certificate require a one-time migration; Android rejects cross-certificate updates.' 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'Device-level decryption and offline-access tests are required before user distribution.' > delivery/BUILD-NOTES.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
