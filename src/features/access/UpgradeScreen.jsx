@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   accessStateReady,
   activateAccessCode,
@@ -44,7 +44,21 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [syncProgress, setSyncProgress] = useState(null);
   const [step, setStep] = useState(1);
   const [stepDirection,setStepDirection]=useState('forward');
+  const stepPanelRef = useRef(null);
+  const previousStepRef = useRef(1);
   const changeStep=next=>{setStepDirection(next>step?'forward':'backward');setStep(next);};
+
+  // Use the same native smooth-scroll transition as the daily exercise -> feedback panel.
+  useEffect(() => {
+    if (previousStepRef.current !== step) {
+      const frame = requestAnimationFrame(() => {
+        stepPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      previousStepRef.current = step;
+      return () => cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [step]);
   const [paidAt, setPaidAt] = useState('');
   const [payerCardLast4, setPayerCardLast4] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
@@ -127,14 +141,14 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
       <header className="accessUpgradeHeader">
         <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
-        <button type="button" className="accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
-          <AppIcon name="x" size={20} />
+        <button type="button" className="iconButton subtle accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
+          <AppIcon name="x" size={19} />
         </button>
       </header>
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section key={step} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
           <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
