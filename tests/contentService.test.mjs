@@ -21,6 +21,7 @@ function issueCode({
   codeId = randomUUID(),
   issuedAt = new Date(now - 60_000).toISOString(),
   expiresAt = null,
+  format = 'p28a2',
 } = {}) {
   const payload = {
     version: 1,
@@ -34,10 +35,28 @@ function issueCode({
   const message = Buffer.from(JSON.stringify(payload), 'utf8');
   const signature = sign(null, message, privateKey);
   return {
-    code: `p28a1.${message.toString('base64url')}.${signature.toString('base64url')}`,
+    code: format === 'p28a2'
+      ? `p28a2.${encodeBase32(message).toLowerCase()}.${encodeBase32(signature).toLowerCase()}`
+      : `p28a1.${message.toString('base64url')}.${signature.toString('base64url')}`,
     codeId,
   };
 }
+function encodeBase32(input) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, buffer = 0, output = '';
+  for (const byte of input) {
+    buffer = (buffer << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      output += alphabet[(buffer >>> (bits - 5)) & 31];
+      bits -= 5;
+      buffer &= (1 << bits) - 1;
+    }
+  }
+  if (bits) output += alphabet[(buffer << (5 - bits)) & 31];
+  return output;
+}
+
 function makeService(overrides = {}) {
   return createContentService({
     rootDir,
@@ -131,6 +150,13 @@ test('a valid signed activation code bound to the installation unlocks all topic
   assert.equal(result.category.days.length, 28);
   assert.equal(result.category.days[27].locked, undefined);
   assert.ok(result.category.days[27].exercise || result.category.days[27].title);
+});
+
+test('legacy p28a1 activation codes remain valid during migration', () => {
+  const service = makeService();
+  const topicKey = service.getCatalog().topics[0].key;
+  const { code } = issueCode({ format: 'p28a1' });
+  assert.equal(service.getTopic(topicKey, premiumHeaders(code)).access.tier, 'full');
 });
 
 test('tampered, wrong-device, expired and revoked codes fail closed', () => {
