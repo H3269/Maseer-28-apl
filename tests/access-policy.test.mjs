@@ -30,15 +30,15 @@ test('the 10 percent free allowance is shared across topic days and all five boo
   assert.equal(Object.values(policy.free.bookPageLimits).reduce((sum, value) => sum + value, 0), 88);
   assert.equal(policy.inventory.totalContentUnits, 1899);
   assert.equal(102 + 88, 190);
-  assert.equal(190 / 1899 <= 0.1, false);
+  assert.equal(Math.ceil(1899 * 0.1), 190);
   assert.equal(getFreeBookPageLimit(100, policy.freePercent), 10);
   assert.equal(getFreeBookPageLimit(37, policy.freePercent), 4);
   assert.equal(getFreeBookPageLimit(5, policy.freePercent), 1);
   assert.equal(canAccessResource({
-    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 10, pageCount: 100 },
+    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 9, pageCount: 93 },
   }).allowed, true);
   assert.equal(canAccessResource({
-    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 11, pageCount: 100 },
+    policy, resource: { type: 'book-page', bookId: 1, pageNumber: 10, pageCount: 93 },
   }).allowed, false);
   for (const bookId of [1, 2, 3, 4, 5]) {
     assert.equal(canAccessResource({ policy, resource: { type: 'book', bookId } }).allowed, true);
