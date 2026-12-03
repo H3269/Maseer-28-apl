@@ -87,12 +87,33 @@ jobs:
           node --input-type=module -e "import fs from 'node:fs'; const file='dist/version.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); value.buildAt=new Date().toISOString(); fs.writeFileSync(file, JSON.stringify(value,null,2)+'\n');"
           npx cap add android
           node scripts/install-android-offline-vault.mjs
+          # Generate an Android adaptive icon from the exact original logo artwork.
+          # The foreground is inset into the platform's safe zone; Android applies
+          # the launcher-specific rounded/circular mask without altering the logo.
+          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/mipmap-anydpi-v26
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input "scripts/assets/Logo m24.webp" --output android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png --format png resize 288 288 --fit contain --background "#00000000" extend 72 72 --background "#00000000"
           for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
             density="${spec%%:*}"; pixels="${spec##*:}"; mkdir -p "android/app/src/main/res/mipmap-${density}";
             npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output "android/app/src/main/res/mipmap-${density}/ic_launcher.png" --format png resize "${pixels}" "${pixels}" --fit contain --background "#ffffff";
             cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png";
           done
-          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <resources>
+            <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          XML
           # Keep Android 12+ system splash artwork instead of forcing a transparent
           # icon, which caused a blank-color flash before the in-app animated splash.
           npx cap sync android
