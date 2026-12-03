@@ -238,7 +238,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
     });
     assert.equal(state.status, 'verified');
     const records = [
-      { type: 'topic', key: 'anxiety', contentId: 'topic:T01', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
+      { type: 'topic', key: 'خشم', contentId: 'topic:T01', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
       ...Array.from({ length: 33 }, (_, i) => ({
         type: 'topic', key: 'topic-' + (i + 2), contentId: 'topic:topic-' + (i + 2),
         revision: String(i + 1).padStart(64, '0'), file: 'topics/T' + String(i + 2).padStart(2, '0') + '.json.enc',
@@ -248,7 +248,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
         revision: String(i + 50).padStart(64, '0'), file: 'books/book' + (i + 1) + '.json.enc',
       })),
     ];
-    const result = await fetchPremiumTopicContent('anxiety', {
+    const result = await fetchPremiumTopicContent('خشم', {
       installationId, activationCode,
     }, {
       fetchImpl: async (url) => {
@@ -272,6 +272,11 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
   } finally {
     if (previous === undefined) delete globalThis.Capacitor;
     else globalThis.Capacitor = previous;
+    await refreshAccessState({
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      cryptoProvider: webcrypto,
+      publicKey: publicKeyBase64Url,
+    });
   }
 });
 
