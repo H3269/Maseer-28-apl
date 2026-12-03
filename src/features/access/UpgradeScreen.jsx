@@ -3,10 +3,10 @@ import {
   accessStateReady,
   activateAccessCode,
   getAccessSnapshot,
-  getInstallationIdentity,
   getStoredActivationCode,
   subscribeAccessState,
 } from './accessService.js';
+import { getInstallationIdentity } from './nativeOfflineVault.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
