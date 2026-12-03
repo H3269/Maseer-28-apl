@@ -245,14 +245,15 @@ export function buildOfflineDailyAssistantTurn({
 }
 
 async function buildOfflineFreeDailyAssistantTurn({
-  topicKey, day, questionId, relationshipSafetyResponse = '',
+  topicKey, day, questionId, relationshipSafetyResponse = '', fetchImpl = globalThis.fetch,
 } = {}) {
   const topicId = getCanonicalTopicIdForCategory(topicKey);
   const topicName = SHARED_DAILY_ASSISTANT_TOPIC_NAMES[topicId];
   if (!topicId || !topicName || Number(day) < 1 || Number(day) > 3) {
     throw new Error('free_daily_assistant_content_unavailable');
   }
-  const loaded = await freeRuntimeContentRepository.loadTopicsContent([topicKey]);
+  const repository = createRuntimeContentRepository({ baseUrl: '/', fetchImpl });
+  const loaded = await repository.loadTopicsContent([topicKey]);
   const category = loaded.categories?.[topicKey];
   const dailyContent = category?.days?.find((item) => Number(item?.day) === Number(day));
   const access = getDailyAssistantAccess({
@@ -304,7 +305,7 @@ export async function postDailyAssistantTurn({
     }
     if (Number(day) <= 3) {
       return buildOfflineFreeDailyAssistantTurn({
-        topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse,
+        topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse, fetchImpl,
       });
     }
     const error = new Error('برای استفاده از راهنمای این روز، دسترسی کامل لازم است.');
