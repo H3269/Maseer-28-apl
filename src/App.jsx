@@ -186,7 +186,7 @@ function MainApp() {
   const freeAccessPolicy = useMemo(() => {
     const registeredTopicKeys = content?.topics?.map((topic) => topic.key).filter(Boolean) || [];
     const topicKeys = registeredTopicKeys.length ? registeredTopicKeys : Object.keys(content?.categories || {});
-    return buildFreeAccessPolicy({ topicKeys });
+    return buildFreeAccessPolicy({ topicKeys, bookPageLimits: content?.free_book_page_limits });
   }, [content]);
 
   useEffect(() => {
@@ -295,7 +295,7 @@ function MainApp() {
     runtimeRepository.loadContentIndex()
       .then((index) => {
         if (cancelled) return;
-        setContent({ ...(index.metadata || {}), categories: {}, topics: index.topics });
+        setContent({ ...(index.metadata || {}), categories: {}, topics: index.topics, free_book_page_limits: index.free_book_page_limits });
       })
       .catch((error) => {
         if (!cancelled) setLoadError(error?.message || 'فهرست محتوای رایگان بارگذاری نشد.');
@@ -449,10 +449,10 @@ function MainApp() {
     return true;
   }
 
-  function getAccessibleBookVersion(version) {
+  function getAccessibleBookVersion(version, bookId = null) {
     if (!version?.content || !Array.isArray(version.content.pages)) return version;
     if (version.content.access?.tier === 'free-preview' || hasFullCatalogAccess()) return version;
-    const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent);
+    const freePageLimit = getFreeBookPageLimit(version.content.pages.length, freeAccessPolicy.freePercent, bookId, freeAccessPolicy.free.bookPageLimits);
     return {
       ...version,
       content: { ...version.content, pages: version.content.pages.slice(0, freePageLimit) },
@@ -740,7 +740,7 @@ function navigate(next) {
         const { version } = hasFullCatalogAccess()
           ? await loadBookContent(book)
           : await ensureSeedBookContent(book);
-        return getAccessibleBookVersion(version);
+        return getAccessibleBookVersion(version, book.legacyId);
       } catch { return null; }
     }));
     const normalizeParagraph = (value) => normalizeSearchText(value).replace(/\s+/g, ' ').trim();
@@ -936,7 +936,7 @@ function navigate(next) {
         loadReader(),
       ]);
       if (!version?.content) throw new Error('متن کتاب آماده نشد.');
-      const accessibleVersion = getAccessibleBookVersion(version);
+      const accessibleVersion = getAccessibleBookVersion(version, readyBook.legacyId);
       const requestedPage = Number(target?.sourcePage || sourcePage || 1);
       if (!hasFullCatalogAccess()
         && requestedPage > 1 && !isBookPageFree(readyBook.legacyId, version, requestedPage)) {
@@ -1257,7 +1257,7 @@ function navigate(next) {
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
         } : null}
-        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: hasFullCatalogAccess() || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary, loadBookContent: async (book) => {
+        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: hasFullCatalogAccess() || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, freeBookPageLimits: freeAccessPolicy.free.bookPageLimits, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary, loadBookContent: async (book) => {
           const { book: readyBook, version } = await loadBookContent(book);
           return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: version.content } : null;
         } } : null}
