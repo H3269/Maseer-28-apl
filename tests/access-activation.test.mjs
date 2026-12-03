@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign, randomUUID, webcrypto } from 'node:crypto';
+import { constants, generateKeyPairSync, publicEncrypt, sign, randomUUID, webcrypto } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
   verifyActivationCode,
   normalizeActivationCodeInput,
   encodeActivationCodeV2,
+  encodeActivationCodeV3,
   getOrCreateInstallationId,
 } from '../src/features/access/activationCode.js';
 import {
@@ -151,4 +152,33 @@ test('p28a2 accepts mixed-case Base32 and rejects signature tampering',async()=>
  assert.equal(normalizeActivationCodeInput('p28a2.۱۲۳۴.ABCD'),'p28a2.1234.ABCD');
  const parts=code.split('.');parts[2]=parts[2].slice(0,-1)+(parts[2].endsWith('A')?'B':'A');
  assert.equal((await verifyActivationCode(parts.join('.'),publicKeyBase64Url,{targetId,cryptoProvider:webcrypto})).valid,false);
+});
+
+test('p28a3 signed entitlement carries a valid-size device-wrapped content key', async () => {
+  const targetId = 'a'.repeat(64);
+  const device = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const rawContentKey = Buffer.alloc(32, 7);
+  const wrappedContentKey = publicEncrypt({
+    key: device.publicKey,
+    padding: constants.RSA_PKCS1_OAEP_PADDING,
+    oaepHash: 'sha256',
+  }, rawContentKey).toString('base64url');
+  const payload = createActivationPayload({
+    targetId, codeId: randomUUID(), issuedAt: new Date().toISOString(), wrappedContentKey,
+  });
+  const bytes = Buffer.from(serializeActivationPayload(payload), 'utf8');
+  const code = encodeActivationCodeV3(bytes, sign(null, bytes, privateKey));
+  const result = await verifyActivationCode(code, publicKeyBase64Url, {
+    targetId, cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.entitlement.wrappedContentKey, wrappedContentKey);
+  assert.equal(normalizeActivationCodeInput(code.toUpperCase()).startsWith('p28a3.'), true);
+});
+
+test('p28a3 rejects missing or malformed wrapped content keys', async () => {
+  const targetId = 'a'.repeat(64);
+  assert.throws(() => createActivationPayload({
+    targetId, codeId: randomUUID(), issuedAt: new Date().toISOString(), wrappedContentKey: 'short',
+  }), /invalid_wrapped_content_key/u);
 });
