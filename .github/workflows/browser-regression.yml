@@ -1,6 +1,7 @@
 name: Full Browser Regression (No Deployment)
 
 on:
+  workflow_dispatch:
   push:
     branches: [android-foundation]
     paths:
