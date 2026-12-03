@@ -86,12 +86,13 @@ test('runtime content repository validates preview index and keeps bounded fetch
   assert.doesNotMatch(app, /fetchJsonWithTimeout/);
 });
 
-test('lazy first-party screens are warmed without blocking online startup indefinitely', () => {
+test('secondary screens warm independently while the assistant waits behind a visible tap target', () => {
   assert.ok(app.includes('loadGlobalAssistantLauncher()'));
   assert.ok(app.includes('loadLibraryPage()'));
   assert.ok(app.includes('loadReader()'));
-  assert.ok(app.includes('Promise.race'));
-  assert.ok(app.includes('setTimeout(resolve, 3000)'));
+  assert.ok(app.includes('assistantVisible && !assistantLauncherLoaded'));
+  assert.ok(app.includes('onClick={openAssistantLauncher}'));
+  assert.doesNotMatch(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
 });
 
 test('service worker source parses as valid JavaScript', () => {
