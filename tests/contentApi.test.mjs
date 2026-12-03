@@ -138,43 +138,21 @@ test('server authorization failures are not converted into local full access', a
 });
 
 
-test('Android installation proof uses the exact newline-delimited message accepted by the server', async () => {
+test('Android free users cannot route paid daily assistant requests to a runtime API', async () => {
   const { postDailyAssistantTurn } = await import('../src/features/content/contentApi.js');
   const previous = globalThis.Capacitor;
-  const installationId = 'a'.repeat(64);
-  let signedMessage = '';
-  let requestOptions;
-  globalThis.Capacitor = {
-    isNativePlatform: () => true,
-    Plugins: {
-      Path28OfflineVault: {
-        getInstallationIdentity: async () => ({ installationId, publicKey: 'public-key', contentPublicKey: 'rsa-content-public-key', secureHardware: true }),
-        signMessage: async ({ message }) => {
-          signedMessage = message;
-          return { signature: 'signed-proof', installationId };
-        },
-      },
-    },
-  };
+  let runtimeApiCalled = false;
+  globalThis.Capacitor = { isNativePlatform: () => true };
   try {
-    await postDailyAssistantTurn({
+    await assert.rejects(postDailyAssistantTurn({
       topicKey: 'خشم', day: 4, questionId: 'q01',
-      credentials: { installationId, activationCode: 'p28a2.payload.signature' },
     }, {
-      fetchImpl: async (_url, options) => {
-        requestOptions = options;
-        return { ok: true, json: async () => ({
-          topicKey: 'خشم', day: 4, questionId: 'q01',
-          status: 'daily_guidance_available', message: 'پاسخ',
-        }) };
+      fetchImpl: async () => {
+        runtimeApiCalled = true;
+        throw new Error('runtime_api_must_not_be_called');
       },
-    });
-    const body = JSON.stringify({
-      topicKey: 'خشم', day: 4, questionId: 'q01', relationshipSafetyResponse: '',
-    });
-    assert.equal(signedMessage, ['POST', '/v1/assistant/daily-turn', signedMessage.split('\n')[2], installationId, body].join('\n'));
-    assert.equal(signedMessage.includes('\\n'), false);
-    assert.equal(requestOptions.headers['X-Installation-Signature'], 'signed-proof');
+    }), (error) => error.status === 403 && error.code === 'premium_access_required');
+    assert.equal(runtimeApiCalled, false);
   } finally {
     if (previous === undefined) delete globalThis.Capacitor;
     else globalThis.Capacitor = previous;
