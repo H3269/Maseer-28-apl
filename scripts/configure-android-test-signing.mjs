@@ -35,36 +35,28 @@ if (!Number.isSafeInteger(runNumber) || runNumber < 1) {
   throw new Error('GITHUB_RUN_NUMBER must be a positive integer.');
 }
 let gradle = fs.readFileSync(gradlePath, 'utf8');
-if (!/versionCode\\s+\\d+/.test(gradle)) {
+if (!/versionCode\s+\d+/.test(gradle)) {
   throw new Error('Could not locate Android versionCode in generated app/build.gradle.');
 }
-gradle = gradle.replace(/versionCode\\s+\\d+/, `versionCode ${runNumber}`);
-if (!/android\\s*\\{/.test(gradle)) {
+gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + runNumber);
+if (!/android\s*\{/.test(gradle)) {
   throw new Error('Could not locate the Android Gradle configuration block.');
 }
-const signing = `    signingConfigs {
-        debug {
-            storeFile file("path28-test-signing.p12")
-            storePassword System.getenv("ANDROID_TEST_SIGNING_PASSWORD")
-            keyAlias "path28-test"
-            keyPassword System.getenv("ANDROID_TEST_SIGNING_PASSWORD")
-        }
-    }
-
-`;
-gradle = gradle.replace(/android\\s*\\{/, (match) => `${match}\\n${signing}`);
-if (/buildTypes\\s*\\{/.test(gradle)) {
-  gradle = gradle.replace(/buildTypes\\s*\\{/, (match) => `${match}
-        debug {
-            signingConfig signingConfigs.debug
-        }`);
+const signing = '    signingConfigs {\n' +
+  '        debug {\n' +
+  '            storeFile file("path28-test-signing.p12")\n' +
+  '            storePassword System.getenv("ANDROID_TEST_SIGNING_PASSWORD")\n' +
+  '            keyAlias "path28-test"\n' +
+  '            keyPassword System.getenv("ANDROID_TEST_SIGNING_PASSWORD")\n' +
+  '        }\n' +
+  '    }\n\n';
+gradle = gradle.replace(/android\s*\{/, (match) => match + '\n' + signing);
+if (/buildTypes\s*\{/.test(gradle)) {
+  gradle = gradle.replace(/buildTypes\s*\{/, (match) => match +
+    '\n        debug {\n            signingConfig signingConfigs.debug\n        }');
 } else {
-  gradle = gradle.replace(/android\\s*\\{/, (match) => `${match}
-    buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
-    }`);
+  gradle = gradle.replace(/android\s*\{/, (match) => match +
+    '\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n    }');
 }
 fs.writeFileSync(gradlePath, gradle);
-console.log(`Configured stable Path28 test signing and Android versionCode ${runNumber}.`);
+console.log('Configured stable Path28 test signing and Android versionCode ' + runNumber + '.');
