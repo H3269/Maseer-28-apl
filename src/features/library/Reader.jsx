@@ -654,7 +654,7 @@ function getReaderAnchor(page) {
         <button className="bookTocClose" onClick={() => setTocOpen(false)}><AppIcon name="x" size={17} /> بستن فهرست</button>
       </div>}
       <div className="readerBottombar">
-        <button className="readerPageArrow readerNextArrow" type="button" onClick={next} disabled={!layout || pageIndex >= total - 1} aria-label="صفحه بعد" title="صفحه بعد"><AppIcon name="chevronLeft" size={18} /></button>
+        <button className="readerPageArrow readerNextArrow" type="button" onClick={next} disabled={!layout || (pageIndex >= total - 1 && !accessLimited)} aria-label="صفحه بعد" title="صفحه بعد"><AppIcon name="chevronLeft" size={18} /></button>
         <button className="readerBottomIcon" onClick={() => setTocOpen((value) => !value)} aria-label="فهرست مطالب"><AppIcon name="list" size={17} /></button>
         <input id="readerPageRange" dir="rtl" style={{ direction: 'rtl' }} className="readerPageRange" type="range" min="1" max={Math.max(1, total)} value={Math.min(total, pageIndex + 1)} step="1" onChange={(e) => {
           const destination = Math.max(0, Math.min(total - 1, Number(e.target.value) - 1));
