@@ -54,33 +54,32 @@ jobs:
       - name: Validate the 34-topic content catalogue
         run: npm run validate:content
 
-      - name: Audit packaged paid-content boundary
-        run: |
-          VITE_ANDROID_BUILD=true npm run build -- --base=./
-          npm run audit:build-content
-
-      - name: Validate optional production API configuration
+      - name: Build encrypted full paid-content package
         env:
-          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
+          PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
+            echo "PAID_CONTENT_ENCRYPTION_KEY repository secret is required."
+            exit 1
+          fi
+          npm run content:build-paid-package
+
+      - name: Audit packaged paid-content boundary
+        env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
         run: |
-          node --input-type=module <<'NODE'
-          const api = process.env.VITE_CONTENT_API_URL || '';
-          const key = process.env.VITE_ACTIVATION_PUBLIC_KEY || '';
-          if (api) {
-            const url = new URL(api);
-            if (url.protocol !== 'https:') throw new Error('VITE_CONTENT_API_URL must use HTTPS.');
-          }
-          if (api && !key) throw new Error('VITE_ACTIVATION_PUBLIC_KEY is required when the production API URL is configured.');
-          if (!api) console.log('PREVIEW BUILD: no production content API configured; paid online services will not work in this APK.');
-          NODE
+          if [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
+            echo "VITE_ACTIVATION_PUBLIC_KEY repository variable is required."
+            exit 1
+          fi
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          npm run audit:build-content
 
       - name: Install pinned Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
 
       - name: Generate Android project and sync web assets
         env:
-          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
         run: |
           VITE_ANDROID_BUILD=true npm run build -- --base=./
@@ -128,16 +127,10 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Prepare delivery notes
-        env:
-          VITE_CONTENT_API_URL: ${{ vars.VITE_CONTENT_API_URL }}
         run: |
           mkdir -p delivery
           cp android/app/build/outputs/apk/debug/app-debug.apk delivery/Maseer-28-debug.apk
-          if [ -n "${VITE_CONTENT_API_URL:-}" ]; then
-            printf '%s\n' 'Build profile: API-configured test build.' 'Signing: Android debug key (not a production release key).' 'Paid access: requires the configured API server and matching activation public key.' > delivery/BUILD-NOTES.txt
-          else
-            printf '%s\n' 'Build profile: preview APK.' 'Signing: Android debug key (not a production release key).' 'Paid online content requires the separately configured API server and a valid activation code.' 'The first three daily assistant guidance days use the bundled local prepared-answer engine.' 'Free bundled content is included subject to device testing.' > delivery/BUILD-NOTES.txt
-          fi
+          printf '%s\\n' 'Build profile: offline paid-content test build.' 'Signing: Android debug key (not a production release key).' 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'Device-level decryption and offline-access tests are required before user distribution.' > delivery/BUILD-NOTES.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
