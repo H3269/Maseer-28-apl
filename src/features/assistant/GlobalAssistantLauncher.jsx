@@ -387,6 +387,8 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
     const freePageLimit = getFreeBookPageLimit(
       content.pages.length,
       Number(libraryContext?.freeBookPercent) || 10,
+      legacyId,
+      libraryContext?.freeBookPageLimits,
     );
     return { ...content, pages: content.pages.slice(0, freePageLimit) };
   }
