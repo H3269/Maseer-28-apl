@@ -150,6 +150,7 @@ function MainApp() {
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
   const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
   const [assistantLauncherOpenRequested, setAssistantLauncherOpenRequested] = useState(false);
+  const [assistantLauncherOpenRequestId, setAssistantLauncherOpenRequestId] = useState(0);
   const [, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
 
@@ -1148,11 +1149,13 @@ function navigate(next) {
   const openAssistantLauncher = async () => {
     if (assistantLauncherLoaded) {
       setAssistantLauncherOpenRequested(true);
+      setAssistantLauncherOpenRequestId((current) => current + 1);
       return;
     }
     try {
       await loadGlobalAssistantLauncher();
       setAssistantLauncherOpenRequested(true);
+      setAssistantLauncherOpenRequestId((current) => current + 1);
       setAssistantLauncherLoaded(true);
     } catch {
       // Keep the launcher visible so the user can retry without losing the app UI.
@@ -1167,6 +1170,7 @@ function navigate(next) {
       {onboardingComplete && !assistantLauncherLoaded && <button type="button" className="globalAssistantLauncher" onClick={openAssistantLauncher} aria-label="باز کردن دستیار مسیر۲۸" aria-haspopup="dialog"><AppIcon name="message" size={20} /><span>دستیار</span></button>}
       {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
         initialOpen={assistantLauncherOpenRequested}
+        openRequestId={assistantLauncherOpenRequestId}
         screen={screen}
         visible={onboardingComplete}
         accessAllowed={hasFullCatalogAccess()}
@@ -1235,6 +1239,7 @@ function navigate(next) {
       </button>}
       {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
         initialOpen={assistantLauncherOpenRequested}
+        openRequestId={assistantLauncherOpenRequestId}
         screen={screen}
         visible={assistantVisible}
         accessAllowed={assistantAccessAllowed}
