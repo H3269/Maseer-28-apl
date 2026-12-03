@@ -12,10 +12,12 @@ import { contextualDailyAction } from '../../../src/features/content/dailyConten
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT_ID = 'maseer28';
-const CODE_PREFIX = 'p28a1.';
+const LEGACY_CODE_PREFIX = 'p28a1';
+const CURRENT_CODE_PREFIX = 'p28a2';
 const FREE_PERCENT = 10;
 const FREE_TOPIC_DAYS = 3;
-const MAX_CODE_LENGTH = 2048;
+const MAX_CODE_LENGTH = 4096;
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
 function fail(code, status = 400) {
@@ -34,6 +36,25 @@ function decodeBase64Url(value) {
     return null;
   }
 }
+function decodeBase32(value) {
+  if (typeof value !== 'string' || !/^[A-Z2-7]+$/i.test(value)) return null;
+  const source = value.toUpperCase();
+  let bits = 0;
+  let buffer = 0;
+  const bytes = [];
+  for (const character of source) {
+    buffer = (buffer << 5) | BASE32.indexOf(character);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((buffer >>> (bits - 8)) & 0xff);
+      bits -= 8;
+      buffer &= (1 << bits) - 1;
+    }
+  }
+  if (bits && buffer !== 0) return null;
+  return Buffer.from(bytes);
+}
+
 function canonicalPayload(payload) {
   return JSON.stringify({
     version: 1,
@@ -112,9 +133,12 @@ export function createContentService({
       return { valid: false, reason: 'invalid_installation_id' };
     }
     const parts = code.trim().split('.');
-    if (parts.length !== 3 || parts[0] !== 'p28a1') return { valid: false, reason: 'invalid_code_format' };
-    const payloadBytes = decodeBase64Url(parts[1]);
-    const signatureBytes = decodeBase64Url(parts[2]);
+    if (parts.length !== 3) return { valid: false, reason: 'invalid_code_format' };
+    const prefix = parts[0].toLowerCase();
+    const isCurrent = prefix === CURRENT_CODE_PREFIX;
+    if (!isCurrent && prefix !== LEGACY_CODE_PREFIX) return { valid: false, reason: 'invalid_code_format' };
+    const payloadBytes = isCurrent ? decodeBase32(parts[1]) : decodeBase64Url(parts[1]);
+    const signatureBytes = isCurrent ? decodeBase32(parts[2]) : decodeBase64Url(parts[2]);
     const publicKeyBytes = decodeBase64Url(publicKeyBase64Url);
     if (!payloadBytes || !signatureBytes || signatureBytes.length !== 64
       || !publicKeyBytes || publicKeyBytes.length !== 32) return { valid: false, reason: 'activation_not_configured_or_malformed' };
