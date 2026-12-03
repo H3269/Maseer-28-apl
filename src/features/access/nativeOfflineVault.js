@@ -17,17 +17,20 @@ export async function getInstallationIdentity({ storage = globalThis.localStorag
     return {
       installationId: getOrCreateInstallationId(storage, cryptoProvider),
       publicKey: null,
+      contentPublicKey: null,
       hardwareBacked: false,
     };
   }
   const identity = await plugin.getInstallationIdentity();
   if (!/^[a-f0-9]{64}$/i.test(identity?.installationId || '')
-    || typeof identity?.publicKey !== 'string' || !identity.publicKey) {
+    || typeof identity?.publicKey !== 'string' || !identity.publicKey
+    || typeof identity?.contentPublicKey !== 'string' || !identity.contentPublicKey) {
     throw new Error('android_installation_identity_invalid');
   }
   return {
     installationId: identity.installationId.toLowerCase(),
     publicKey: identity.publicKey,
+    contentPublicKey: identity.contentPublicKey,
     secureHardware: identity.secureHardware === true,
   };
 }
