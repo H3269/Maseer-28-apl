@@ -35,8 +35,8 @@ jobs:
           const targetId = String(request.target_id || '').trim();
           const contentPublicKey = String(request.content_public_key || '').trim();
           const expiresAt = String(request.expires_at || '').trim();
-          if (!targetId && !contentPublicKey) {
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'valid=false\\n');
+          if (!targetId || !contentPublicKey) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'valid=false' + String.fromCharCode(10));
             process.exit(0);
           }
           if (!/^[a-fA-F0-9]{64}$/.test(targetId)) throw new Error('target_id_must_be_64_hex_characters');
@@ -47,7 +47,7 @@ jobs:
             'content_public_key=' + contentPublicKey,
             'expires_at=' + expiresAt,
             '',
-          ].join('\\n'));
+          ].join(String.fromCharCode(10)) + String.fromCharCode(10));
           NODE
 
       - name: Generate installation-bound activation code
