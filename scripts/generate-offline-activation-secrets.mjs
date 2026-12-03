@@ -20,7 +20,7 @@ fs.writeFileSync(publicPath, publicRaw + '\n', { mode: 0o600, flag: 'wx' });
 fs.writeFileSync(path.join(outputDirectory, 'SETUP.txt'), [
   'One-time Path28 Android offline activation key setup.',
   '',
-  'Add ACTIVA​TION_PRIVATE_KEY_PEM.txt as repository Actions secret: ACTIVATION_PRIVATE_KEY_PEM.',
+  'Add ACTIVATION_PRIVATE_KEY_PEM.txt as repository Actions secret: ACTIVATION_PRIVATE_KEY_PEM.',
   'Add PAID_CONTENT_ENCRYPTION_KEY.txt as repository Actions secret: PAID_CONTENT_ENCRYPTION_KEY.',
   'Add VITE_ACTIVATION_PUBLIC_KEY.txt as repository Actions variable: VITE_ACTIVATION_PUBLIC_KEY.',
   '',
