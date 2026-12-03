@@ -43,6 +43,9 @@ test('runtime repository loads only safe free previews for all 34 topics', async
   assert.equal(index.topics.length, 34);
   assert.equal(index.access_policy_version, 2);
   assert.equal(index.free_days_per_topic, 3);
+  assert.deepEqual(index.free_book_page_limits, { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 });
+  assert.equal(index.free_content_units, 190);
+  assert.equal(index.total_content_units, 1899);
   assert.equal(calls.filter((call) => call.path === 'index.json').length, 1);
 
   const keys = index.topics.map((topic) => topic.key);
