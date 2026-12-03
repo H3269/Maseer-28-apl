@@ -82,7 +82,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(2048)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
                 .setUserAuthenticationRequired(false)
                 .build());
         return generator.generateKeyPair();
@@ -258,9 +258,9 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 return;
             }
 
-            Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+            Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPPadding");
             rsa.init(Cipher.DECRYPT_MODE, contentWrappingKeyPair().getPrivate(),
-                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256,
+                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1,
                             PSource.PSpecified.DEFAULT));
             byte[] rawContentKey = rsa.doFinal(wrappedKey);
             if (rawContentKey.length != 32) throw new IllegalArgumentException("invalid_content_key_size");
