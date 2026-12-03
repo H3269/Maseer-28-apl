@@ -21,7 +21,7 @@
 4. مقدار فایل `ACTIVATION_PRIVATE_KEY_PEM.txt` را در مسیر Settings → Secrets and variables → Actions به‌عنوان Repository secret با نام `ACTIVATION_PRIVATE_KEY_PEM` ثبت کن.
 5. مقدار فایل `PAID_CONTENT_ENCRYPTION_KEY.txt` را به‌عنوان Repository secret با نام `PAID_CONTENT_ENCRYPTION_KEY` ثبت کن.
 6. مقدار فایل `VITE_ACTIVATION_PUBLIC_KEY.txt` را به‌عنوان Repository variable با نام `VITE_ACTIVATION_PUBLIC_KEY` ثبت کن.
-7. artifact تولید کلید را حذف کن و فایل `support/generate-keys.request` را دوباره به `PENDING` برگردان. هیچ‌یک از دو مقدار محرمانه را در فایل‌های مخزن یا پیام عمومی قرار نده.
+7. artifact تولید کلید را حذف کن و فایل `support/generate-keys.request` را دوباره به `PENDING` برگردان. این commit آزمون‌های مرورگر و ساخت APK اندروید را به‌طور خودکار آغاز می‌کند. هیچ‌یک از دو مقدار محرمانه را در فایل‌های مخزن یا پیام عمومی قرار نده.
 
 **این workflow را دوباره اجرا نکن** مگر اینکه عمداً قصد چرخش کلیدها را داشته باشی. چرخش کلیدها باعث می‌شود کدهای قبلی دیگر قابل تأیید نباشند و APK و کدهای کاربران باید دوباره صادر شوند.
 
