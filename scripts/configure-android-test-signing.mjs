@@ -29,6 +29,13 @@ if (decrypt.status !== 0) {
   throw new Error('Could not decrypt the Android test signing key. Check ANDROID_TEST_SIGNING_PASSWORD.');
 }
 fs.chmodSync(keystorePath, 0o600);
+const certificate = spawnSync('keytool', [
+  '-list', '-v', '-keystore', keystorePath, '-storepass', password,
+], { cwd: root, env: process.env, encoding: 'utf8' });
+const expectedFingerprint = '19:AB:81:29:93:04:00:7F:55:64:4E:42:F1:73:35:55:FE:23:A1:23:38:02:CB:FE:27:45:17:C6:1E:6D:FE:09';
+if (certificate.status !== 0 || !certificate.stdout.includes(expectedFingerprint)) {
+  throw new Error('The decrypted Android test keystore does not match the pinned Path28 test certificate.');
+}
 
 const runNumber = Number(process.env.GITHUB_RUN_NUMBER || '1');
 if (!Number.isSafeInteger(runNumber) || runNumber < 1) {
