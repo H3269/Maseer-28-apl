@@ -149,6 +149,8 @@ function MainApp() {
   const [splashLogoRevealComplete, setSplashLogoRevealComplete] = useState(false);
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
   const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
+  const [assistantLauncherOpenRequested, setAssistantLauncherOpenRequested] = useState(false);
+  const [, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
   const [journey, setJourney] = useState(initial.state);
   const [userProfile, setUserProfileState] = useState(initial.user);
@@ -186,6 +188,12 @@ function MainApp() {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    const handleOfflineCatalogReady = () => setOfflineCatalogRevision((revision) => revision + 1);
+    window.addEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
+    return () => window.removeEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
+  }, []);
+
   // Production metadata is written only by the explicit Publish action.
   // Preview builds may show their own release notes; production builds accept production metadata only.
   useEffect(() => {
@@ -206,34 +214,14 @@ function MainApp() {
     return () => { cancelled = true; };
   }, []);
 
-  // Do not expose the assistant launcher until the app's core content and
-  // onboarding state are ready. Load its UI chunk immediately at that point,
-  // then reveal the launcher only after the import has resolved.
+  // Warm secondary reading screens independently. The assistant stays behind
+  // a stable, always-visible launcher and its heavier module loads only on tap.
   useEffect(() => {
     if (!content) return undefined;
     let cancelled = false;
-    const warmLazyScreens = async () => {
-      try {
-        if ('serviceWorker' in navigator) {
-          await Promise.race([
-            navigator.serviceWorker.ready,
-            new Promise((resolve) => setTimeout(resolve, 3000)),
-          ]);
-        }
-      } catch {
-        // The app remains usable online if service-worker readiness is unavailable.
-      }
+    Promise.allSettled([loadLibraryPage(), loadReader()]).then(() => {
       if (cancelled) return;
-      // Preserve the established assistant loading lifecycle, but start it
-      // after worker activation when possible so its chunk is cached too.
-      loadGlobalAssistantLauncher().then(() => {
-        if (!cancelled) setAssistantLauncherLoaded(true);
-      }).catch(() => {
-        if (!cancelled) setAssistantLauncherLoaded(false);
-      });
-      await Promise.allSettled([loadLibraryPage(), loadReader()]);
-    };
-    warmLazyScreens();
+    });
     return () => { cancelled = true; };
   }, [content]);
 
@@ -435,12 +423,23 @@ function MainApp() {
     // CI-only override keeps legacy full-catalog browser regressions meaningful.
     // The production APK build does not set this Vite flag.
     if (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') return true;
-    return canAccessResource({ policy: freeAccessPolicy, entitlement: accessSnapshot.entitlement, resource }).allowed;
+    const entitlement = hasFullCatalogAccess() ? accessSnapshot.entitlement : null;
+    return canAccessResource({ policy: freeAccessPolicy, entitlement, resource }).allowed;
   }
 
   function hasFullCatalogAccess() {
-    return isFullAccessEntitlement(accessSnapshot.entitlement)
-      || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true');
+    if (!isFullAccessEntitlement(accessSnapshot.entitlement)
+      && !(APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')) return false;
+    if (window.Capacitor?.isNativePlatform?.() === true) {
+      try {
+        return globalThis.localStorage?.getItem(
+          'maseer28_offline_catalog_ready_v2:' + accessSnapshot.installationId
+        ) === '39';
+      } catch {
+        return false;
+      }
+    }
+    return true;
   }
 
   function getAccessibleBookVersion(version) {
@@ -1157,6 +1156,20 @@ function navigate(next) {
       : screen === 'books'
         ? hasResourceAccess({ type: 'book', bookId: 1 })
         : false);
+  const openAssistantLauncher = async () => {
+    if (assistantLauncherLoaded) {
+      setAssistantLauncherOpenRequested(true);
+      return;
+    }
+    try {
+      await loadGlobalAssistantLauncher();
+      setAssistantLauncherOpenRequested(true);
+      setAssistantLauncherLoaded(true);
+    } catch {
+      // Keep the launcher visible so the user can retry without losing the app UI.
+      setAssistantLauncherLoaded(false);
+    }
+  };
   const archiveEntries = journey.archive || [];
   const currentPathAlreadyArchived = Boolean(journey.pathId) && archiveEntries.some((item) => item.pathId === journey.pathId);
   const resultBookRec = journey.daily?.[resultDay || currentDay]?.bookRec || null;
@@ -1192,7 +1205,18 @@ function navigate(next) {
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
+      {assistantVisible && !assistantLauncherLoaded && <button
+        type="button"
+        className="globalAssistantLauncher"
+        onClick={openAssistantLauncher}
+        aria-label="باز کردن دستیار مسیر۲۸"
+        aria-haspopup="dialog"
+      >
+        <AppIcon name="message" size={20} />
+        <span>دستیار</span>
+      </button>}
       {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
+        initialOpen={assistantLauncherOpenRequested}
         screen={screen}
         visible={assistantVisible}
         accessAllowed={assistantAccessAllowed}
