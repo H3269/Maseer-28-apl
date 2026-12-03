@@ -148,7 +148,7 @@ test('Android installation proof uses the exact newline-delimited message accept
     isNativePlatform: () => true,
     Plugins: {
       Path28OfflineVault: {
-        getInstallationIdentity: async () => ({ installationId, publicKey: 'public-key', secureHardware: true }),
+        getInstallationIdentity: async () => ({ installationId, publicKey: 'public-key', contentPublicKey: 'rsa-content-public-key', secureHardware: true }),
         signMessage: async ({ message }) => {
           signedMessage = message;
           return { signature: 'signed-proof', installationId };
