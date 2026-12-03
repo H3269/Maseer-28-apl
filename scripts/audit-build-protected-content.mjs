@@ -64,7 +64,7 @@ if (!fs.existsSync(paidManifestPath)) fail('encrypted paid-content manifest is m
 const paidManifest = JSON.parse(fs.readFileSync(paidManifestPath, 'utf8'));
 if (paidManifest.schema !== 1 || paidManifest.productId !== 'maseer28'
   || paidManifest.encryption !== 'AES-256-GCM'
-  || paidManifest.keyEnvelope !== 'RSA-2048-OAEP-SHA256'
+  || paidManifest.keyEnvelope !== 'RSA-2048-OAEP-SHA256-MGF1-SHA1'
   || !Array.isArray(paidManifest.records) || paidManifest.records.length !== 39) {
   fail('encrypted paid-content manifest has an invalid schema or inventory.');
 }
