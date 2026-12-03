@@ -977,7 +977,7 @@ function navigate(next) {
         requestUpgrade('این پیشنهاد مطالعه در بخش پولی کتاب قرار دارد');
         return;
       }
-      const accessibleVersion = getAccessibleBookVersion(version);
+      const accessibleVersion = getAccessibleBookVersion(version, readyBook.legacyId);
       const page = accessibleVersion.content.pages?.find((row) => Number(row.sourcePage || row.page) === sourcePage);
       if (!page) {
         requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
