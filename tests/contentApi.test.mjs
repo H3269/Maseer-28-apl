@@ -274,3 +274,57 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
     else globalThis.Capacitor = previous;
   }
 });
+
+test('Android free daily assistant answers its first three days from bundled preview content without API', async () => {
+  const previous = globalThis.Capacitor;
+  globalThis.Capacitor = { isNativePlatform: () => true };
+  const topics = Array.from({ length: 34 }, (_, index) => ({
+    key: index === 0 ? 'خشم' : 'موضوع-' + (index + 1),
+    topic_id: 'T' + String(index + 1).padStart(2, '0'),
+    basePath: 'topics/T' + String(index + 1).padStart(2, '0') + '.json',
+  }));
+  const category = {
+    days: Array.from({ length: 28 }, (_, index) => ({
+      day: index + 1,
+      id: 'خشم-' + String(index + 1).padStart(2, '0'),
+      topic_id: 'T01',
+      risk_level: 'low',
+      ...(index < 3 ? {
+        title: 'تمرین روز ' + (index + 1),
+        exercise: 'احساس خود را در یک موقعیت روزمره ثبت کن.',
+        action: 'در پایان روز یک اقدام کوچک و امن را یادداشت کن.',
+        closing: 'معیار موفقیت: ثبت یک مشاهده مشخص',
+      } : { locked: true }),
+    })),
+  };
+  const requests = [];
+  try {
+    const { postDailyAssistantTurn } = await import('../src/features/content/contentApi.js');
+    const result = await postDailyAssistantTurn({
+      topicKey: 'خشم', day: 1, questionId: 'q01',
+    }, {
+      fetchImpl: async (url) => {
+        requests.push(String(url));
+        if (String(url).endsWith('/index.json')) {
+          return { ok: true, json: async () => ({
+            schema_version: '1.0.0', access_policy_version: 2,
+            free_percent: 10, free_days_per_topic: 3, topics,
+          }) };
+        }
+        return { ok: true, json: async () => category };
+      },
+    });
+    assert.equal(result.access.tier, 'free-preview');
+    assert.equal(result.offline, true);
+    assert.match(result.message, /تمرین روز 1/);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every((url) => url.includes('/content/runtime-v1/')));
+    await assert.rejects(postDailyAssistantTurn({
+      topicKey: 'خشم', day: 4, questionId: 'q01',
+    }, { fetchImpl: async () => { throw new Error('must_not_fetch_api'); } }),
+    (error) => error.status === 403 && error.code === 'premium_access_required');
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+  }
+});
