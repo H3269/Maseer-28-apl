@@ -46,6 +46,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [stepDirection,setStepDirection]=useState('forward');
   const stepPanelRef = useRef(null);
   const previousStepRef = useRef(1);
+  const autoSyncStartedRef = useRef(false);
   const changeStep=next=>{setStepDirection(next>step?'forward':'backward');setStep(next);};
 
   // Use the same native smooth-scroll transition as the daily exercise -> feedback panel.
@@ -105,7 +106,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد از نظر امضا و شناسه نصب معتبر است و ذخیره شد؛ برای استفاده آفلاین، دریافت و ذخیره رمز‌شده محتوا را هم کامل کن.');
+      setMessage('کد معتبر است؛ دسترسی کامل فعال شد. دریافت رمز‌شده همه محتوا برای استفاده آفلاین به‌صورت خودکار آغاز می‌شود.');
       setCode('');
     } finally {
       setBusy(false);
@@ -113,29 +114,44 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   };
 
   const syncOfflineContent = async () => {
-    if (syncBusy || access.status !== 'verified') return;
+    const currentAccess = getAccessSnapshot();
+    if (syncBusy || currentAccess.status !== 'verified') return;
     setSyncBusy(true);
     setSyncProgress({ completed: 0, total: 39, label: 'آماده‌سازی دریافت محتوا', failed: 0 });
     setMessage('در حال دریافت و ذخیره رمز‌شده محتوای کامل ۳۴ موضوع و پنج کتاب… برنامه را تا پایان دریافت نبند.');
     try {
       const result = await syncPremiumCatalogOffline({
         credentials: {
-          installationId: access.installationId,
+          installationId: currentAccess.installationId,
           activationCode: getStoredActivationCode(),
         },
         onProgress: setSyncProgress,
       });
       setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
+      try {
+        globalThis.localStorage?.setItem('maseer28_offline_catalog_ready_v1:' + currentAccess.installationId, '39');
+      } catch { /* the encrypted vault remains authoritative */ }
       setMessage('تمام محتوای ۳۴ موضوع و پنج کتاب روی همین دستگاه به‌صورت رمز‌شده ذخیره شد و برای استفاده آفلاین آماده است.');
     } catch (error) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
+      setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
       setMessage(failed.length
-        ? `دریافت کامل نشد؛ ${failed.length} مورد ذخیره نشد. اتصال را بررسی کن و دوباره تلاش کن.`
-        : 'ذخیره آفلاین کامل نشد. اتصال اینترنت و فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
+        ? 'دریافت کامل نشد؛ ' + failed.length + ' مورد ذخیره نشد. دسترسی کامل فعال است؛ اتصال را بررسی کن و برای تکمیل ذخیره آفلاین دوباره تلاش کن.'
+        : 'دسترسی کامل فعال است؛ ذخیره آفلاین کامل نشد. اتصال اینترنت و فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
     } finally {
       setSyncBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!isAndroidNative || access.status !== 'verified' || autoSyncStartedRef.current) return;
+    const readyKey = 'maseer28_offline_catalog_ready_v1:' + access.installationId;
+    try {
+      if (globalThis.localStorage?.getItem(readyKey) === '39') return;
+    } catch { /* attempt the sync rather than treating storage errors as readiness */ }
+    autoSyncStartedRef.current = true;
+    void syncOfflineContent();
+  }, [access.status, access.installationId, isAndroidNative]);
 
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
@@ -208,17 +224,19 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       <p className="accessStatus" role="status" aria-live="polite">{message}</p>
 
       {access.status === 'verified' && isAndroidNative && (
-        <section className="accessInstallation" aria-label="ذخیره آفلاین محتوای خریداری‌شده">
-          <strong>ذخیره رمزنگاری‌شده محتوا برای استفاده آفلاین روی همین گوشی</strong>
-          <p>برای آماده‌شدن استفاده بدون اینترنت، محتوای کامل ۳۴ موضوع و پنج کتاب را دریافت و رمز‌شده ذخیره کن. این کار به اینترنت و فضای خالی نیاز دارد.</p>
-          <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}><AppIcon name="save" size={17} className="buttonIcon" /> 
-            {syncBusy ? 'در حال ذخیره محتوا…' : 'ذخیره همه محتوا برای استفاده آفلاین'}
-          </button>
-          {syncProgress && (
+        <section className="accessInstallation" aria-label="وضعیت ذخیره آفلاین محتوای خریداری‌شده">
+          <strong>فعال‌سازی آفلاین محتوای کامل</strong>
+          <p>پس از تأیید کد، دریافت رمز‌شده تمام ۳۴ موضوع و پنج کتاب به‌طور خودکار انجام می‌شود. دسترسی کامل پس از تأیید کد فعال است؛ برای آماده‌شدن استفاده آفلاین، دریافت اولیه باید با اینترنت کامل شود.</p>
+          {syncBusy && syncProgress && (
             <p className="accessStatus" role="status" aria-live="polite">
               {syncProgress.label}: {syncProgress.completed} از {syncProgress.total}
-              {syncProgress.failed ? `؛ ناموفق: ${syncProgress.failed}` : ''}
+              {syncProgress.failed ? '؛ ناموفق: ' + syncProgress.failed : ''}
             </p>
+          )}
+          {syncProgress?.failed > 0 && (
+            <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
+              <AppIcon name="refresh" size={17} className="buttonIcon" /> {syncBusy ? 'در حال تلاش دوباره…' : 'تلاش دوباره برای تکمیل ذخیره آفلاین'}
+            </button>
           )}
         </section>
       )}
