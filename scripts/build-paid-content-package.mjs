@@ -56,7 +56,7 @@ export function buildPaidContentPackage({ content, overrides, topicsRegistry, bo
         throw new Error('paid_topic_day_invalid:' + key + ':' + (index + 1));
       }
     });
-    const contentId = 'topic:' + key;
+    const contentId = 'topic:' + topic.topic_id;
     const payload = {
       access: { tier: 'full' },
       category: { ...category, topic_id: topic.topic_id },
