@@ -148,7 +148,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section key={step} ref={stepPanelRef} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
           <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
