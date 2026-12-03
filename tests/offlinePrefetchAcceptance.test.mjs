@@ -33,9 +33,9 @@ test('offline hydration caches only 34 free topic preview shards and five book p
   assert.ok(serviceWorker.includes('if (!ready && self.navigator.onLine !== false) prefetchOfflineContent().catch(() => {});'));
   assert.ok(serviceWorker.includes("topicPaths.push('content/runtime-v1/' + topic.basePath)"));
   assert.ok(serviceWorker.includes("bookPaths.push(book.file, book.cover, book.libraryCover)"));
-  assert.ok(serviceWorker.includes('path28-public-content-v4'));
-  assert.ok(serviceWorker.includes('path28-public-shell-v4'));
-  assert.match(serviceWorker, /path28-\(\?:public-\(\?:shell\|content\)\|offline-prefetch\)-v\[123\]/);
+  assert.ok(serviceWorker.includes('path28-public-content-v5'));
+  assert.ok(serviceWorker.includes('path28-public-shell-v5'));
+  assert.match(serviceWorker, /path28-\(\?:public-\(\?:shell\|content\)\|offline-prefetch\)-v\[1234\]/);
 });
 
 test('Vite never copies full source content into public build output', () => {
@@ -55,7 +55,7 @@ test('Vite never copies full source content into public build output', () => {
 
 test('offline manifests point to free book previews, never full book sources', () => {
   assert.ok(viteConfig.includes('book.file'));
-  assert.ok(viteConfig.includes('path28-offline-paid-assets-v3'));
+  assert.ok(viteConfig.includes('path28-offline-paid-assets-v4'));
   assert.equal(libraryManifest.revision, '2026-12-01-secure-content-v2');
   assert.ok(serviceWorker.includes("new URL('content/library.seed.json', APP_SCOPE)"));
   assert.equal(serviceWorker.includes('content/books/'), false);
