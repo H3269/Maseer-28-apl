@@ -133,9 +133,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const encodedKey = process.env.PAID_CONTENT_ENCRYPTION_KEY || '';
   const contentKey = Buffer.from(encodedKey, 'base64url');
   if (contentKey.length !== 32) throw new Error('PAID_CONTENT_ENCRYPTION_KEY must be a 32-byte base64url secret.');
+  const library = readJson('public/content/library.seed.json');
   const books = [1, 2, 3, 4, 5].map((id) => ({
     id,
-    title: 'کتاب ' + id,
+    title: library.books.find((item) => Number(item.legacyId) === id)?.title || ('کتاب ' + id),
     content: readJson('public/content/books/book' + id + '.json'),
   }));
   const packageData = buildPaidContentPackage({
