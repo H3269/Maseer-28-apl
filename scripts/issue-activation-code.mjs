@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { constants, createPrivateKey, createPublicKey, publicEncrypt, randomUUID, sign } from 'node:crypto';
+import { createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
+import { wrapContentKeyForDevice } from './device-content-key-envelope.mjs';
 import { createActivationPayload, serializeActivationPayload, encodeActivationCodeV3 } from '../src/features/access/activationCode.js';
 
 function readArg(name) {
@@ -33,11 +34,7 @@ const devicePublicKey = createPublicKey({
 if (devicePublicKey.asymmetricKeyType !== 'rsa' || devicePublicKey.asymmetricKeyDetails?.modulusLength !== 2048) {
   throw new TypeError('device_content_public_key_must_be_rsa_2048');
 }
-const wrappedContentKey = publicEncrypt({
-  key: devicePublicKey,
-  padding: constants.RSA_PKCS1_OAEP_PADDING,
-  oaepHash: 'sha256',
-}, contentKey).toString('base64url');
+const wrappedContentKey = wrapContentKeyForDevice(devicePublicKey, contentKey);
 const payload = createActivationPayload({
   targetId,
   codeId: randomUUID(),
