@@ -23,6 +23,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /encodeURIComponent\(smsBody\)/);
   assert.match(screen, /ارسال پیامک با تأیید خودت انجام می‌شود/);
   assert.match(screen, /شناسه نصب: \$\{access\.installationId/);
+  assert.match(screen, /کلید عمومی دستگاه: \$\{deviceContentPublicKey/);
   assert.doesNotMatch(screen, /کپی شناسه|copyId|aria-label="شناسه نصب"/);
   assert.match(screen, /ارسال پیامک درخواست ارتقا/);
   assert.match(screen, /accessUpgradeSmsDivider/);
