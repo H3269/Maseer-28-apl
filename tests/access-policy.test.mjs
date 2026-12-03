@@ -105,4 +105,5 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(app, /onAccessDenied=\{\(\) => requestUpgrade\(/);
   assert.match(reader, /accessLimited && direction === 'next' && pageIndex >= layout\.pageCount - 1/);
   assert.match(reader, /onAccessDenied\?\.\(\)/);
+  assert.match(reader, /pageIndex >= total - 1 && !accessLimited/);
 });
