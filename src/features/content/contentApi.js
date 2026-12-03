@@ -453,6 +453,9 @@ export async function syncPremiumCatalogOffline({
           failed: failures.length,
         });
       } catch { /* progress UI is optional */ }
+      // Yield between native decrypt/write operations so Android can render,
+      // dispatch bridge work, and reclaim temporary buffers on lower-memory devices.
+      await new Promise((resolve) => setTimeout(resolve, 35));
     }
   }
   if (failures.length) {
