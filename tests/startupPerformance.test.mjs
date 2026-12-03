@@ -20,11 +20,14 @@ test('library, reader, and assistant modules stay out of the initial application
   assert.match(app, /const Reader = lazy\(loadReader\)/);
   assert.match(app, /const loadGlobalAssistantLauncher = \(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)/);
   assert.match(app, /const GlobalAssistantLauncher = lazy\(\(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)\)/);
-  assert.match(app, /void loadLibraryPage\(\)/);
-  assert.match(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
+  assert.match(app, /loadLibraryPage\(\)/);
+  assert.match(app, /await loadGlobalAssistantLauncher\(\)/, 'assistant chunk is requested by an explicit launcher interaction');
   assert.match(app, /if \(!content\) return undefined;/);
-  assert.match(app, /assistantVisible && assistantLauncherLoaded/);
+  assert.match(app, /assistantVisible && !assistantLauncherLoaded/);
+  assert.match(app, /className="globalAssistantLauncher"/, 'the small launcher shell is present before the lazy module');
+  assert.match(app, /initialOpen=\{assistantLauncherOpenRequested\}/);
   assert.match(app, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
+  assert.doesNotMatch(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
   assert.doesNotMatch(app, /requestIdleCallback\(warmAssistant/);
   assert.doesNotMatch(app, /import GlobalAssistantLauncher from/);
   assert.match(app, /assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
