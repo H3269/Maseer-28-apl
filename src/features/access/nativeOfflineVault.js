@@ -65,3 +65,9 @@ export async function clearEncryptedOfflineVault() {
   if (!plugin) return { cleared: false, reason: 'not_native' };
   return plugin.clearVault();
 }
+
+export async function storeEncryptedBundleRecord({ contentId, revision, wrappedContentKey, iv, ciphertext } = {}) {
+  const plugin = getNativeOfflineVaultPlugin();
+  if (!plugin) throw new Error('android_keystore_plugin_required');
+  return plugin.decryptAndStoreEncryptedRecord({ contentId, revision, wrappedContentKey, iv, ciphertext });
+}
