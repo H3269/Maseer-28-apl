@@ -362,7 +362,14 @@ export async function syncPremiumCatalogOffline({
       failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
     } finally {
       completed += 1;
-      try { onProgress({ completed, total: manifest.records.length, label: item.name || item.title || item.contentId, failed: failures.length }); } catch { /* optional UI */ }
+      try {
+        onProgress({
+          completed,
+          total: manifest.records.length,
+          label: item.name || item.title || item.contentId,
+          failed: failures.length,
+        });
+      } catch { /* progress UI is optional */ }
     }
   }
   if (failures.length) {
@@ -371,65 +378,4 @@ export async function syncPremiumCatalogOffline({
     throw error;
   }
   return { completed, total: manifest.records.length };
-} = {}) {
-  if (globalThis.Capacitor?.isNativePlatform?.() !== true) {
-    throw new Error('android_offline_vault_required');
-  }
-  if (getAccessSnapshot().status !== 'verified') {
-    throw new Error('verified_full_access_required');
-  }
-  if (typeof fetchImpl !== 'function') throw new Error('content_api_unavailable');
-  let base = String(apiBaseUrl || '/api');
-  while (base.endsWith('/')) base = base.slice(0, -1);
-  const response = await fetchImpl(`${base}/v1/catalog`, {
-    method: 'GET',
-    headers: { Accept: 'application/json', 'Cache-Control': 'no-store' },
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'no-referrer',
-  });
-  if (!response.ok) throw new Error('offline_catalog_download_failed');
-  const catalog = await response.json();
-  if (!Array.isArray(catalog?.topics) || catalog.topics.length !== 34
-    || !Array.isArray(catalog?.books) || catalog.books.length !== 5
-    || new Set(catalog.topics.map((topic) => topic.key)).size !== 34
-    || new Set(catalog.books.map((book) => Number(book.id))).size !== 5) {
-    throw new Error('offline_catalog_inventory_invalid');
-  }
-  const tasks = [
-    ...catalog.topics.map((topic) => ({
-      label: topic.name || topic.key,
-      run: () => fetchPremiumTopicContent(topic.key, credentials, { fetchImpl, apiBaseUrl }),
-    })),
-    ...catalog.books.map((book) => ({
-      label: book.title || ('کتاب ' + book.id),
-      run: () => fetchPremiumBookContent(Number(book.id), credentials, { fetchImpl, apiBaseUrl }),
-    })),
-  ];
-  let cursor = 0;
-  let completed = 0;
-  const failures = [];
-  const worker = async () => {
-    while (cursor < tasks.length) {
-      const index = cursor++;
-      const task = tasks[index];
-      try {
-        const result = await task.run();
-        if (!['stored', 'available'].includes(result?.offlineCacheStatus)) throw new Error('offline_record_not_stored');
-      } catch (error) {
-        failures.push({ label: task.label, reason: error?.code || error?.message || 'sync_failed' });
-      } finally {
-        completed += 1;
-        try { onProgress({ completed, total: tasks.length, label: task.label, failed: failures.length }); } catch { /* progress UI is optional */ }
-      }
-    }
-  };
-  await Promise.all([worker(), worker()]);
-  if (failures.length) {
-    const error = new Error('offline_catalog_sync_incomplete');
-    error.failures = failures;
-    throw error;
-  }
-  return { completed, total: tasks.length };
 }
