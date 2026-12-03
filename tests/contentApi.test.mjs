@@ -176,7 +176,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
   });
   const payloadBytes = Buffer.from(serializeActivationPayload(payload));
   const activationCode = encodeActivationCodeV3(payloadBytes, sign(null, payloadBytes, privateKey));
-  const storageValues = new Map([['maseer28_signed_activation_v1', activationCode]]);
+  const storageValues = new Map([['maseer28_signed_activation_v1', activationCode], ['maseer28_offline_catalog_ready_v2:' + installationId, '39']]);
   const storage = {
     getItem: (key) => storageValues.get(key) ?? null,
     setItem: (key, value) => storageValues.set(key, value),
