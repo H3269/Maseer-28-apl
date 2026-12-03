@@ -53,3 +53,14 @@ test('upgrade entry notice is concise and no longer names the blocked resource',
   assert.match(app, /برای دسترسی به تمامی امکانات اپلیکیشن، درخواست ارتقا ثبت کن/);
   assert.doesNotMatch(app, /در سهمیه رایگان ۱۰ درصدی قرار ندارد/);
 });
+
+
+test('upgrade page and SMS action follow the shared rounded turquoise/lapis visual system', async () => {
+  const styles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.accessUpgradeCard[\s\S]*border-radius: 21px/);
+  assert.match(styles, /linear-gradient\(155deg, #FFFFFF 0%, #FCFEFF 72%, #F7FBFD 100%\)/);
+  assert.match(styles, /\.accessUpgradeStepPanel[\s\S]*border-radius: 16px/);
+  assert.match(styles, /\.accessUpgradeCard a\.accessUpgradeSms[\s\S]*border-radius: 14px !important/);
+  assert.match(styles, /margin-top: 18px !important/);
+  assert.match(styles, /\.accessUpgradeCard \.accessStatus[\s\S]*background: #EAF8F8/);
+});
