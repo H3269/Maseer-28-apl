@@ -108,7 +108,7 @@ export function buildRuntimeContentArtifacts({
   );
   const index = {
     schema_version: '1.0.0',
-    content_version: String(mergedContent.version || 'legacy') + '-free-preview-v2',
+    content_version: String(mergedContent.version || 'legacy') + '-free-preview-v3',
     access_policy_version: 2,
     free_percent: freePercent,
     free_days_per_topic: FREE_DAYS,
