@@ -10,6 +10,8 @@ import { createRuntimeContentRepository } from './runtimeContentRepository.js';
 
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
+let activePremiumCatalogSync = null;
+
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
   if (testFullAccess) {
     return { 'X-Test-Full-Access': 'true', Accept: 'application/json', 'Cache-Control': 'no-store' };
@@ -421,54 +423,77 @@ export function fetchPremiumBookContent(bookId, credentials, options = {}) {
     if (getAccessSnapshot().status === 'verified') return loadOfflinePremiumRecord(contentId, options);
     return loadFreeBookPreview(id, options?.fetchImpl);
   }
-  return requestPremiumWithOfflineFallback(`/v1/books/${id}`, credentials, options, contentId);
+  return requestPremiumWithOfflineFallback(`/v1/books/${id}`, export function isPremiumCatalogSyncRunning() {
+  return activePremiumCatalogSync !== null;
 }
 
+export function syncPremiumCatalogOffline(options = {}) {
+  const {
+    credentials,
+    onProgress = () => {},
+    fetchImpl = globalThis.fetch,
+  } = options;
 
-export async function syncPremiumCatalogOffline({
-  credentials,
-  onProgress = () => {},
-  fetchImpl = globalThis.fetch,
-} = {}) {
-  if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw new Error('android_offline_vault_required');
-  if (getAccessSnapshot().status !== 'verified') throw new Error('verified_full_access_required');
-  if (typeof getAccessSnapshot().entitlement?.wrappedContentKey !== 'string') {
-    throw new Error('activation_code_requires_reissue_with_device_content_key');
+  if (activePremiumCatalogSync) {
+    const active = activePremiumCatalogSync;
+    if (typeof onProgress === 'function') active.listeners.add(onProgress);
+    return active.promise.finally(() => active.listeners.delete(onProgress));
   }
-  const manifest = await loadPaidBundleManifest(fetchImpl);
-  let completed = 0;
-  const failures = [];
-  for (const item of manifest.records) {
-    try {
-      await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest, allowDuringSync: true });
-    } catch (error) {
-      failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
-    } finally {
-      completed += 1;
+
+  const state = { listeners: new Set() };
+  if (typeof onProgress === 'function') state.listeners.add(onProgress);
+  const notifyProgress = (progress) => {
+    for (const listener of state.listeners) {
+      try { listener(progress); } catch { /* progress UI is optional */ }
+    }
+  };
+
+  state.promise = (async () => {
+    if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw new Error('android_offline_vault_required');
+    if (getAccessSnapshot().status !== 'verified') throw new Error('verified_full_access_required');
+    if (typeof getAccessSnapshot().entitlement?.wrappedContentKey !== 'string') {
+      throw new Error('activation_code_requires_reissue_with_device_content_key');
+    }
+    const manifest = await loadPaidBundleManifest(fetchImpl);
+    let completed = 0;
+    const failures = [];
+    for (const item of manifest.records) {
       try {
-        onProgress({
+        await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest, allowDuringSync: true });
+      } catch (error) {
+        failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
+      } finally {
+        completed += 1;
+        notifyProgress({
           completed,
           total: manifest.records.length,
           label: item.name || item.title || item.contentId,
           failed: failures.length,
         });
-      } catch { /* progress UI is optional */ }
-      // Yield between native decrypt/write operations so Android can render,
-      // dispatch bridge work, and reclaim temporary buffers on lower-memory devices.
-      await new Promise((resolve) => setTimeout(resolve, 35));
+        // Yield between native decrypt/write operations so Android can render,
+        // dispatch bridge work, and reclaim temporary buffers on lower-memory devices.
+        await new Promise((resolve) => setTimeout(resolve, 35));
+      }
     }
-  }
-  if (failures.length) {
-    const error = new Error('offline_catalog_sync_incomplete');
-    error.failures = failures;
-    throw error;
-  }
-  const readyKey = 'maseer28_offline_catalog_ready_v2:' + getAccessSnapshot().installationId;
-  if (!globalThis.localStorage?.setItem) throw new Error('offline_catalog_readiness_storage_unavailable');
-  globalThis.localStorage.setItem(readyKey, String(manifest.records.length));
-  if (globalThis.localStorage.getItem(readyKey) !== String(manifest.records.length)) {
-    throw new Error('offline_catalog_readiness_persist_failed');
-  }
-  try { globalThis.dispatchEvent?.(new Event('path28-offline-catalog-ready')); } catch { /* UI refresh is best effort */ }
-  return { completed, total: manifest.records.length };
+    if (failures.length) {
+      const error = new Error('offline_catalog_sync_incomplete');
+      error.failures = failures;
+      throw error;
+    }
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + getAccessSnapshot().installationId;
+    if (!globalThis.localStorage?.setItem) throw new Error('offline_catalog_readiness_storage_unavailable');
+    globalThis.localStorage.setItem(readyKey, String(manifest.records.length));
+    if (globalThis.localStorage.getItem(readyKey) !== String(manifest.records.length)) {
+      throw new Error('offline_catalog_readiness_persist_failed');
+    }
+    try { globalThis.dispatchEvent?.(new Event('path28-offline-catalog-ready')); } catch { /* UI refresh is best effort */ }
+    return { completed, total: manifest.records.length };
+  })().finally(() => {
+    state.listeners.clear();
+    if (activePremiumCatalogSync === state) activePremiumCatalogSync = null;
+  });
+
+  activePremiumCatalogSync = state;
+  return state.promise;
+}d, total: manifest.records.length };
 }
