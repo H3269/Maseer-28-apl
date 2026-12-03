@@ -29,8 +29,8 @@ const aapt = versions.map((version) => path.join(buildToolsRoot, version, 'aapt'
 if (!aapt) throw new Error('Android build-tools aapt executable was not found.');
 
 const badging = execFileSync(aapt, ['dump', 'badging', apk], { encoding: 'utf8' });
-const packageInfo = badging.match(/^package: name='([^']+)' versionCode='(\\d+)' versionName='([^']*)'/m);
-const minSdk = badging.match(/^sdkVersion:'(\\d+)'/m);
+const packageInfo = badging.match(/^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'/m);
+const minSdk = badging.match(/^sdkVersion:'(\d+)'/m);
 if (!packageInfo || !minSdk) throw new Error('APK manifest metadata could not be read.');
 const [, applicationId, versionCodeText] = packageInfo;
 const versionCode = Number(versionCodeText);
@@ -45,7 +45,7 @@ if (Number(minSdk[1]) > minimumSupportedApi) {
 }
 
 const certificate = execFileSync('keytool', ['-printcert', '-jarfile', apk], { encoding: 'utf8' });
-const fingerprint = certificate.match(/^\\s*SHA256: ([A-F0-9:]+)$/m)?.[1];
+const fingerprint = certificate.match(/^\s*SHA256: ([A-F0-9:]+)$/m)?.[1];
 if (fingerprint !== expectedFingerprint) {
   throw new Error(`APK signing certificate mismatch. Expected stable Path28 test certificate; received ${fingerprint || 'no SHA-256 signer'}.`);
 }
