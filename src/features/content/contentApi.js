@@ -495,5 +495,4 @@ export function syncPremiumCatalogOffline(options = {}) {
 
   activePremiumCatalogSync = state;
   return state.promise;
-}d, total: manifest.records.length };
 }
