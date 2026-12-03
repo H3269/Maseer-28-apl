@@ -18,20 +18,6 @@ on:
       - 'package-lock.json'
       - 'vite.config.*'
       - 'tests/**'
-  push:
-    branches: [android-foundation]
-    paths:
-      - 'capacitor.config.json'
-      - 'index.html'
-      - 'src/**'
-      - 'public/**'
-      - 'scripts/**'
-      - 'server/content-api/**'
-      - 'android-native/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.*'
-
 permissions:
   contents: read
 
