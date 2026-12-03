@@ -731,7 +731,9 @@ function navigate(next) {
     if (!eligibleBooks.length) return null;
     const versions = await Promise.all(eligibleBooks.map(async (book) => {
       try {
-        const { version } = await ensureSeedBookContent(book);
+        const { version } = hasFullCatalogAccess()
+          ? await loadBookContent(book)
+          : await ensureSeedBookContent(book);
         return getAccessibleBookVersion(version);
       } catch { return null; }
     }));
