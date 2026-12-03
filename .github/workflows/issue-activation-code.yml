@@ -1,20 +1,10 @@
 name: Issue Manual Android Activation Code
 
 on:
-  workflow_dispatch:
-    inputs:
-      target_id:
-        description: 64-character installation ID from the user's upgrade SMS
-        required: true
-        type: string
-      content_public_key:
-        description: Device content public key from the user's upgrade SMS
-        required: true
-        type: string
-      expires_at:
-        description: Optional ISO expiry date; leave blank for permanent access
-        required: false
-        type: string
+  push:
+    branches: [android-foundation]
+    paths:
+      - 'support/activation-request.json'
 
 permissions:
   contents: read
@@ -26,7 +16,7 @@ jobs:
       ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
       PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
     steps:
-      - name: Checkout selected branch
+      - name: Checkout Android work branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: android-foundation
@@ -36,19 +26,40 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Generate installation-bound permanent activation code
+      - name: Read and validate support activation request
+        id: request
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const request = JSON.parse(fs.readFileSync('support/activation-request.json', 'utf8'));
+          const targetId = String(request.target_id || '').trim();
+          const contentPublicKey = String(request.content_public_key || '').trim();
+          const expiresAt = String(request.expires_at || '').trim();
+          if (!targetId && !contentPublicKey) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'valid=false\\n');
+            process.exit(0);
+          }
+          if (!/^[a-fA-F0-9]{64}$/.test(targetId)) throw new Error('target_id_must_be_64_hex_characters');
+          if (!/^[A-Za-z0-9_-]{350,450}$/.test(contentPublicKey)) throw new Error('content_public_key_format_invalid');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+            'valid=true',
+            'target_id=' + targetId,
+            'content_public_key=' + contentPublicKey,
+            'expires_at=' + expiresAt,
+            '',
+          ].join('\\n'));
+          NODE
+
+      - name: Generate installation-bound activation code
+        if: steps.request.outputs.valid == 'true'
         env:
-          TARGET_ID: ${{ inputs.target_id }}
-          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
-          EXPIRES_AT: ${{ inputs.expires_at }}
+          TARGET_ID: ${{ steps.request.outputs.target_id }}
+          CONTENT_PUBLIC_KEY: ${{ steps.request.outputs.content_public_key }}
+          EXPIRES_AT: ${{ steps.request.outputs.expires_at }}
         run: |
           set -euo pipefail
           if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
             echo "Required repository Actions secrets are missing."
-            exit 1
-          fi
-          if ! printf '%s' "$TARGET_ID" | grep -Eq '^[a-fA-F0-9]{64}$'; then
-            echo "Installation ID must contain exactly 64 hexadecimal characters."
             exit 1
           fi
           printf '%s' "$ACTIVATION_PRIVATE_KEY_PEM" > "$RUNNER_TEMP/activation-private.pem"
@@ -65,9 +76,10 @@ jobs:
           mkdir -p delivery
           cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
           rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"
-          printf '%s\\n' 'The code is bound to the supplied installation ID and contains its wrapped offline content key.' 'Leave expiry blank for permanent access.' 'Download the private one-day artifact and send the code only to the same user's verified support number.' > delivery/README.txt
+          printf '%s\\n' 'The code is bound to the supplied installation ID and contains its wrapped offline content key.' 'Leave expiry blank for permanent access.' 'Download the short-lived artifact and send the code only to the same user's verified support number.' > delivery/README.txt
 
-      - name: Upload short-lived activation code artifact for support retrieval
+      - name: Upload short-lived activation code artifact
+        if: steps.request.outputs.valid == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: path28-activation-code-${{ github.run_id }}
