@@ -193,12 +193,36 @@ async function loadOfflinePremiumRecord(contentId, {
   return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'stored' };
 }
 
+async function loadFreeTopicPreview(topicKey, fetchImpl = globalThis.fetch) {
+  const repository = createRuntimeContentRepository({ baseUrl: '/', fetchImpl });
+  const category = await repository.loadTopicContent(topicKey);
+  return { topicKey, category, access: { tier: 'free-preview' }, offline: true };
+}
+
+async function loadFreeBookPreview(bookId, fetchImpl = globalThis.fetch) {
+  if (typeof fetchImpl !== 'function') throw new Error('free_book_preview_fetch_unavailable');
+  const base = globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/';
+  const url = new URL('content/free-preview/books/book' + bookId + '.json', base).toString();
+  const response = await fetchImpl(url, {
+    method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error',
+  });
+  if (!response.ok) throw new Error('free_book_preview_unavailable');
+  const content = await response.json();
+  if (content?.access?.tier !== 'free-preview' || !Array.isArray(content.pages)) {
+    throw new Error('free_book_preview_invalid');
+  }
+  return { bookId, access: { tier: 'free-preview' }, content, offline: true };
+}
+
 export function fetchPremiumTopicContent(topicKey, credentials, options = {}) {
   if (typeof topicKey !== 'string' || !topicKey.trim()) return Promise.reject(new TypeError('topic_key_required'));
-  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
-    const topicId = getCanonicalTopicIdForCategory(topicKey.trim());
-    if (!topicId) return Promise.reject(new Error('canonical_topic_id_unavailable'));
-    return loadOfflinePremiumRecord('topic:' + topicId, options);
+  if (globalThis.Capacitor?.isNativePlatform?.() === true) {
+    if (getAccessSnapshot().status === 'verified') {
+      const topicId = getCanonicalTopicIdForCategory(topicKey.trim());
+      if (!topicId) return Promise.reject(new Error('canonical_topic_id_unavailable'));
+      return loadOfflinePremiumRecord('topic:' + topicId, options);
+    }
+    return loadFreeTopicPreview(topicKey.trim(), options?.fetchImpl);
   }
   return requestPremiumWithOfflineFallback(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options, 'topic:' + topicKey.trim());
 }
@@ -386,8 +410,9 @@ export function fetchPremiumBookContent(bookId, credentials, options = {}) {
   const id = Number(bookId);
   if (!Number.isInteger(id) || id < 1 || id > 5) return Promise.reject(new TypeError('invalid_book_id'));
   const contentId = 'book:' + id;
-  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
-    return loadOfflinePremiumRecord(contentId, options);
+  if (globalThis.Capacitor?.isNativePlatform?.() === true) {
+    if (getAccessSnapshot().status === 'verified') return loadOfflinePremiumRecord(contentId, options);
+    return loadFreeBookPreview(id, options?.fetchImpl);
   }
   return requestPremiumWithOfflineFallback(`/v1/books/${id}`, credentials, options, contentId);
 }
