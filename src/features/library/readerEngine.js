@@ -552,7 +552,7 @@ export function buildLegacyReaderLayout({ book, bookId, cover = '', width, fontP
           sentenceStart: Boolean(meta.sentenceStart) && global === 0,
           sentenceEnd: Boolean(meta.sentenceEnd) && global === wrapped.length - 1,
           lineContinue: !(Boolean(meta.paraEnd) && global === wrapped.length - 1),
-          justifyLine: kind === 'body' && !(Boolean(meta.paraEnd) && global === wrapped.length - 1) && String(wrapped[global] || '').trim().split(/\s+/u).length >= 4 && m.ctx.measureText(wrapped[global]).width >= m.available * 0.72,
+          justifyLine: kind === 'body' && !(Boolean(meta.paraEnd) && global === wrapped.length - 1) && String(wrapped[global] || '').trim().split(/\s+/u).length >= 5 && m.ctx.measureText(wrapped[global]).width >= m.available * 0.84,
         });
       }
       cursor += take;
@@ -578,7 +578,7 @@ export function buildLegacyReaderLayout({ book, bookId, cover = '', width, fontP
         sentenceStart: index === 0,
         sentenceEnd: index === whole.length - 1,
         lineContinue: index < whole.length - 1,
-        justifyLine: kind === 'body' && index < whole.length - 1 && line.trim().split(/\s+/u).length >= 4 && m.ctx.measureText(line).width >= m.available * 0.72,
+        justifyLine: kind === 'body' && index < whole.length - 1 && line.trim().split(/\s+/u).length >= 5 && m.ctx.measureText(line).width >= m.available * 0.84,
       }));
       return;
     }
