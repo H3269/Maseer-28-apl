@@ -3,6 +3,7 @@ import {
   accessStateReady,
   activateAccessCode,
   getAccessSnapshot,
+  getInstallationIdentity,
   getStoredActivationCode,
   subscribeAccessState,
 } from './accessService.js';
@@ -100,10 +101,10 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     `تاریخ و ساعت واریز: ${paidAt || 'ثبت نشده'}`,
     `چهار رقم آخر کارت مبدأ: ${payerCardLast4 || 'ثبت نشده'}`,
     `شماره پیگیری: ${trackingCode.trim() || 'ثبت نشده'}`,
-  ].join('\n'), [access.installationId, paidAt, payerCardLast4, trackingCode]);
+  ].join('\n'), [access.installationId, deviceContentPublicKey, paidAt, payerCardLast4, trackingCode]);
 
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
-  const paymentDetailsReady = Boolean(access.installationId && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
+  const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceContentPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
 
   const activate = async () => {
     if (!code.trim() || busy) return;
