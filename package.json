@@ -18,7 +18,8 @@
     "activation:generate-key": "node scripts/generate-activation-keypair.mjs",
     "activation:issue": "node scripts/issue-activation-code.mjs",
     "audit:build-content": "node scripts/audit-build-protected-content.mjs",
-    "content-api:start": "node server/content-api/src/server.js"
+    "content-api:start": "node server/content-api/src/server.js",
+    "content:build-paid-package": "node scripts/build-paid-content-package.mjs"
   },
   "dependencies": {
     "react": "18.3.1",
