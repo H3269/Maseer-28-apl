@@ -1,5 +1,5 @@
 import { getAccessSnapshot } from '../access/accessService.js';
-import { storeEncryptedOfflineRecord, readEncryptedOfflineRecord, getInstallationIdentity, signWithInstallationKey } from '../access/nativeOfflineVault.js';
+import { storeEncryptedOfflineRecord, storeEncryptedBundleRecord, readEncryptedOfflineRecord, getInstallationIdentity, signWithInstallationKey } from '../access/nativeOfflineVault.js';
 import { makeDailyAssistantTurn } from '../assistant/dailyAssistantTurn.js';
 import { getDailyAssistantQuestionById } from '../assistant/dailyAssistantQuestions.js';
 import { getCanonicalTopicIdForCategory } from '../journey/relationshipSafetyGate.js';
@@ -107,16 +107,95 @@ async function requestPremiumWithOfflineFallback(path, credentials, options, con
   }
 }
 
-export function fetchPremiumTopicContent(topicKey, credentials, options) {
-  if (typeof topicKey !== 'string' || !topicKey.trim()) {
-    return Promise.reject(new TypeError('topic_key_required'));
+function paidBundleBaseUrl() {
+  const base = globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/';
+  return new URL('content/paid-v1/', base).toString();
+}
+
+async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
+  if (typeof fetchImpl !== 'function') throw new Error('paid_bundle_fetch_unavailable');
+  const response = await fetchImpl(new URL('manifest.json', paidBundleBaseUrl()).toString(), {
+    method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error',
+  });
+  if (!response.ok) throw new Error('paid_bundle_manifest_unavailable');
+  const manifest = await response.json();
+  if (manifest?.schema !== 1 || manifest?.productId !== 'maseer28'
+    || !Array.isArray(manifest.records) || manifest.records.length !== 39) {
+    throw new Error('paid_bundle_manifest_invalid');
   }
-  return requestPremiumWithOfflineFallback(
-    `/v1/topics/${encodeURIComponent(topicKey)}`,
-    credentials,
-    options,
-    'topic:' + topicKey.trim(),
-  );
+  const ids = new Set();
+  for (const item of manifest.records) {
+    if (!item || typeof item.contentId !== 'string' || ids.has(item.contentId)
+      || typeof item.revision !== 'string' || !/^[a-f0-9]{64}$/u.test(item.revision)
+      || typeof item.file !== 'string'
+      || !/^(?:topics\/T(?:0[1-9]|[12][0-9]|3[0-4])\.json\.enc|books\/book[1-5]\.json\.enc)$/u.test(item.file)) {
+      throw new Error('paid_bundle_manifest_record_invalid');
+    }
+    ids.add(item.contentId);
+  }
+  if (manifest.records.filter((item) => item.type === 'topic').length !== 34
+    || manifest.records.filter((item) => item.type === 'book').length !== 5) {
+    throw new Error('paid_bundle_manifest_inventory_invalid');
+  }
+  return manifest;
+}
+
+async function loadOfflinePremiumRecord(contentId, {
+  fetchImpl = globalThis.fetch,
+  entitlement = getAccessSnapshot().entitlement,
+  forceBundleRead = false,
+} = {}) {
+  if (globalThis.Capacitor?.isNativePlatform?.() !== true
+    || getAccessSnapshot().status !== 'verified') {
+    throw new Error('verified_android_entitlement_required');
+  }
+  if (typeof entitlement?.wrappedContentKey !== 'string' || !entitlement.wrappedContentKey) {
+    throw new Error('activation_code_requires_reissue_with_device_content_key');
+  }
+  const manifest = await loadPaidBundleManifest(fetchImpl);
+  const item = manifest.records.find((record) => record.contentId === contentId);
+  if (!item) throw new Error('paid_bundle_content_not_found');
+  if (!forceBundleRead) {
+    try {
+      const existing = await readEncryptedOfflineRecord({ contentId });
+      if (existing?.revision === item.revision) {
+        const payload = JSON.parse(existing.plaintext);
+        if (payload?.access?.tier === 'full') {
+          return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'available' };
+        }
+      }
+    } catch { /* missing, stale or corrupt local record is restored from bundled ciphertext */ }
+  }
+  const fileResponse = await fetchImpl(new URL(item.file, paidBundleBaseUrl()).toString(), {
+    method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error',
+  });
+  if (!fileResponse.ok) throw new Error('paid_bundle_record_unavailable:' + contentId);
+  const encrypted = await fileResponse.json();
+  if (encrypted?.schema !== 1 || encrypted.contentId !== contentId
+    || encrypted.revision !== item.revision || typeof encrypted.iv !== 'string'
+    || typeof encrypted.ciphertext !== 'string') {
+    throw new Error('paid_bundle_record_invalid:' + contentId);
+  }
+  await storeEncryptedBundleRecord({
+    contentId,
+    revision: item.revision,
+    wrappedContentKey: entitlement.wrappedContentKey,
+    iv: encrypted.iv,
+    ciphertext: encrypted.ciphertext,
+  });
+  const stored = await readEncryptedOfflineRecord({ contentId, revision: item.revision });
+  const payload = JSON.parse(stored.plaintext);
+  if (payload?.access?.tier !== 'full') throw new Error('paid_bundle_entitlement_payload_invalid');
+  return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'stored' };
+}
+
+export function fetchPremiumTopicContent(topicKey, credentials, options = {}) {
+  if (typeof topicKey !== 'string' || !topicKey.trim()) return Promise.reject(new TypeError('topic_key_required'));
+  const contentId = 'topic:' + topicKey.trim();
+  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
+    return loadOfflinePremiumRecord(contentId, options);
+  }
+  return requestPremiumWithOfflineFallback(`/v1/topics/${encodeURIComponent(topicKey)}`, credentials, options, contentId);
 }
 
 export function buildOfflineDailyAssistantTurn({
@@ -176,6 +255,12 @@ export async function postDailyAssistantTurn({
     || typeof questionId !== 'string' || !/^q(?:0[1-9]|1[0-4])$/u.test(questionId)
     || !['', 'safe', 'unsafe'].includes(relationshipSafetyResponse)) {
     throw new TypeError('invalid_daily_assistant_request');
+  }
+  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
+    const topicPayload = await fetchPremiumTopicContent(topicKey, credentials, { fetchImpl });
+    return buildOfflineDailyAssistantTurn({
+      topicKey: topicKey.trim(), day: Number(day), questionId, relationshipSafetyResponse, topicPayload,
+    });
   }
   if (typeof fetchImpl !== 'function') throw new Error('اتصال به سرویس امن دستیار در دسترس نیست.');
   const headers = {
@@ -246,17 +331,14 @@ export async function postDailyAssistantTurn({
   return body;
 }
 
-export function fetchPremiumBookContent(bookId, credentials, options) {
+export function fetchPremiumBookContent(bookId, credentials, options = {}) {
   const id = Number(bookId);
-  if (!Number.isInteger(id) || id < 1 || id > 5) {
-    return Promise.reject(new TypeError('invalid_book_id'));
+  if (!Number.isInteger(id) || id < 1 || id > 5) return Promise.reject(new TypeError('invalid_book_id'));
+  const contentId = 'book:' + id;
+  if (globalThis.Capacitor?.isNativePlatform?.() === true && getAccessSnapshot().status === 'verified') {
+    return loadOfflinePremiumRecord(contentId, options);
   }
-  return requestPremiumWithOfflineFallback(
-    `/v1/books/${id}`,
-    credentials,
-    options,
-    'book:' + id,
-  );
+  return requestPremiumWithOfflineFallback(`/v1/books/${id}`, credentials, options, contentId);
 }
 
 
@@ -264,7 +346,31 @@ export async function syncPremiumCatalogOffline({
   credentials,
   onProgress = () => {},
   fetchImpl = globalThis.fetch,
-  apiBaseUrl = DEFAULT_API_BASE,
+} = {}) {
+  if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw new Error('android_offline_vault_required');
+  if (getAccessSnapshot().status !== 'verified') throw new Error('verified_full_access_required');
+  if (typeof getAccessSnapshot().entitlement?.wrappedContentKey !== 'string') {
+    throw new Error('activation_code_requires_reissue_with_device_content_key');
+  }
+  const manifest = await loadPaidBundleManifest(fetchImpl);
+  let completed = 0;
+  const failures = [];
+  for (const item of manifest.records) {
+    try {
+      await loadOfflinePremiumRecord(item.contentId, { fetchImpl });
+    } catch (error) {
+      failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
+    } finally {
+      completed += 1;
+      try { onProgress({ completed, total: manifest.records.length, label: item.name || item.title || item.contentId, failed: failures.length }); } catch { /* optional UI */ }
+    }
+  }
+  if (failures.length) {
+    const error = new Error('offline_catalog_sync_incomplete');
+    error.failures = failures;
+    throw error;
+  }
+  return { completed, total: manifest.records.length };
 } = {}) {
   if (globalThis.Capacitor?.isNativePlatform?.() !== true) {
     throw new Error('android_offline_vault_required');
