@@ -17,6 +17,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.*'
+      - 'tests/**'
   push:
     branches: [android-foundation]
     paths:
