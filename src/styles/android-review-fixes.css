@@ -130,3 +130,21 @@
 
 #bookReader .readerFixedLine.body.justifyLine{text-align:justify!important;text-align-last:justify!important}
 #bookReader .readerFixedLine.body.lineEnd,#bookReader .readerFixedLine.body:not(.justifyLine){text-align:right!important;text-align-last:right!important}
+
+/* Android reader: keep the complete bottom navigation dock above system navigation.
+   The reader is fixed to the viewport; border-box prevents safe-area padding from
+   extending its rendered height beyond the viewport in Android WebView. */
+#bookReader.bookReaderFull {
+  box-sizing: border-box !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 28px) !important;
+  overflow: hidden !important;
+}
+#bookReader.bookReaderFull .readerBottombar {
+  box-sizing: border-box !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 10px !important;
+  flex: 0 0 auto !important;
+}
