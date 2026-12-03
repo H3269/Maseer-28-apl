@@ -10,7 +10,7 @@ import {
 
 const topicKeys = Array.from({ length: 34 }, (_, index) => `topic-${String(index + 1).padStart(2, '0')}`);
 
-test('every topic independently receives 10 percent of its 28 exercise days', () => {
+test('each topic exposes the first three complete days at the 10 percent policy granularity', () => {
   const policy = buildFreeAccessPolicy({ topicKeys });
   assert.equal(validateAccessPolicy(policy).valid, true);
   assert.deepEqual(policy.inventory, {
