@@ -30,7 +30,7 @@ async function addInstallationProof(headers, { method, path, body = '', installa
     throw new Error('installation_identity_mismatch');
   }
   const timestamp = String(Date.now());
-  const message = [String(method).toUpperCase(), path, timestamp, installationId.toLowerCase(), body].join('\\n');
+  const message = [String(method).toUpperCase(), path, timestamp, installationId.toLowerCase(), body].join('\n');
   const proof = await signWithInstallationKey(message);
   if (proof.installationId !== installationId) throw new Error('installation_signature_identity_mismatch');
   headers['X-Installation-Public-Key'] = identity.publicKey;
