@@ -148,6 +148,7 @@ async function loadOfflinePremiumRecord(contentId, {
   fetchImpl = globalThis.fetch,
   entitlement = getAccessSnapshot().entitlement,
   manifest: suppliedManifest = null,
+  allowDuringSync = false,
 } = {}) {
   if (globalThis.Capacitor?.isNativePlatform?.() !== true
     || getAccessSnapshot().status !== 'verified') {
@@ -155,6 +156,12 @@ async function loadOfflinePremiumRecord(contentId, {
   }
   if (typeof entitlement?.wrappedContentKey !== 'string' || !entitlement.wrappedContentKey) {
     throw new Error('activation_code_requires_reissue_with_device_content_key');
+  }
+  if (!allowDuringSync) {
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + getAccessSnapshot().installationId;
+    let ready = false;
+    try { ready = globalThis.localStorage?.getItem(readyKey) === '39'; } catch { /* fail closed */ }
+    if (!ready) throw new Error('offline_paid_catalog_not_ready');
   }
   const manifest = suppliedManifest || await loadPaidBundleManifest(fetchImpl);
   const item = manifest.records.find((record) => record.contentId === contentId);
@@ -433,7 +440,7 @@ export async function syncPremiumCatalogOffline({
   const failures = [];
   for (const item of manifest.records) {
     try {
-      await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest });
+      await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest, allowDuringSync: true });
     } catch (error) {
       failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
     } finally {
@@ -453,5 +460,12 @@ export async function syncPremiumCatalogOffline({
     error.failures = failures;
     throw error;
   }
+  const readyKey = 'maseer28_offline_catalog_ready_v2:' + getAccessSnapshot().installationId;
+  if (!globalThis.localStorage?.setItem) throw new Error('offline_catalog_readiness_storage_unavailable');
+  globalThis.localStorage.setItem(readyKey, String(manifest.records.length));
+  if (globalThis.localStorage.getItem(readyKey) !== String(manifest.records.length)) {
+    throw new Error('offline_catalog_readiness_persist_failed');
+  }
+  try { globalThis.dispatchEvent?.(new Event('path28-offline-catalog-ready')); } catch { /* UI refresh is best effort */ }
   return { completed, total: manifest.records.length };
 }
