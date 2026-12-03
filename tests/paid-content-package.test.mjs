@@ -36,9 +36,11 @@ test('paid package contains encrypted full records for 34 topics and five books'
     const payload = JSON.parse(Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'));
     assert.equal(payload.access.tier, 'full');
     if (record.type === 'topic') {
+      assert.equal(payload.topicKey, record.key);
       assert.equal(payload.category.days.length, 28);
       assert.equal(payload.category.days[27].locked, undefined);
     } else {
+      assert.equal(payload.bookId, record.id);
       assert.ok(payload.content.pages.length > 1);
       assert.equal(payload.content.access.accessiblePages, payload.content.pages.length);
     }
