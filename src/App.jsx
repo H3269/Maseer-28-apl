@@ -6,7 +6,7 @@ import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, purgeLegacySeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
 import { libraryRepository } from './features/library/libraryRepository.js';
-import { fetchPremiumBookContent, fetchPremiumTopicContent } from './features/content/contentApi.js';
+import { fetchPremiumBookContent, fetchPremiumTopicContent, syncPremiumCatalogOffline } from './features/content/contentApi.js';
 import {
   APP_CONFIG,
   COPYRIGHT_KEY,
@@ -194,6 +194,28 @@ function MainApp() {
     accessStateReady.then(setAccessSnapshot);
     return unsubscribe;
   }, []);
+
+  // Recover an interrupted post-activation download automatically on every
+  // Android launch. The content API coalesces this with the upgrade screen's
+  // foreground sync so the same 39 records are never decrypted concurrently.
+  useEffect(() => {
+    if (globalThis.Capacitor?.isNativePlatform?.() !== true
+      || accessSnapshot.status !== 'verified'
+      || !accessSnapshot.installationId) return undefined;
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + accessSnapshot.installationId;
+    try {
+      if (globalThis.localStorage?.getItem(readyKey) === '39') return undefined;
+    } catch { /* attempt recovery rather than trusting unreadable readiness state */ }
+    void syncPremiumCatalogOffline({
+      credentials: {
+        installationId: accessSnapshot.installationId,
+        activationCode: getStoredActivationCode(),
+      },
+    }).catch((error) => {
+      console.warn('Offline catalogue recovery did not complete', error);
+    });
+    return undefined;
+  }, [accessSnapshot.status, accessSnapshot.installationId]);
 
   useEffect(() => {
     const handleOfflineCatalogReady = () => setOfflineCatalogRevision((revision) => revision + 1);
