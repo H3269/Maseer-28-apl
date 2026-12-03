@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCipheriv, createHash } from 'node:crypto';
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +24,7 @@ export function encryptPaidContentRecord({ contentId, plaintext, contentKey }) {
   const key = Buffer.from(contentKey);
   if (key.length !== 32) throw new TypeError('paid_content_key_must_be_32_bytes');
   const revision = sha256(bytes);
-  const iv = Buffer.from(crypto.getRandomValues(new Uint8Array(12)));
+  const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from('maseer28|paid-bundle|' + contentId + '|' + revision, 'utf8'));
   const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final(), cipher.getAuthTag()]);
