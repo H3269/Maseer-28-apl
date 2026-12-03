@@ -45,6 +45,9 @@ export async function refreshAccessState({
       targetId: installationId, now, cryptoProvider,
     });
     if (result.valid) {
+      if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey) {
+        return publish({ status: 'unverified', installationId, entitlement: null, reason: 'activation_requires_update' });
+      }
       return publish({ status: 'verified', installationId, entitlement: result.entitlement, reason: null });
     }
     // A missing build key or unavailable WebCrypto is a configuration problem,
@@ -72,6 +75,9 @@ export async function activateAccessCode(code, {
       targetId: installationId, cryptoProvider,
     });
     if (!result.valid) return result;
+    if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey) {
+      return { valid: false, reason: 'activation_requires_update', entitlement: null };
+    }
     storage.setItem(ACTIVATION_STORAGE_KEY, normalizedCode);
     publish({ status: 'verified', installationId, entitlement: result.entitlement, reason: null });
     return result;
