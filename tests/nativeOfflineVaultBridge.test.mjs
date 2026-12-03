@@ -98,7 +98,7 @@ test('native vault bridge imports device-wrapped encrypted bundle records', asyn
     },
   };
   const result = await storeEncryptedBundleRecord({
-    contentId: 'topic:اضطراب',
+    contentId: 'topic:T02',
     revision: 'a'.repeat(64),
     wrappedContentKey: 'wrapped-key',
     iv: 'initialization-vector',
