@@ -1,0 +1,38 @@
+name: Initialize Android Offline Activation Keys
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type CREATE_KEYS to generate the one-time signing and content keys
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate-keys:
+    if: ${{ inputs.confirm == 'CREATE_KEYS' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: android-foundation
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+
+      - name: Generate one-time keys
+        run: node scripts/generate-offline-activation-secrets.mjs "$RUNNER_TEMP/path28-offline-keys"
+
+      - name: Upload one-time key setup files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: path28-offline-activation-keys
+          path: ${{ runner.temp }}/path28-offline-keys/
+          if-no-files-found: error
+          retention-days: 1
