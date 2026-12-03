@@ -16,6 +16,7 @@ on:
       - 'server/content-api/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'support/generate-keys.request'
       - 'vite.config.*'
       - 'tests/**'
 permissions:
