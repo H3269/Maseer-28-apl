@@ -87,7 +87,7 @@ export function buildPaidContentPackage({ content, overrides, topicsRegistry, bo
         accessiblePages: book.content.pages.length,
       },
     };
-    const payload = { access: { tier: 'full' }, content: fullBook };
+    const payload = { bookId: id, access: { tier: 'full' }, content: fullBook };
     const encrypted = encryptPaidContentRecord({ contentId, plaintext: payload, contentKey });
     records.push({
       type: 'book', id, title: book.title || ('کتاب ' + id), contentId, revision: encrypted.revision,
