@@ -8,6 +8,7 @@ import {
 } from './accessService.js';
 import { getInstallationIdentity } from './nativeOfflineVault.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
+import { normalizeActivationCodeInput } from './activationCode.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
 const persianDigits=v=>String(v??'').replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
@@ -177,8 +178,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeFeaturesTitle">
-          <h3 id="upgradeFeaturesTitle">با نسخه کامل مسیر ۲۸ چه امکاناتی داری؟</h3>
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-label="امکانات نسخه کامل مسیر ۲۸">
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
             <li>تمرین‌ها و اقدام‌های اختصاصی روزانه برای هر موضوع.</li>
@@ -195,8 +195,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {step === 2 && (
-        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradePaymentTitle">
-          <h3 id="upgradePaymentTitle">پرداخت و ثبت درخواست</h3>
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-label="اطلاعات پرداخت و ثبت درخواست">
           <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
           <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
             <strong>مبلغ قابل پرداخت: {UPGRADE_PRICE_LABEL}</strong>
@@ -218,17 +217,20 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
             <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
           </a>
           <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
+          <section className="accessInstallation" aria-label="شناسه نصب این گوشی">
+            <strong>شناسه نصب این گوشی</strong>
+            <code dir="ltr">{access.installationId || "در حال دریافت شناسه نصب…"}</code>
+          </section>
           <button type="button" className="primary" onClick={() => changeStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
           <button type="button" className="secondary" onClick={() => changeStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>
         </section>
       )}
 
       {step === 3 && (
-        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-labelledby="upgradeActivationTitle">
-          <h3 id="upgradeActivationTitle">فعال‌سازی دسترسی</h3>
+        <section key={step} ref={stepPanelRef} className={`accessUpgradeStepPanel step-${stepDirection}`} aria-label="فعال‌سازی دسترسی">
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
-          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(event.target.value)} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a3.…" />
+          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(normalizeActivationCodeInput(event.target.value))} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a3.…" />
           <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}><AppIcon name="checkCircle" size={17} className="buttonIcon" /> {busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
           <button type="button" className="secondary" onClick={() => changeStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
         </section>

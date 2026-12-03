@@ -7,8 +7,9 @@ test('upgrade screen presents the approved three-step payment and activation flo
   const styles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
   assert.match(screen, /aria-label="خروج از صفحه ارتقای محصول"/);
   assert.doesNotMatch(screen, /accessUpgradeSteps|معرفی امکانات/);
-  assert.match(screen, /پرداخت و ثبت درخواست/);
-  assert.match(screen, /فعال‌سازی دسترسی/);
+  assert.doesNotMatch(screen, /پرداخت و ثبت درخواست|فعال‌سازی دسترسی/);
+  assert.match(screen, /شناسه نصب این گوشی/);
+  assert.match(screen, /normalizeActivationCodeInput\(event\.target\.value\)/);
   assert.match(screen, /۳۴ موضوع تخصصی/);
   assert.match(screen, /پنج کتاب اختصاصی/);
   assert.match(screen, /۲٬۰۰۰٬۰۰۰ تومان/);
@@ -31,6 +32,8 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
   assert.match(screen, /scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)/);
+  assert.match(styles, /path28UpgradeStepForward/);
+  assert.match(styles, /path28UpgradeStepBackward/);
   assert.match(screen, /previousStepRef\.current !== step/);
   assert.equal((screen.match(/ref=\{stepPanelRef\}/g) || []).length, 3);
   assert.match(styles, /accessUpgradeStepPanel \{ scroll-margin-top: 16px; \}/);

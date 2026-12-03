@@ -389,10 +389,10 @@ function measureFactory(width, fontPx, family) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const safeCtx = ctx || { font: '', measureText: (value) => ({ width: String(value).length * fontPx * 0.55 }) };
-  // Match the rendered .readerFixedLine padding exactly. The previous 5.5%/18–44px
-  // estimate was narrower than the CSS 6vw/21–48px gutters on phones, so the
-  // paginator packed a few extra pixels into every RTL line and clipped its right edge.
-  const pad = Math.max(21, Math.min(48, width * 0.06));
+  // Keep pagination width identical to the Android rendered line gutters.
+  // android-review-fixes.css uses clamp(28px, 7vw, 56px) on both sides;
+  // using the same values here prevents the paginator from generating clipped RTL lines.
+  const pad = Math.max(28, Math.min(56, width * 0.07));
   const available = Math.max(130, width - pad * 2 - 2);
   function font(size = fontPx, weight = 450) {
     safeCtx.font = `${weight} ${size}px ${family}`;
