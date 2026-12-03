@@ -2,6 +2,8 @@ name: Android Debug APK (No Deployment)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [android-foundation]
   pull_request:
     branches: [main]
     paths:
