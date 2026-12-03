@@ -148,7 +148,8 @@ for (const [topicKey, category] of Object.entries(merged.categories || {})) {
 }
 for (let index = 0; index < bookFiles.length; index += 1) {
   const full = bookFiles[index];
-  const previewCount = Math.max(1, Math.ceil(full.pages.length * 0.1));
+  const bookId = Number(library.books[index].legacyId);
+  const previewCount = Number(index.free_book_page_limits[bookId]);
   const nextPageText = (full.pages[previewCount]?.blocks || []).map((block) => block.text || '').join(' ').trim();
   if (nextPageText.length >= 40 && bundledText.includes(nextPageText)) {
     fail(`paid book page text leaked into the build: book ${index + 1}`);
