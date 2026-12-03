@@ -116,7 +116,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد معتبر است؛ دسترسی کامل فعال شد. دریافت رمز‌شده همه محتوا برای استفاده آفلاین به‌صورت خودکار آغاز می‌شود.');
+      setMessage('کد معتبر است. اکنون بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب آماده‌سازی می‌شود؛ تا پایان، امکانات پولی هنوز باز نمی‌شوند و سایر بخش‌های برنامه در دسترس می‌مانند.');
       setCode('');
     } finally {
       setBusy(false);
@@ -138,10 +138,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         onProgress: setSyncProgress,
       });
       setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
-      try {
-        globalThis.localStorage?.setItem('maseer28_offline_catalog_ready_v2:' + currentAccess.installationId, '39');
-      } catch { /* the encrypted vault remains authoritative */ }
-      setMessage('تمام محتوای ۳۴ موضوع و پنج کتاب روی همین دستگاه به‌صورت رمز‌شده ذخیره شد و برای استفاده آفلاین آماده است.');
+      const readyKey = 'maseer28_offline_catalog_ready_v2:' + currentAccess.installationId;
+      globalThis.localStorage?.setItem(readyKey, '39');
+      if (globalThis.localStorage?.getItem(readyKey) !== '39') {
+        throw new Error('offline_catalog_readiness_persist_failed');
+      }
+      window.dispatchEvent(new Event('path28-offline-catalog-ready'));
+      setMessage('بارگذاری، رمزگشایی و صحت‌سنجی هر ۳۴ موضوع و پنج کتاب کامل شد. اکنون تمام ۱۰۰ درصد امکانات برنامه فعال است.');
     } catch (error) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
       setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
