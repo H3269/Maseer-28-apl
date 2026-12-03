@@ -49,7 +49,7 @@ test('runtime bundle artifacts expose only the first three daily records for eac
   assert.equal(allIds.size, 952);
 });
 
-test('each of five books has only its own first 10 percent of pages in the free preview', async () => {
+test('the five free book previews use the remaining share of the global 10 percent allowance', async () => {
   const [content, overrides, topicsRegistry, ...books] = await Promise.all([
     readJson('../public/content/path-content.json'),
     readJson('../public/content/daily-text-overrides.v1.json'),
@@ -61,10 +61,13 @@ test('each of five books has only its own first 10 percent of pages in the free 
     books: books.map((book, index) => ({ legacyId: index + 1, content: book })),
   });
   assert.equal(artifacts.bookPreviews.size, 5);
+  assert.deepEqual(artifacts.index.free_book_page_limits, { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 });
+  assert.equal(artifacts.index.free_content_units, 190);
+  assert.equal(artifacts.index.total_content_units, 1899);
   for (let index = 0; index < books.length; index += 1) {
     const source = books[index];
     const preview = artifacts.bookPreviews.get(`book${index + 1}.json`);
-    const expected = Math.max(1, Math.ceil(source.pages.length * 0.1));
+    const expected = artifacts.index.free_book_page_limits[index + 1];
     assert.equal(preview.pages.length, expected);
     assert.deepEqual(preview.pages, source.pages.slice(0, expected));
     assert.equal(preview.access.tier, 'free-preview');
