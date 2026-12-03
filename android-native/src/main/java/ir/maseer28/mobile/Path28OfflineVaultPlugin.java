@@ -245,7 +245,11 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             String ivText = call.getString("iv");
             String ciphertextText = call.getString("ciphertext");
             validateRecordInput(contentId, revision);
-            if (wrappedContentKey == null || ivText == null || ciphertextText == null) {
+            if (wrappedContentKey == null || wrappedContentKey.length() != 342
+                    || ivText == null || ivText.length() != 16
+                    || ciphertextText == null
+                    || ciphertextText.length() > ((MAX_RECORD_BYTES + 16) * 4 / 3) + 8
+                    || revision == null || !revision.matches("[a-f0-9]{64}")) {
                 call.reject("invalid_encrypted_bundle_record");
                 return;
             }
