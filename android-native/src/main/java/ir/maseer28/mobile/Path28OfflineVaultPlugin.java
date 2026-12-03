@@ -235,6 +235,79 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         }
     }
 
+
+    @PluginMethod
+    public void decryptAndStoreEncryptedRecord(PluginCall call) {
+        try {
+            String contentId = call.getString("contentId");
+            String revision = call.getString("revision");
+            String wrappedContentKey = call.getString("wrappedContentKey");
+            String ivText = call.getString("iv");
+            String ciphertextText = call.getString("ciphertext");
+            validateRecordInput(contentId, revision);
+            if (wrappedContentKey == null || ivText == null || ciphertextText == null) {
+                call.reject("invalid_encrypted_bundle_record");
+                return;
+            }
+            byte[] wrappedKey = Base64.decode(wrappedContentKey, Base64.URL_SAFE | Base64.NO_WRAP);
+            byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
+            byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
+            if (wrappedKey.length != 256 || iv.length != GCM_IV_BYTES
+                    || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_RECORD_BYTES) {
+                call.reject("invalid_encrypted_bundle_record");
+                return;
+            }
+
+            Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+            rsa.init(Cipher.DECRYPT_MODE, contentWrappingKeyPair().getPrivate(),
+                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256,
+                            PSource.PSpecified.DEFAULT));
+            byte[] rawContentKey = rsa.doFinal(wrappedKey);
+            if (rawContentKey.length != 32) throw new IllegalArgumentException("invalid_content_key_size");
+
+            Cipher bundleCipher = Cipher.getInstance("AES/GCM/NoPadding");
+            SecretKey bundleKey = new javax.crypto.spec.SecretKeySpec(rawContentKey, "AES");
+            bundleCipher.init(Cipher.DECRYPT_MODE, bundleKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            bundleCipher.updateAAD((PRODUCT_ID + "|paid-bundle|" + contentId + "|" + revision)
+                    .getBytes(StandardCharsets.UTF_8));
+            byte[] plaintextBytes = bundleCipher.doFinal(encrypted);
+            if (plaintextBytes.length > MAX_RECORD_BYTES) throw new IllegalArgumentException("bundle_record_too_large");
+            String plaintext = new String(plaintextBytes, StandardCharsets.UTF_8);
+
+            String installId = installationId();
+            byte[] localIv = new byte[GCM_IV_BYTES];
+            new java.security.SecureRandom().nextBytes(localIv);
+            Cipher localCipher = Cipher.getInstance("AES/GCM/NoPadding");
+            localCipher.init(Cipher.ENCRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, localIv));
+            localCipher.updateAAD(canonicalAad(contentId, revision, installId).getBytes(StandardCharsets.UTF_8));
+            byte[] localEncrypted = localCipher.doFinal(plaintextBytes);
+
+            JSONObject record = new JSONObject();
+            record.put("schema", 1);
+            record.put("contentId", contentId);
+            record.put("revision", revision);
+            record.put("installationId", installId);
+            record.put("iv", Base64.encodeToString(localIv, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            record.put("ciphertext", Base64.encodeToString(localEncrypted, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            File target = new File(getContext().getFilesDir(), fileName(contentId));
+            File temporary = new File(getContext().getFilesDir(), fileName(contentId) + ".tmp");
+            try (FileOutputStream output = new FileOutputStream(temporary, false)) {
+                output.write(record.toString().getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (!temporary.renameTo(target)) throw new IllegalStateException("record_commit_failed");
+            java.util.Arrays.fill(rawContentKey, (byte) 0);
+            java.util.Arrays.fill(plaintextBytes, (byte) 0);
+            JSObject result = new JSObject();
+            result.put("stored", true);
+            result.put("contentId", contentId);
+            result.put("revision", revision);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("encrypted_bundle_import_failed", error);
+        }
+    }
+
     @PluginMethod
     public void getDecryptedRecord(PluginCall call) {
         try {
