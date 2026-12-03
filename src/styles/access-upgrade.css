@@ -70,3 +70,68 @@
     animation: none !important;
   }
 }
+
+
+/* Keep the upgrade flow visually consistent with the app's turquoise/lapis cards and controls. */
+.accessUpgradeCard {
+  box-sizing: border-box;
+  border: 1px solid #DCE8F0;
+  border-radius: 21px;
+  background: linear-gradient(155deg, #FFFFFF 0%, #FCFEFF 72%, #F7FBFD 100%);
+  box-shadow: 0 7px 24px rgba(16, 42, 67, .055);
+  color: var(--text, #173E62);
+}
+.accessUpgradeCard .accessUpgradeHeader h2,
+.accessUpgradeCard .accessUpgradeStepPanel h3 {
+  color: #173E62;
+}
+.accessUpgradeStepPanel {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #DCE8F0;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #FFFFFF 0%, #F0FBFA 100%);
+}
+.accessUpgradeCard .accessInstallation {
+  border-color: #CDE8E8;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #F2FAFC 0%, #F0FBFA 100%);
+}
+.accessUpgradeCard .accessStatus {
+  border: 1px solid #CDE8E8;
+  border-radius: 14px;
+  background: #EAF8F8;
+  color: #155B69;
+}
+.accessUpgradeCard button.primary,
+.accessUpgradeCard button.secondary,
+.accessUpgradeCard a.accessUpgradeSms {
+  box-sizing: border-box;
+  min-height: 46px;
+  border-radius: 14px !important;
+  font: inherit;
+}
+.accessUpgradeCard a.accessUpgradeSms {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 18px !important;
+  padding: 12px 15px;
+  text-align: center;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.accessUpgradeCard a.accessUpgradeSms .accessUpgradeSmsIcon {
+  flex: 0 0 auto;
+}
+.accessUpgradeCard a.accessUpgradeSms .accessUpgradeSmsDivider {
+  flex: 0 0 1px;
+  min-height: 22px;
+}
+.accessUpgradeCard a.accessUpgradeSms.is-disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
