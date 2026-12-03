@@ -101,7 +101,7 @@ try {
         const newSignature = await digest(newLayout);
         const justifiedLines = newLayout.pages.flatMap((page) => page.lines || []).filter((line) => line.justifyLine === true);
         const invalidJustifiedLines = justifiedLines.filter((line) =>
-          line.kind !== 'body' || line.paraEnd === true || String(line.text || '').trim().split(/\\s+/u).length < 4
+          line.kind !== 'body' || line.paraEnd === true || String(line.text || '').trim().split(/\s+/u).length < 4
         );
         results.push({
           bookId, width: viewport.width, oldPageCount: oldLayout.pageCount, newPageCount: newLayout.pageCount,
