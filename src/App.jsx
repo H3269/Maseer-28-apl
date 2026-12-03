@@ -463,7 +463,7 @@ function MainApp() {
     const pageCount = Number(version?.content?.access?.totalPages) || version?.content?.pages?.length || 0;
     return canAccessResource({
       policy: freeAccessPolicy,
-      entitlement: accessSnapshot.entitlement,
+      entitlement: hasFullCatalogAccess() ? accessSnapshot.entitlement : null,
       resource: { type: 'book-page', bookId: Number(bookId), pageNumber: Number(pageNumber), pageCount },
     }).allowed;
   }
