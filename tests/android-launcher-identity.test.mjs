@@ -20,3 +20,15 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.equal((workflow.match(/android:drawable="@drawable\/ic_launcher_foreground_inset"/g) || []).length, 2);
   assert.doesNotMatch(workflow, /rm -f android\/app\/src\/main\/res\/mipmap-anydpi-v26\/ic_launcher/);
 });
+
+test('Android APK delivery validates package identity, version, minimum SDK and signing certificate', () => {
+  const validator = readFileSync(new URL('../scripts/validate-android-apk.mjs', import.meta.url), 'utf8');
+  assert.equal(capacitor.appId, 'ir.maseer28.mobile');
+  assert.ok(workflow.includes('node scripts/validate-android-apk.mjs'));
+  assert.ok(validator.includes('expectedApplicationId = config.appId'));
+  assert.ok(validator.includes('expectedVersionCode = Number(process.env.GITHUB_RUN_NUMBER)'));
+  assert.ok(validator.includes('minimumSupportedApi = 30'));
+  assert.ok(validator.includes('19:AB:81:29:93:04:00:7F:55:64:4E:42:F1:73:35:55:FE:23:A1:23:38:02:CB:FE:27:45:17:C6:1E:6D:FE:09'));
+  assert.ok(validator.includes('unzip'));
+  assert.ok(validator.includes('aapt'));
+});
