@@ -153,7 +153,7 @@ function lineClass(line) {
   return classes.join(' ');
 }
 
-export default function Reader({ book, onClose, initialVersion = null, initialSourcePage = null, target = null, initialPage = null }) {
+export default function Reader({ book, onClose, initialVersion = null, initialSourcePage = null, target = null, initialPage = null, accessLimited = false, onAccessDenied = null }) {
   const [version, setVersion] = useState(initialVersion);
   const [layout, setLayout] = useState(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -367,6 +367,10 @@ rebuild(preserveAnchorRef.current);
 
   const turnPage = useCallback((direction, targetPage) => {
     if (!layout) return;
+    if (accessLimited && direction === 'next' && pageIndex >= layout.pageCount - 1) {
+      onAccessDenied?.();
+      return;
+    }
     const destination = targetPage == null
       ? (direction === 'next' ? pageIndex + 1 : pageIndex - 1)
       : Math.max(0, Math.min(layout.pageCount - 1, Number(targetPage)));
@@ -445,7 +449,7 @@ rebuild(preserveAnchorRef.current);
       getReaderAnchor(destinationPage),
     );
     setPageIndex(destination);
-  }, [book, layout, pageIndex, playPageFlipSound]);
+  }, [accessLimited, book, layout, onAccessDenied, pageIndex, playPageFlipSound]);
 
   const next = useCallback(() => turnPage('next'), [turnPage]);
   const prev = useCallback(() => turnPage('prev'), [turnPage]);
