@@ -82,6 +82,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
   const library = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
   const assistantUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const reader = await readFile(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
 
   assert.match(app, /type: 'topic-day'/);
   assert.match(app, /isDayUnlockedAt\(effectiveJourney, currentDay, trustedNow\)/);
@@ -100,4 +101,8 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(assistantUi, /loadedLibraryBooks\.map\(\(book\) => \(\{ \.\.\.book, content: restrictLibraryAssistantContent/);
   assert.match(assistantUi, /content\.pages\.slice\(0, freePageLimit\)/);
   assert.match(library, /isBookAccessible/);
+  assert.match(app, /accessLimited=\{Number\(readerState\.book\?\.legacyId\) >= 1 && Number\(readerState\.book\?\.legacyId\) <= 5 && !hasFullCatalogAccess\(\)\}/);
+  assert.match(app, /onAccessDenied=\{\(\) => requestUpgrade\(/);
+  assert.match(reader, /accessLimited && direction === 'next' && pageIndex >= layout\.pageCount - 1/);
+  assert.match(reader, /onAccessDenied\?\.\(\)/);
 });
