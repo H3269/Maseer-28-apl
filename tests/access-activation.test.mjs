@@ -41,6 +41,19 @@ test('valid signed code activates full access for its exact installation', async
   assert.equal(result.entitlement.targetId, targetId);
 });
 
+test('legacy p28a1 prefix is case-insensitive without changing signed Base64URL segments', async () => {
+  const targetId = '12345678-1234-4234-8234-123456789abc';
+  const code = issueCode({ targetId });
+  const parts = code.split('.');
+  const mixedPrefix = 'P28A1.' + parts[1] + '.' + parts[2];
+  const result = await verifyActivationCode(mixedPrefix, publicKeyBase64Url, {
+    targetId,
+    cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, true);
+  assert.equal(normalizeActivationCodeInput(mixedPrefix), code);
+});
+
 test('signed code cannot be transferred to another installation identifier', async () => {
   const code = issueCode({ targetId: '12345678-1234-4234-8234-123456789abc' });
   const result = await verifyActivationCode(code, publicKeyBase64Url, {
