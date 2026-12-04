@@ -9,7 +9,7 @@ test('Android reader keeps its bottom dock above system navigation', async () =>
   assert.match(css, /#bookReader\.bookReaderFull\s*\{[^}]*padding-bottom:\s*max\(env\(safe-area-inset-bottom,\s*0px\),\s*28px\)\s*!important/s);
   assert.match(css, /#bookReader\.bookReaderFull \.readerBottombar\s*\{[^}]*margin-bottom:\s*0\s*!important/s);
   assert.match(css, /#bookReader\.bookReaderFull \.readerBottombar\s*\{[^}]*flex:\s*0 0 auto\s*!important/s);
-  assert.match(css, /padding-right: clamp\(21px, 6vw, 48px\) !important/);
-  assert.match(css, /padding-left: clamp\(21px, 6vw, 48px\) !important/);
-  assert.doesNotMatch(css, /clamp\(28px, 7vw, 56px\)/);
+  assert.match(css, /padding-right: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(css, /padding-left: clamp\(28px, 7vw, 56px\) !important/);
+  assert.doesNotMatch(css, /clamp\(21px, 6vw, 48px\)/);
 });
