@@ -92,9 +92,10 @@ jobs:
           const value = JSON.parse(fs.readFileSync(file, 'utf8'));
           const sourceCommit = process.env.GITHUB_SHA || '';
           const { execFileSync } = await import('node:child_process');
-          const baseSha = process.env.GITHUB_BASE_SHA || '';
-          const changedFiles = baseSha ? execFileSync('git', ['diff', '--name-status', `${baseSha}...${sourceCommit}`], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).map((line) => { const [status, ...parts] = line.split('\t'); return { status, path: parts.at(-1) }; }) : [];
-          const commitSubjects = execFileSync('git', ['log', '--format=%s', `${baseSha || 'HEAD~1'}..${sourceCommit}`], { encoding: 'utf8' }).split('\n').filter(Boolean);
+          // Pull-request runs compare against the PR base; manual runs compare the latest commit with its parent.
+          const baseSha = process.env.GITHUB_BASE_SHA || 'HEAD~1';
+          const changedFiles = execFileSync('git', ['diff', '--name-status', `${baseSha}...${sourceCommit}`], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).map((line) => { const [status, ...parts] = line.split('\t'); return { status, path: parts.at(-1) }; });
+          const commitSubjects = execFileSync('git', ['log', '--format=%s', `${baseSha}..${sourceCommit}`], { encoding: 'utf8' }).split('\n').filter(Boolean);
           const { generateReleaseNotes } = await import('./scripts/generate-release-notes.mjs');
           const generatedNotes = generateReleaseNotes({ changedFiles, commitSubjects });
           if (value.channel !== 'preview') throw new Error('Expected Android preview metadata.');
