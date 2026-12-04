@@ -40,7 +40,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(styles, /scroll-margin-top:\s*16px;/);
   assert.match(styles, /animation:\s*m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
   assert.match(screen, /className="iconButton accessUpgradeClose"/);
-  assert.match(screen, /<section key=\{step\} className="accessUpgradeStepPanel"/);
+  assert.equal((screen.match(/<section key=\\{step\\} className=\\{`accessUpgradeStepPanel/g) || []).length, 3);
   assert.match(screen, /کد فعال‌سازی/);
   assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
   assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);
