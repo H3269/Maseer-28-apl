@@ -149,6 +149,23 @@ function MainApp() {
   const [splashLogoRevealComplete, setSplashLogoRevealComplete] = useState(false);
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
   const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
+
+  // Preload the real draggable assistant launcher during app startup.
+  // The Android branch previously loaded this chunk only after the user tapped
+  // a static placeholder button, so the first visible launcher had no drag
+  // handlers and the draggable implementation appeared late or inconsistently.
+  useEffect(() => {
+    let cancelled = false;
+    loadGlobalAssistantLauncher()
+      .then(() => {
+        if (!cancelled) setAssistantLauncherLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setAssistantLauncherLoaded(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
 
