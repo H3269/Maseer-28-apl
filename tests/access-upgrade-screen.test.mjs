@@ -34,10 +34,9 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.doesNotMatch(screen, /scrollIntoView|stepDirection|stepPanelRef|previousStepRef/);
   assert.match(styles, /animation: m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
   assert.doesNotMatch(styles, /path28UpgradeStepForward|path28UpgradeStepBackward|translateX/);
-  assert.match(styles, /\\.accessUpgradeStepPanel\\s*\\{[^}]*scroll-margin-top:\\s*16px;[^}]*animation:\\s*m28SoftPageEnter 260ms cubic-bezier\\(\\.22,\\.72,\\.24,1\\) both/s);
+  assert.match(styles, /\.accessUpgradeStepPanel\s*\{[^}]*scroll-margin-top:\s*16px;[^}]*animation:\s*m28SoftPageEnter 260ms cubic-bezier\(\.22,\.72,\.24,1\) both/s);
   assert.match(screen, /className="iconButton accessUpgradeClose"/);
   assert.match(screen, /<section key=\{step\} className="accessUpgradeStepPanel"/);
-  assert.match(upgradeCss, /\.accessUpgradeStepPanel\s*\{[^}]*animation:\s*m28SoftPageEnter 260ms cubic-bezier\(\.22,\.72,\.24,1\) both/s);
   assert.match(screen, /کد فعال‌سازی/);
   assert.match(screen, /ذخیره رمزنگاری‌شده محتوا/);
   assert.doesNotMatch(screen, /انتقال یک‌باره|انتقال به گوشی دیگر/);
