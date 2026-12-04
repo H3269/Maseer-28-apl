@@ -16,7 +16,7 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.match(workflow, /android:inset="16\.6667%"/);
   assert.match(workflow, /mipmap-anydpi-v26\/ic_launcher\.xml/);
   assert.match(workflow, /mipmap-anydpi-v26\/ic_launcher_round\.xml/);
-  assert.match(workflow, /Logo m24\.webp/);
+  assert.match(workflow, /ic_launcher_art\.png[\s\S]*?public\/assets\/splash-logo\.webp/);
   assert.match(workflow, /neutralize-android-system-splash\.py/);
   assert.match(workflow, /path28_splash_icon\.png/);
   const splashFix = readFileSync(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
