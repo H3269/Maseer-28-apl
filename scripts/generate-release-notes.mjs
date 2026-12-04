@@ -11,7 +11,7 @@ const TITLES = Object.freeze({
   fixes: 'رفع اشکالات و بهبود پایداری اپ',
   general: 'بهبود عملکرد برنامه',
 });
-const INTERNAL_PATH = /^(?:tests?|scripts?|\.github|artifacts?|docs?)(?:\/|$)|(?:^|\/)(?:README|CHANGELOG|CHANGES)(?:-[^/]*)?\.md$/i;
+const INTERNAL_PATH = /^(?:tests?|scripts?|\.github|artifacts?|docs?)(?:\/|$)|(?:^|\/)(?:README|CHANGELOG|CHANGES)(?:-[^/]*)?\.md$|\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/i;
 
 function normalizedChange(change) {
   if (typeof change === 'string') return { path: change, status: 'M' };
@@ -32,6 +32,7 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
   let hasEducation = false;
   let hasOffline = false;
   let hasPerformance = false;
+  let hasGeneral = false;
 
   for (const { path, status } of changes) {
     const p = path.replaceAll('\\', '/');
@@ -50,6 +51,7 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
     if (p === 'scripts/neutralize-android-system-splash.py' || p === '.github/workflows/android-debug-apk.yml') { hasPerformance = true; hasRuntimeChange = true; continue; }
     if (/performance|startup/i.test(p)) { hasPerformance = true; hasRuntimeChange = true; continue; }
     if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:library|access)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/shared/releaseAcknowledgement.js' || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html' || p === 'capacitor.config.json' || p === 'public/manifest.webmanifest') { hasUi = true; hasRuntimeChange = true; continue; }
+    if (/^(?:src|public)\//.test(p) && p !== 'public/version.json') { hasGeneral = true; hasRuntimeChange = true; continue; }
   }
 
   if (hasUi) add('ui');
@@ -61,6 +63,7 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
   if (hasEducation) add('education');
   if (hasPerformance) add('performance');
   if (hasOffline) add('offline');
+  if (hasGeneral) add('general');
 
   const fixCommit = commitSubjects.some((subject) =>
     /(?:^|\s)(?:fix|bugfix|hotfix)(?:\s|:|$)|رفع\s+(?:اشکال|خطا)|اصلاح\s+خطا/i.test(String(subject))
