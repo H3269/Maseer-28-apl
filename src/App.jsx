@@ -456,19 +456,11 @@ function MainApp() {
     return canAccessResource({ policy: freeAccessPolicy, entitlement, resource }).allowed;
   }
 
+  // A verified, installation-bound entitlement unlocks the complete catalogue
+  // immediately. Offline preparation is independent and continues record by record.
   function hasFullCatalogAccess() {
-    if (!isFullAccessEntitlement(accessSnapshot.entitlement)
-      && !(APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')) return false;
-    if (window.Capacitor?.isNativePlatform?.() === true) {
-      try {
-        return globalThis.localStorage?.getItem(
-          'maseer28_offline_catalog_ready_v2:' + accessSnapshot.installationId
-        ) === '39';
-      } catch {
-        return false;
-      }
-    }
-    return true;
+    return isFullAccessEntitlement(accessSnapshot.entitlement)
+      || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true');
   }
 
   function getAccessibleBookVersion(version, bookId = null) {
