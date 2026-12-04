@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import AppIcon from '../../shared/components/AppIcon.jsx';
 import { makePageAssistantPageTurn } from './pageAssistantClient.js';
 import { buildFreeDailyAssistantAnswer } from './freeDailyAssistantAnswer.js';
 import { postDailyAssistantTurn } from '../content/contentApi.js';
@@ -42,7 +41,7 @@ const PAGE_ASSISTANT_PROMPT_GROUPS = Object.freeze([
   }),
 ]);
 
-export default function GlobalAssistantDialog({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, testFullAccess = false, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, hideLauncher = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
+export default function GlobalAssistantDialog({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, testFullAccess = false, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -56,135 +55,12 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
   const [loadedLibraryBooks, setLoadedLibraryBooks] = useState([]);
   const libraryBooksLoadRef = useRef(null);
   const conversationStateRef = useRef(null);
-  const launcherRef = useRef(null);
   const closeButtonRef = useRef(null);
   const dialogRef = useRef(null);
   const latestUserMessageRef = useRef(null);
   const assistantTranscriptRef = useRef(null);
   const initialContextEffectRef = useRef(false);
   const openRequestRef = useRef(openRequestId);
-  const [launcherPosition, setLauncherPosition] = useState(null);
-  const launcherDragRef = useRef(null);
-  const suppressLauncherClickRef = useRef(false);
-  const canMoveLauncher = screen !== 'bookReader';
-
-  useEffect(() => {
-    if (!canMoveLauncher) return;
-    try {
-      const saved = window.localStorage.getItem('path28-assistant-launcher-position-v1');
-      if (!saved) return;
-      const parsed = JSON.parse(saved);
-      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) {
-        setLauncherPosition({ x: parsed.x, y: parsed.y });
-      }
-    } catch {
-      // Position persistence is optional; the launcher remains usable without storage.
-    }
-  }, [canMoveLauncher]);
-
-  useEffect(() => {
-    if (!canMoveLauncher || !launcherPosition) return;
-    const button = launcherRef.current;
-    if (!button) return;
-    const maxX = Math.max(8, window.innerWidth - button.offsetWidth - 8);
-    const maxY = Math.max(8, window.innerHeight - button.offsetHeight - 8);
-    const clamped = {
-      x: Math.min(maxX, Math.max(8, launcherPosition.x)),
-      y: Math.min(maxY, Math.max(8, launcherPosition.y)),
-    };
-    if (clamped.x !== launcherPosition.x || clamped.y !== launcherPosition.y) {
-      setLauncherPosition(clamped);
-      try { window.localStorage.setItem('path28-assistant-launcher-position-v1', JSON.stringify(clamped)); } catch {}
-    }
-    const keepOnScreen = () => {
-      const currentButton = launcherRef.current;
-      if (!currentButton) return;
-      const next = {
-        x: Math.min(Math.max(8, window.innerWidth - currentButton.offsetWidth - 8), Math.max(8, clamped.x)),
-        y: Math.min(Math.max(8, window.innerHeight - currentButton.offsetHeight - 8), Math.max(8, clamped.y)),
-      };
-      setLauncherPosition(next);
-      try { window.localStorage.setItem('path28-assistant-launcher-position-v1', JSON.stringify(next)); } catch {}
-    };
-    window.addEventListener('resize', keepOnScreen);
-    return () => window.removeEventListener('resize', keepOnScreen);
-  }, [canMoveLauncher, launcherPosition?.x, launcherPosition?.y]);
-
-  function beginLauncherDrag(pointerId, clientX, clientY) {
-    if (!canMoveLauncher || open || launcherDragRef.current) return;
-    const rect = launcherRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    launcherDragRef.current = {
-      pointerId,
-      startX: clientX,
-      startY: clientY,
-      originX: rect.left,
-      originY: rect.top,
-      moved: false,
-    };
-  }
-
-  function startLauncherDrag(event) {
-    // Touch input is handled by the touch event path below. Mixing touch
-    // pointer IDs with the separate "touch" identifier can cancel a drag in
-    // Android WebView when pointercancel is emitted during a native gesture.
-    if (event.pointerType === 'touch' || event.button !== 0) return;
-    beginLauncherDrag(event.pointerId, event.clientX, event.clientY);
-    if (launcherDragRef.current?.pointerId === event.pointerId) {
-      try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch {}
-    }
-  }
-
-  function startLauncherTouch(event) {
-    const touch = event.changedTouches?.[0];
-    if (touch) beginLauncherDrag('touch', touch.clientX, touch.clientY);
-  }
-
-  function updateLauncherDrag(pointerId, clientX, clientY) {
-    const drag = launcherDragRef.current;
-    if (!drag || drag.pointerId !== pointerId) return;
-    const deltaX = clientX - drag.startX;
-    const deltaY = clientY - drag.startY;
-    if (!drag.moved && Math.hypot(deltaX, deltaY) < 6) return;
-    drag.moved = true;
-    suppressLauncherClickRef.current = true;
-    const button = launcherRef.current;
-    if (!button) return;
-    const x = Math.min(window.innerWidth - button.offsetWidth - 8, Math.max(8, drag.originX + deltaX));
-    const y = Math.min(window.innerHeight - button.offsetHeight - 8, Math.max(8, drag.originY + deltaY));
-    drag.lastPosition = { x: Math.max(8, x), y: Math.max(8, y) };
-    setLauncherPosition(drag.lastPosition);
-  }
-
-  function moveLauncher(event) {
-    if (event.pointerType === 'touch') return;
-    updateLauncherDrag(event.pointerId, event.clientX, event.clientY);
-  }
-
-  function moveLauncherTouch(event) {
-    const touch = event.changedTouches?.[0];
-    if (touch) updateLauncherDrag('touch', touch.clientX, touch.clientY);
-  }
-
-  function persistLauncherDrag(pointerId) {
-    const drag = launcherDragRef.current;
-    if (!drag || drag.pointerId !== pointerId) return;
-    launcherDragRef.current = null;
-    if (drag.moved && drag.lastPosition) {
-      setLauncherPosition(drag.lastPosition);
-      try { window.localStorage.setItem('path28-assistant-launcher-position-v1', JSON.stringify(drag.lastPosition)); } catch {}
-    }
-  }
-
-  function finishLauncherDrag(event) {
-    if (event.pointerType === 'touch') return;
-    persistLauncherDrag(event.pointerId);
-  }
-
-  function finishLauncherTouch() {
-    persistLauncherDrag('touch');
-  }
-
   useEffect(() => {
     if (!initialContextEffectRef.current) {
       initialContextEffectRef.current = true;
@@ -221,7 +97,7 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('keydown', closeOnEscape);
-      (externalLauncherRef?.current || launcherRef.current)?.focus();
+      externalLauncherRef?.current?.focus();
     };
   }, [open]);
 
@@ -467,10 +343,6 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
     onOpenChange?.(false);
   }
 
-  function activate() {
-    setOpen(true);
-    onOpenChange?.(true);
-  }
 
   async function send(event, overrideMessage = null) {
     event.preventDefault();
@@ -619,35 +491,6 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
 
   return (
     <>
-      {!hideLauncher && <button
-        ref={launcherRef}
-        className={`globalAssistantLauncher${canMoveLauncher ? ' globalAssistantLauncherDraggable' : ''}${canMoveLauncher && launcherPosition ? ' globalAssistantLauncherPositioned' : ''}`}
-        type="button"
-        style={canMoveLauncher && launcherPosition ? { left: launcherPosition.x, top: launcherPosition.y, right: 'auto', bottom: 'auto' } : undefined}
-        onPointerDown={canMoveLauncher ? startLauncherDrag : undefined}
-        onPointerMove={canMoveLauncher ? moveLauncher : undefined}
-        onPointerUp={canMoveLauncher ? finishLauncherDrag : undefined}
-        onPointerCancel={canMoveLauncher ? finishLauncherDrag : undefined}
-        onTouchStart={canMoveLauncher ? startLauncherTouch : undefined}
-        onTouchMove={canMoveLauncher ? moveLauncherTouch : undefined}
-        onTouchEnd={canMoveLauncher ? finishLauncherTouch : undefined}
-        onTouchCancel={canMoveLauncher ? finishLauncherTouch : undefined}
-        draggable={false}
-        onClick={() => {
-          if (suppressLauncherClickRef.current) {
-            suppressLauncherClickRef.current = false;
-            return;
-          }
-          activate();
-        }}
-        aria-label="باز کردن دستیار مسیر۲۸"
-        aria-description={canMoveLauncher ? 'برای جابه‌جایی، دکمه را بکشید؛ برای باز کردن، یک‌بار لمس کنید.' : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
-        <AppIcon name="message" size={20} />
-        <span>دستیار</span>
-      </button>}
       {open && (
         <div className="globalAssistantBackdrop">
           <section

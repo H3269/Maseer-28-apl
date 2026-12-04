@@ -194,7 +194,6 @@ export default function GlobalAssistantLauncher(props) {
           <AssistantDialog
             {...props}
             initialOpen={true}
-            hideLauncher={true}
             externalLauncherRef={launcherRef}
             onOpenChange={handleDialogOpenChange}
           />
