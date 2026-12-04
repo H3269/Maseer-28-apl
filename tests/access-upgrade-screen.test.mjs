@@ -31,7 +31,10 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /کد فعال سازی بدون تاریخ انقضا صادر می‌شود/);
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
-  assert.doesNotMatch(screen, /scrollIntoView|stepDirection|stepPanelRef|previousStepRef/);
+  assert.match(screen, /stepPhase/);
+  assert.match(screen, /pendingStep/);
+  assert.match(screen, /handleStepAnimationEnd/);
+  assert.match(screen, /scrollIntoView\(\{ block: 'start', behavior: 'auto' \}\)/);
   assert.match(styles, /animation: m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
   assert.doesNotMatch(styles, /path28UpgradeStepForward|path28UpgradeStepBackward|translateX/);
   assert.match(styles, /scroll-margin-top:\s*16px;/);
@@ -88,7 +91,7 @@ test('upgrade close button matches the guide dialog close button dimensions, pal
     ['display', /display:\s*inline-flex/],
     ['align-items', /align-items:\s*center/],
     ['justify-content', /justify-content:\s*center/],
-    ['background', /background:\s*linear-gradient\(145deg,#E4F8F6 0%,#EAF1FA 100%\)/],
+    ['background', /background:\s*linear-gradient\(145deg,#40E0D0 0%,#E4F8F6 100%\)/],
     ['color', /color:\s*#245A9A/],
     ['border', /border:\s*1px solid #BFDDE5/],
     ['border-radius', /border-radius:\s*12px/],
@@ -101,19 +104,17 @@ test('upgrade close button matches the guide dialog close button dimensions, pal
   assert.match(upgradeScreen, /<AppIcon name="x" size=\{18\} \/>/);
 });
 
-test('upgrade step animation exactly matches the daily screen-entry animation', async () => {
-  const motion = await readFile(new URL('../src/styles/soft-motion.css', import.meta.url), 'utf8');
-  const upgradeStyles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
-  const appScreenRules = [...motion.matchAll(/body:not\(\.reader-mode\) \.app:not\(\.appLoading\) > :not\(\.header\)[^{]*\{([^}]+)\}/gs)];
-  const upgradeRules = [...upgradeStyles.matchAll(/\.accessUpgradeStepPanel\s*\{([^}]+)\}/gs)];
-  const dailyRule = appScreenRules.find((match) => /animation:\s*m28SoftPageEnter/.test(match[1]))?.[1];
-  const upgradeRule = upgradeRules.find((match) => /animation:\s*m28SoftPageEnter/.test(match[1]))?.[1];
-  const dailyAnimation = dailyRule?.match(/animation:\s*([^;]+);/)?.[1]?.trim();
-  const upgradeAnimation = upgradeRule?.match(/animation:\s*([^;]+);/)?.[1]?.trim();
-  assert.equal(dailyAnimation, 'm28SoftPageEnter 280ms cubic-bezier(.22,.72,.24,1) both');
-  assert.equal(upgradeAnimation, dailyAnimation,
-    'upgrade step must use the same animation name, duration, easing and fill mode as daily screen navigation');
-  assert.match(motion, /@keyframes m28SoftPageEnter\s*\{\s*from\s*\{\s*opacity:\s*0;\s*translate:\s*0 12px;/);
+test('upgrade step transition exits upward, enters smoothly, and resets to the next panel top', async () => {
+  const screen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
+  const styles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
+  assert.match(screen, /setStepPhase\('exit'\)/);
+  assert.match(screen, /setStep\(pendingStep\)/);
+  assert.match(screen, /setStepPhase\('enter'\)/);
+  assert.match(screen, /scrollIntoView\(\{ block: 'start', behavior: 'auto' \}\)/);
+  assert.match(styles, /@keyframes m28UpgradeStepExit[\s\S]*translate: 0 -18px/);
+  assert.match(styles, /@keyframes m28UpgradeStepEnter[\s\S]*translate: 0 18px/);
+  assert.match(styles, /\.accessUpgradeStepPanel\.is-exiting\s*\{\s*animation: m28UpgradeStepExit 260ms/);
+  assert.match(styles, /\.accessUpgradeStepPanel\.is-entering\s*\{\s*animation: m28UpgradeStepEnter 320ms/);
 });
 
 test('release-note text uses the same muted color role as the copyright notice', async () => {
