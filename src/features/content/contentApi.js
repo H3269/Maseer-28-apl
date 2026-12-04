@@ -11,6 +11,7 @@ import { createRuntimeContentRepository } from './runtimeContentRepository.js';
 const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
 let activePremiumCatalogSync = null;
+const activePremiumRecordLoads = new Map();
 
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
   if (testFullAccess) {
@@ -146,7 +147,23 @@ async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
   return manifest;
 }
 
-async function loadOfflinePremiumRecord(contentId, {
+async function loadOfflinePremiumRecord(contentId, options = {}) {
+  const installationId = getAccessSnapshot().installationId || 'unknown';
+  const key = installationId + ':' + contentId;
+  const active = activePremiumRecordLoads.get(key);
+  if (active) return active;
+
+  // A background catalogue sync and an on-demand reader/topic request can ask
+  // for the same record at once. Share one decrypt/write operation so Android
+  // never races two writes to the same temporary vault file.
+  const pending = loadOfflinePremiumRecordOnce(contentId, options).finally(() => {
+    if (activePremiumRecordLoads.get(key) === pending) activePremiumRecordLoads.delete(key);
+  });
+  activePremiumRecordLoads.set(key, pending);
+  return pending;
+}
+
+async function loadOfflinePremiumRecordOnce(contentId, {
   fetchImpl = globalThis.fetch,
   entitlement = getAccessSnapshot().entitlement,
   manifest: suppliedManifest = null,
