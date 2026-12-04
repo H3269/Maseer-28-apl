@@ -2,6 +2,13 @@ import React from 'react';
 import { formatPublishedAtFa, toPersianDigits } from '../releaseMetadata.js';
 import { buttonLabel } from '../buttonLabel.jsx';
 
+// Keep release copy user-facing and stable; implementation-level file changes never appear here.
+const DEFAULT_RELEASE_NOTES = [
+  'به‌روزرسانی رابط کاربری',
+  'بهبود تجربه کاربری و خوانایی بخش‌های برنامه',
+  'بهینه‌سازی عملکرد و پایداری برنامه',
+];
+
 export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
   const version = toPersianDigits(metadata.version);
   const isPreview = metadata.channel === 'preview';
@@ -19,7 +26,7 @@ export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
             : `نسخه ${version} منتشر شده است${publishedDate ? ` در ${publishedDate}` : ''}. تغییرات این نسخه:`}
         </p>
         <ul className="releaseNotesList">
-          {metadata.releaseNotes.map((note, index) => <li key={`${metadata.sourceCommit}-${index}`}>{note}</li>)}
+          {DEFAULT_RELEASE_NOTES.map((note) => <li className="muted" key={note}>{note}</li>)}
         </ul>
         <button className="primary" type="button" onClick={onAcknowledge}>{buttonLabel('متوجه شدم')}</button>
       </section>
