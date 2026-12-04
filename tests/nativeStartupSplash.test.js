@@ -3,15 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createNativeSplashSvg } from '../scripts/prepare-native-splash.mjs';
 
-test('native launch artwork uses the Path 28 logo and its loading progress bar', () => {
+test('native launch handoff shows only the Path 28 logo; animated progress belongs to HTML', () => {
   const svg = createNativeSplashSvg('cGF0aDI4LWxvZ28=');
   assert.match(svg, /width="432" height="432"/);
   assert.ok(svg.includes('data:image/webp;base64,cGF0aDI4LWxvZ28='));
-  assert.ok(svg.includes('#E6F7F8'));
-  assert.ok(svg.includes('#C7E5E8'));
-  assert.ok(svg.includes('#40E0D0'));
-  assert.ok(svg.includes('#4096C8'));
-  assert.ok(svg.includes('<rect x="53" y="352" width="214" height="8"'));
+  assert.doesNotMatch(svg, /<rect|linearGradient|progress/,
+    'the native handoff must not display a frozen progress bar');
+});
+
+
+test('Android native splash theme uses the Path 28 splash icon, not the launcher fallback', async () => {
+  const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
+  const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
+  assert.match(workflow, /path28_splash_icon\.png/);
+  assert.match(workflow, /public\/assets\/splash-logo\.webp/);
+  assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
+  assert.match(nativeScript, /@drawable\/path28_splash_icon/);
 });
 
 test('the first HTML paint contains the branded splash before React starts', () => {
