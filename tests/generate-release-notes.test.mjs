@@ -36,6 +36,30 @@ test('the release-note generator retains the exact eleven V1 user-facing titles'
   assert.deepEqual(generateReleaseNotes({ changedFiles: ['README.md', 'tests/example.test.js'] }), []);
 });
 
+test('the actual Android PR feature paths are covered by the matching V1 headings', () => {
+  const notes = generateReleaseNotes({ changedFiles: [
+    'src/features/content/dailyContentPresentation.js',
+    'src/features/content/dailySafety.js',
+    'src/features/content/dailyTextOverrides.js',
+    'src/features/journey/JourneyScreens.jsx',
+    'src/features/content/contentApi.js',
+    'src/features/content/runtimeContentRepository.js',
+    'src/features/access/accessPolicy.js',
+    'src/features/access/accessService.js',
+    'src/features/access/activationCode.js',
+    'src/features/access/nativeOfflineVault.js',
+    'android-native/src/main/java/ir/maseer28/mobile/Path28OfflineVaultPlugin.java',
+    'src/features/library/Reader.jsx',
+    'src/features/assistant/GlobalAssistantDialog.jsx',
+    'src/shared/releaseAcknowledgement.js',
+    'src/styles/android-review-fixes.css',
+  ] });
+  assert.ok(notes.includes(titles[0]), 'reader, release-notice, and UI changes must map to the UI heading');
+  assert.ok(notes.includes(titles[1]), 'daily content, safety, and journey changes must map to the daily heading');
+  assert.ok(notes.includes(titles[5]), 'assistant changes must map to the guide heading');
+  assert.ok(notes.includes(titles[8]), 'offline access and native vault changes must map to the offline heading');
+});
+
 test('the current Android startup and upgrade changes map to the matching V1 categories', () => {
   assert.deepEqual(generateReleaseNotes({
     changedFiles: [
