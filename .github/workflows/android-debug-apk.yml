@@ -136,6 +136,9 @@ jobs:
           # Build a native launch graphic from the exact in-app logo and progress-bar palette.
           node scripts/prepare-native-splash.mjs /tmp/path28-native-splash.svg
           npx --yes --package=sharp-cli@6.1.0 -- sharp --input /tmp/path28-native-splash.svg --output android/app/src/main/res/drawable-nodpi/path28_splash.png --format png
+          # Android 12+ draws its own splash icon from the theme, independently
+          # of drawable/splash.png. Generate it from the exact in-app splash logo.
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output android/app/src/main/res/drawable-nodpi/path28_splash_icon.png --format png resize 432 432 --fit contain --background "#E9EEE6"
           # Keep the native launch artwork branded and match its background to the
           # in-app splash so no blank white/green transition is exposed.
           python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
