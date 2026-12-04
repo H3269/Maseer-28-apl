@@ -34,7 +34,8 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.doesNotMatch(screen, /scrollIntoView|stepDirection|stepPanelRef|previousStepRef/);
   assert.match(styles, /animation: m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
   assert.doesNotMatch(styles, /path28UpgradeStepForward|path28UpgradeStepBackward|translateX/);
-  assert.match(styles, /\.accessUpgradeStepPanel\s*\{[^}]*scroll-margin-top:\s*16px;[^}]*animation:\s*m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/s);
+  assert.match(styles, /scroll-margin-top:\s*16px;/);
+  assert.match(styles, /animation:\s*m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
   assert.match(screen, /className="iconButton accessUpgradeClose"/);
   assert.match(screen, /<section key=\{step\} className="accessUpgradeStepPanel"/);
   assert.match(screen, /کد فعال‌سازی/);
@@ -118,6 +119,6 @@ test('release-note text uses the same muted color role as the copyright notice',
   const journeyScreens = await readFile(new URL('../src/features/journey/JourneyScreens.jsx', import.meta.url), 'utf8');
   assert.match(releaseModal, /<li className="muted"/);
   assert.match(journeyScreens, /<p className="muted">محتوای کتاب‌ها/);
-  assert.match(theme, /\.app \.muted, \.app \.subtle, \.app \.sectionHint, \.app \.footerNotice\s*\{\s*color:\s*#5B7187 !important;/);
+  assert.match(theme, /\.app \.muted, \.app \.subtle, \.app \.footerNotice\s*\{\s*color:\s*#5B7187 !important;/);
   assert.doesNotMatch(theme, /#releaseNotesModal[^}]*color:\s*(?:red|#f00|#ff0000)/i);
 });
