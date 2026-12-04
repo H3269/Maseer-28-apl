@@ -18,6 +18,11 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.match(workflow, /mipmap-anydpi-v26\/ic_launcher_round\.xml/);
   assert.match(workflow, /Logo m24\.webp/);
   assert.match(workflow, /neutralize-android-system-splash\.py/);
+  assert.match(workflow, /path28_splash_icon\.png/);
+  const splashFix = readFileSync(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
+  assert.match(splashFix, /windowSplashScreenAnimatedIcon/);
+  assert.match(splashFix, /@drawable\/path28_splash_icon/);
+  assert.match(splashFix, /values-v31/);
   assert.equal((workflow.match(/android:drawable="@drawable\/ic_launcher_foreground_inset"/g) || []).length, 2);
   assert.doesNotMatch(workflow, /rm -f android\/app\/src\/main\/res\/mipmap-anydpi-v26\/ic_launcher/);
 });
