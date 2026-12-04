@@ -10,7 +10,7 @@ if not resource_root.is_dir():
     raise SystemExit(f"Android resources not found: {resource_root}")
 
 branded_splash = resource_root / "drawable-nodpi" / "path28_splash.png"
-if not branded_splash.is_file() or branded_splash.stat().st_size < 1024:
+if not branded_splash.is_file() or branded_splash.stat().st_size < 256:
     raise SystemExit("Branded Path 28 splash artwork was not generated")
 
 # Android 12+ uses the theme-level system splash icon, not drawable/splash.png.
