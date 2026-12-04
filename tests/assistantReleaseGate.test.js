@@ -32,7 +32,8 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?<GlobalAssistantLauncher/);
   assert.match(floatingLauncherUi, /import\('\.\/GlobalAssistantDialog\.jsx'\)/, 'the heavy dialog is imported only after launcher activation');
   assert.match(floatingLauncherUi, /onClick=\{handleLauncherClick\}/);
-  assert.match(floatingLauncherUi, /initialOpen=\{true\}/);
+  assert.match(floatingLauncherUi, /initialOpen=\{false\}/);
+  assert.match(floatingLauncherUi, /openRequestId=\{1\}/);
   assert.match(floatingLauncherUi, /externalLauncherRef=\{launcherRef\}/);
   assert.match(floatingLauncherUi, /className=\{\x60globalAssistantLauncher/);
   assert.match(floatingLauncherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
