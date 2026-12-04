@@ -18,7 +18,7 @@ try {
   const appShell = await page.locator('#root .app').count();
   assert.ok(appShell > 0, 'React must take over after the preboot splash is removed');
   assert.deepEqual(errors, [], 'startup splash handoff must not produce browser errors');
-  console.log('PASS: branded logo and progress are the first WebView frame and remain until React commits its own splash');
+  console.log('PASS: React takes over after the branded preboot splash and removes the overlay cleanly');
 } finally {
   await browser.close();
 }
