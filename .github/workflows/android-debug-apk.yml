@@ -112,7 +112,7 @@ jobs:
           # The foreground is inset into the platform's safe zone; Android applies
           # the launcher-specific rounded/circular mask without altering the logo.
           mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
-          npx --yes --package=sharp-cli@6.1.0 -- sharp --input "scripts/assets/Logo m24.webp" --output android/app/src/main/res/drawable-nodpi/ic_launcher_art.png --format png resize 432 432 --fit contain --background "#ffffff"
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output android/app/src/main/res/drawable-nodpi/ic_launcher_art.png --format png resize 432 432 --fit contain --background "#ffffff"
           cat > android/app/src/main/res/drawable/ic_launcher_foreground_inset.xml <<'XML'
           <inset xmlns:android="http://schemas.android.com/apk/res/android"
             android:drawable="@drawable/ic_launcher_art"
