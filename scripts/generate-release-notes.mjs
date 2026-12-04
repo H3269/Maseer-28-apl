@@ -47,8 +47,9 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
     if (/^src\/features\/assistant\/|^public\/assistant\//.test(p)) { hasAssistant = true; hasRuntimeChange = true; continue; }
     if (/^public\/content\/(?:help|education|guides?)\//.test(p) || /^src\/features\/(?:help|education)\//.test(p)) { hasEducation = true; hasRuntimeChange = true; continue; }
     if (/^public\/(?:sw\.js|offline-assets\.json)$/.test(p) || /offline/i.test(p) || p === 'src/features/content/runtimeContentRepository.js') { hasOffline = true; hasRuntimeChange = true; continue; }
+    if (p === 'scripts/neutralize-android-system-splash.py' || p === '.github/workflows/android-debug-apk.yml') { hasPerformance = true; hasRuntimeChange = true; continue; }
     if (/performance|startup/i.test(p)) { hasPerformance = true; hasRuntimeChange = true; continue; }
-    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:journey|library)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html') { hasUi = true; hasRuntimeChange = true; continue; }
+    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:journey|library|access)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html') { hasUi = true; hasRuntimeChange = true; continue; }
   }
 
   if (hasUi) add('ui');
