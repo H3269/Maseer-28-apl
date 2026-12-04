@@ -193,8 +193,7 @@ export default function GlobalAssistantLauncher(props) {
         <Suspense fallback={null}>
           <AssistantDialog
             {...props}
-            initialOpen={false}
-            openRequestId={1}
+            initialOpen={true}
             externalLauncherRef={launcherRef}
             onOpenChange={handleDialogOpenChange}
           />

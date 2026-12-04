@@ -41,7 +41,7 @@ const PAGE_ASSISTANT_PROMPT_GROUPS = Object.freeze([
   }),
 ]);
 
-export default function GlobalAssistantDialog({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, testFullAccess = false, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, externalLauncherRef = null, openRequestId = 0, onOpenChange = null }) {
+export default function GlobalAssistantDialog({ screen, visible = false, dailyContext = null, libraryContext = null, accessCredentials = null, testFullAccess = false, accessAllowed = false, onAccessDenied = null, onRelationshipSafetyResponse = null, initialOpen = false, externalLauncherRef = null, onOpenChange = null }) {
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -59,13 +59,14 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
   const dialogRef = useRef(null);
   const latestUserMessageRef = useRef(null);
   const assistantTranscriptRef = useRef(null);
-  const initialContextEffectRef = useRef(false);
-  const openRequestRef = useRef(openRequestId);
+  const previousContextRef = useRef({ screen, day: dailyContext?.day, problem: dailyContext?.problem });
   useEffect(() => {
-    if (!initialContextEffectRef.current) {
-      initialContextEffectRef.current = true;
-      return;
-    }
+    const previousContext = previousContextRef.current;
+    const contextChanged = previousContext.screen !== screen
+      || previousContext.day !== dailyContext?.day
+      || previousContext.problem !== dailyContext?.problem;
+    previousContextRef.current = { screen, day: dailyContext?.day, problem: dailyContext?.problem };
+    if (!contextChanged) return;
     setMessages([]);
     resetTypingProgress();
     setDraft('');
@@ -77,12 +78,7 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
     setLibraryPromptOpen(false);
   }, [screen, dailyContext?.day, dailyContext?.problem, onOpenChange]);
 
-  useEffect(() => {
-    if (openRequestRef.current === openRequestId) return;
-    openRequestRef.current = openRequestId;
-    setOpen(true);
-    onOpenChange?.(true);
-  }, [openRequestId, onOpenChange]);
+
 
   useEffect(() => {
     if (!open) return undefined;
