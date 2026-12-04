@@ -1,39 +1,33 @@
 #!/usr/bin/env python3
-"""Make Capacitor's mandatory native launch surface visually blend into Path 28's in-app splash."""
+"""Install the branded Path 28 launch artwork and align the native launch color."""
 from pathlib import Path
+import shutil
 import re
-import struct
-import zlib
 import sys
 
 resource_root = Path(sys.argv[1] if len(sys.argv) > 1 else "android/app/src/main/res")
 if not resource_root.is_dir():
     raise SystemExit(f"Android resources not found: {resource_root}")
 
-# Solid #E9EEE6 is the edge tone of the intended Path 28 loading gradient.
-rgba = bytes((233, 238, 230, 255))
-def chunk(kind: bytes, data: bytes) -> bytes:
-    body = kind + data
-    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-
-png = (b"\x89PNG\r\n\x1a\n"
-       + chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 6, 0, 0, 0))
-       + chunk(b"IDAT", zlib.compress(b"\x00" + rgba))
-       + chunk(b"IEND", b""))
+branded_splash = resource_root / "drawable-nodpi" / "path28_splash.png"
+if not branded_splash.is_file() or branded_splash.stat().st_size < 1024:
+    raise SystemExit("Branded Path 28 splash artwork was not generated")
 
 splash_files = list(resource_root.rglob("splash.png"))
 if not splash_files:
-    raise SystemExit("Capacitor splash.png resource was not generated")
+    target = resource_root / "drawable" / "splash.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    splash_files = [target]
 for splash in splash_files:
-    splash.write_bytes(png)
+    shutil.copyfile(branded_splash, splash)
 
 colors = resource_root / "values" / "colors.xml"
 if colors.exists():
     source = colors.read_text(encoding="utf-8")
     source, count = re.subn(
-        r'(<color\s+name=["\']splashscreen_background["\']\s*>)[^<]*(</color>)',
-        r'\g<1>#E9EEE6\g<2>', source
+        r'(<color\\s+name=["\\']splashscreen_background["\\']\\s*>)[^<]*(</color>)',
+        r'\\g<1>#E9EEE6\\g<2>', source
     )
     if count:
         colors.write_text(source, encoding="utf-8")
-print(f"Neutralized {len(splash_files)} native splash drawable(s); retained the in-app animated splash.")
+print(f"Installed branded artwork in {len(splash_files)} native splash resource(s); retained the animated in-app splash.")
