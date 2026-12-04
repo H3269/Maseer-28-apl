@@ -40,8 +40,7 @@ export default function VersionFooter() {
       >
         <>
           <span className="releaseFooterVersionNumber">نسخه {version}</span>
-          {date && <span className="releaseFooterDate">{isPublished ? `انتشار: ${date}` : `ساخت: ${date}`}</span>}
-          <span className="releaseFooterStatus">{isPublished ? 'منتشرشده' : 'آماده آزمون'}</span>
+          {date && <span className="releaseFooterDate">{date}</span>}
         </>
       </div>
       <span className="releaseFooterOwner">کلیه حقوق مادی و معنوی این اثر متعلق به مرکز هیپنوتراپی شفا است.</span>
