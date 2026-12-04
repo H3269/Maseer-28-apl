@@ -112,7 +112,7 @@ test('free-access decisions are centralized and full entitlement unlocks all sup
       assistantDays: { anxiety: [1, 2, 3] },
       readingRecommendationDays: { anxiety: [1, 2, 3] },
       bookIds: [1, 2, 3, 4, 5],
-      bookPageLimits: { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 },
+      bookPageLimits: { 1: 9, 2: 24, 3: 25, 4: 11, 5: 10 },
     },
   };
   assert.equal(validateAccessPolicy(policy).valid, true);
