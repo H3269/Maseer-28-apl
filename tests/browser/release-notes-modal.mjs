@@ -47,8 +47,11 @@ try {
   await modal.waitFor({ state: 'visible' });
   assert.equal(await modal.getAttribute('aria-modal'), 'true');
   assert.ok(await modal.getByRole('heading', { name: 'تغییرات نسخه جدید مسیر ۲۸' }).isVisible());
-  assert.ok(await modal.getByText('بهبود نمایش تغییرات نسخه جدید').isVisible());
-  assert.ok(await modal.getByText('اصلاح خوانایی پیام‌های اطلاع‌رسانی').isVisible());
+  assert.ok(await modal.getByText('به‌روزرسانی رابط کاربری').isVisible());
+  assert.ok(await modal.getByText('بهبود تجربه کاربری و خوانایی بخش‌های برنامه').isVisible());
+  assert.ok(await modal.getByText('بهینه‌سازی عملکرد و پایداری برنامه').isVisible());
+  assert.equal(await modal.getByText('بهبود نمایش تغییرات نسخه جدید').count(), 0,
+    'implementation-level or ad-hoc release notes must not be shown to users');
 
   // The acknowledgement control must use the same shared icon/divider and
   // primary-button styling as the rest of the app.
@@ -98,7 +101,8 @@ try {
   await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
   await firstRunPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible());
+  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('به‌روزرسانی رابط کاربری').isVisible());
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').count(), 0);
 
   // Existing users who already accepted the copyright notice must see the
   // announcement on their dashboard immediately after the published version loads.
@@ -139,8 +143,8 @@ try {
   await returningPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await returningPage.locator('#dashboard').waitFor({ state: 'visible' });
   await returningPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await returningPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible(),
-    'returning users must see the latest release notice on the dashboard');
+  assert.ok(await returningPage.locator('#releaseNotesModal').getByText('به‌روزرسانی رابط کاربری').isVisible(),
+    'returning users must see the predefined user-facing release notice on the dashboard');
 
   // Exercise the real version.json emitted by the Pages build, not a mocked
   // preview payload. Each deployment must carry its own commit-based identity.
@@ -160,8 +164,10 @@ try {
   const previewModal = firstRunPage.locator('#releaseNotesModal');
   await previewModal.waitFor({ state: 'visible' });
   assert.ok(await previewModal.getByText('پیش‌نمایش نسخه آزمایشی').isVisible());
-  assert.ok(await previewModal.getByText(previewMetadata.releaseNotes[0]).isVisible(),
-    'the actual preview release notes must appear automatically on the V1 test deployment');
+  assert.ok(await previewModal.getByText('به‌روزرسانی رابط کاربری').isVisible(),
+    'the preview announcement must use the predefined user-facing release copy');
+  assert.equal(await previewModal.getByText(previewMetadata.releaseNotes[0]).count(), 0,
+    'raw preview metadata must not expose implementation-level release notes');
 
   await previewModal.getByRole('button', { name: 'متوجه شدم' }).click();
   await previewModal.waitFor({ state: 'hidden' });
