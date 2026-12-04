@@ -15,7 +15,7 @@ try {
   // before React or any application-level loading screen is mounted.
   let releaseModule;
   const moduleGate = new Promise((resolve) => { releaseModule = resolve; });
-  await page.route('**/src/main.jsx', async (route) => {
+  await page.route('**/*.js', async (route) => {
     await moduleGate;
     await route.continue();
   });
