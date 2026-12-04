@@ -101,7 +101,7 @@ test('daily time lock remains a separate gate from free entitlement and reader r
   assert.match(assistantUi, /loadedLibraryBooks\.map\(\(book\) => \(\{ \.\.\.book, content: restrictLibraryAssistantContent/);
   assert.match(assistantUi, /content\.pages\.slice\(0, freePageLimit\)/);
   assert.match(library, /isBookAccessible/);
-  assert.match(app, /accessLimited=\{Number\(readerState\.book\?\.legacyId\) >= 1 && Number\(readerState\.book\?\.legacyId\) <= 5 && !hasFullCatalogAccess\(\)\}/);
+  assert.match(app, /accessLimited=\{Number\(readerState\.book\?\.legacyId\) >= 1 && Number\(readerState\.book\?\.legacyId\) <= 5 && \(!hasFullCatalogAccess\(\) \|\| readerState\.version\?\.content\?\.access\?\.tier === 'free-preview'\)\}/);
   assert.match(app, /onAccessDenied=\{\(\) => requestUpgrade\(/);
   assert.match(reader, /accessLimited && direction === 'next' && pageIndex >= layout\.pageCount - 1/);
   assert.match(reader, /onAccessDenied\?\.\(\)/);
