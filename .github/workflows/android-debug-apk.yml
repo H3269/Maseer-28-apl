@@ -84,7 +84,20 @@ jobs:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
         run: |
           VITE_ANDROID_BUILD=true npm run build -- --base=./
-          node --input-type=module -e "import fs from 'node:fs'; const file='dist/version.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); value.buildAt=new Date().toISOString(); fs.writeFileSync(file, JSON.stringify(value,null,2)+'\n');"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file = 'dist/version.json';
+          const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const sourceCommit = process.env.GITHUB_SHA || '';
+          if (value.channel !== 'preview') throw new Error('Expected Android preview metadata.');
+          if (!/^[a-f0-9]{40}$/i.test(sourceCommit)) throw new Error('Invalid GITHUB_SHA for Android preview metadata.');
+          value.buildAt = new Date().toISOString();
+          value.sourceCommit = sourceCommit.toLowerCase();
+          if (!Array.isArray(value.releaseNotes) || value.releaseNotes.length === 0) {
+            value.releaseNotes = ['این پیش‌نمایش برای آزمون نسخه مستقل مسیر ۲۸ آماده شده است.'];
+          }
+          fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+          NODE
           npx cap add android
           node scripts/install-android-offline-vault.mjs
           # Generate an Android adaptive icon from the exact original logo artwork.
@@ -120,6 +133,9 @@ jobs:
           </adaptive-icon>
           XML
           npx cap sync android
+          # Build a native launch graphic from the exact in-app logo and progress-bar palette.
+          node scripts/prepare-native-splash.mjs /tmp/path28-native-splash.svg
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input /tmp/path28-native-splash.svg --output android/app/src/main/res/drawable-nodpi/path28_splash.png --format png
           # Android requires a brief native launch surface. Neutralize its artwork
           # and match its background to the first in-app splash frame so the user
           # sees only the Path 28 animated logo/progress screen, not a second logo.
