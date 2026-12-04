@@ -125,7 +125,10 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
   }
 
   function startLauncherDrag(event) {
-    if (event.pointerType !== 'touch' && event.button !== 0) return;
+    // Touch input is handled by the touch event path below. Mixing touch
+    // pointer IDs with the separate "touch" identifier can cancel a drag in
+    // Android WebView when pointercancel is emitted during a native gesture.
+    if (event.pointerType === 'touch' || event.button !== 0) return;
     beginLauncherDrag(event.pointerId, event.clientX, event.clientY);
     if (launcherDragRef.current?.pointerId === event.pointerId) {
       try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch {}
@@ -154,6 +157,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
   }
 
   function moveLauncher(event) {
+    if (event.pointerType === 'touch') return;
     updateLauncherDrag(event.pointerId, event.clientX, event.clientY);
   }
 
@@ -173,6 +177,7 @@ export default function GlobalAssistantLauncher({ screen, visible = false, daily
   }
 
   function finishLauncherDrag(event) {
+    if (event.pointerType === 'touch') return;
     persistLauncherDrag(event.pointerId);
   }
 
