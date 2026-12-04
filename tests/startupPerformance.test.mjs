@@ -55,9 +55,11 @@ test('the selected topic loads independently and the day screen waits for its ve
   assert.match(app, /onLoadTopic=\{loadTopicForScreen\}/);
 });
 
-test('the initial HTML does not render a duplicate splash before the single React splash', () => {
+test('the initial HTML provides a branded preboot splash before React mounts its animated splash', () => {
   assert.ok(html.includes('<div id="root"></div>'));
-  assert.doesNotMatch(html, /initialSplash|loadingLogoBloom|loadingProgressFill/);
+  assert.ok(html.includes('<div id="path28-preboot-splash"'));
+  assert.match(html, /path28PrebootLogoBloom/);
+  assert.match(html, /path28PrebootProgress/);
   assert.match(html, /PATH28_SPLASH_DURATION_MS__/);
   assert.ok(html.includes('assets/splash-logo.webp'));
   assert.match(app, /className="app appLoading"/);
@@ -196,9 +198,11 @@ test('all five library covers load eagerly at high priority on library entry', (
   assert.match(libraryPage, /books\.map\(\(book\)/);
 });
 
-test('the app has exactly one splash logo source and no static-to-React duplicate handoff', () => {
-  assert.doesNotMatch(html, /<img/i);
+test('preboot and React splash use the same logo asset with a controlled handoff', () => {
+  assert.equal((html.match(/<img\\b/gi) || []).length, 1);
   assert.equal(app.split('assets/splash-logo.webp').length - 1, 1);
+  assert.ok(html.includes('assets/splash-logo.webp'));
+  assert.ok(html.includes("document.getElementById('path28-preboot-splash')?.remove()"));
   assert.ok(app.includes('onError={(event) => {'));
 });
 test('the initial splash preloads the generated lightweight WebP logo', async () => {
