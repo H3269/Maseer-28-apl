@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export function createNativeSplashSvg(logoBase64) {
   if (typeof logoBase64 !== 'string' || !logoBase64.trim()) {
@@ -18,9 +19,11 @@ export function createNativeSplashSvg(logoBase64) {
 </svg>`;
 }
 
-const outputPath = process.argv[2] || '/tmp/path28-native-splash.svg';
-const logoPath = 'public/assets/splash-logo.webp';
-const logo = fs.readFileSync(logoPath).toString('base64');
-fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-fs.writeFileSync(outputPath, createNativeSplashSvg(logo), 'utf8');
-console.log(`Prepared native Path 28 splash artwork at ${outputPath}`);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const outputPath = process.argv[2] || '/tmp/path28-native-splash.svg';
+  const logoPath = 'public/assets/splash-logo.webp';
+  const logo = fs.readFileSync(logoPath).toString('base64');
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, createNativeSplashSvg(logo), 'utf8');
+  console.log(`Prepared native Path 28 splash artwork at ${outputPath}`);
+}
