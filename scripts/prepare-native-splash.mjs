@@ -2,20 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Android's native launch surface is only a brief logo handoff; the animated progress bar belongs to the first HTML paint.
 export function createNativeSplashSvg(logoBase64) {
   if (typeof logoBase64 !== 'string' || !logoBase64.trim()) {
     throw new TypeError('native_splash_logo_must_be_base64');
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="432" height="432" viewBox="0 0 432 432">
-  <defs>
-    <linearGradient id="progress" x1="1" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#40E0D0"/>
-      <stop offset="1" stop-color="#4096C8"/>
-    </linearGradient>
-  </defs>
-  <image x="86" y="70" width="260" height="260" preserveAspectRatio="xMidYMid meet" href="data:image/webp;base64,${logoBase64}" xlink:href="data:image/webp;base64,${logoBase64}"/>
-  <rect x="51" y="350" width="330" height="12" rx="6" fill="#E6F7F8" stroke="#C7E5E8" stroke-width="2"/>
-  <rect x="53" y="352" width="214" height="8" rx="4" fill="url(#progress)"/>
+  <image x="86" y="86" width="260" height="260" preserveAspectRatio="xMidYMid meet" href="data:image/webp;base64,${logoBase64}" xlink:href="data:image/webp;base64,${logoBase64}"/>
 </svg>`;
 }
 
