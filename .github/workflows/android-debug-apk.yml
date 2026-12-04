@@ -136,9 +136,8 @@ jobs:
           # Build a native launch graphic from the exact in-app logo and progress-bar palette.
           node scripts/prepare-native-splash.mjs /tmp/path28-native-splash.svg
           npx --yes --package=sharp-cli@6.1.0 -- sharp --input /tmp/path28-native-splash.svg --output android/app/src/main/res/drawable-nodpi/path28_splash.png --format png
-          # Android requires a brief native launch surface. Neutralize its artwork
-          # and match its background to the first in-app splash frame so the user
-          # sees only the Path 28 animated logo/progress screen, not a second logo.
+          # Keep the native launch artwork branded and match its background to the
+          # in-app splash so no blank white/green transition is exposed.
           python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
 
       - name: Configure stable Android test signing and version
