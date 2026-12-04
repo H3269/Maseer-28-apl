@@ -20,7 +20,7 @@ test('Android native splash uses Shafa artwork and keeps Path 28 launcher identi
   const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
   const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
   const generator = await fs.promises.readFile(new URL('../scripts/prepare-native-splash.mjs', import.meta.url), 'utf8');
-  assert.match(workflow, /public\/Label\.png/);
+  assert.match(workflow, /test -s public\/Label\.png/);
   assert.match(workflow, /path28_splash_icon\.png/);
   assert.match(workflow, /ic_launcher_art\.png/);
   assert.match(generator, /const logoPath = 'public\/Label\.png'/);
