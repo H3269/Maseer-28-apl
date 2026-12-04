@@ -36,6 +36,11 @@ test('the release-note generator retains the exact eleven V1 user-facing titles'
   assert.deepEqual(generateReleaseNotes({ changedFiles: ['README.md', 'tests/example.test.js'] }), []);
 });
 
+test('unclassified runtime application changes use the V1 general heading while test files stay hidden', () => {
+  assert.deepEqual(generateReleaseNotes({ changedFiles: ['src/features/newFeature/NewScreen.jsx'] }), [titles[10]]);
+  assert.deepEqual(generateReleaseNotes({ changedFiles: ['src/features/newFeature/NewScreen.test.jsx', 'tests/new-feature.test.mjs'] }), []);
+});
+
 test('the actual Android PR feature paths are covered by the matching V1 headings', () => {
   const notes = generateReleaseNotes({ changedFiles: [
     'src/features/content/dailyContentPresentation.js',
