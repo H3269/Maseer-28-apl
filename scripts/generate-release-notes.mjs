@@ -19,7 +19,7 @@ function normalizedChange(change) {
 }
 
 export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } = {}) {
-  const changes = changedFiles.map(normalizedChange).filter(({ path }) => path && !INTERNAL_PATH.test(path));
+  const changes = changedFiles.map(normalizedChange).filter(({ path }) => path && (!INTERNAL_PATH.test(path) || path === 'scripts/neutralize-android-system-splash.py' || path === '.github/workflows/android-debug-apk.yml'));
   const notes = [];
   const add = (key) => { if (!notes.includes(TITLES[key])) notes.push(TITLES[key]); };
   let hasRuntimeChange = false;
