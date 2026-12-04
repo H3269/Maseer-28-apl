@@ -91,3 +91,14 @@ test('release notice waits for the copyright gate and appears only on the first 
     metadata: null, copyrightOpen: false, validation: null, screen: 'dashboard',
   }), false);
 });
+
+
+test('release announcement uses predefined user-facing notes and copyright-muted text color', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const modal = await readFile(new URL('../src/shared/components/ReleaseNotesModal.jsx', import.meta.url), 'utf8');
+  assert.match(modal, /به‌روزرسانی رابط کاربری/);
+  assert.match(modal, /بهبود تجربه کاربری و خوانایی بخش‌های برنامه/);
+  assert.match(modal, /بهینه‌سازی عملکرد و پایداری برنامه/);
+  assert.match(modal, /<li className="muted"/);
+  assert.doesNotMatch(modal, /metadata\.releaseNotes\.map/);
+});
