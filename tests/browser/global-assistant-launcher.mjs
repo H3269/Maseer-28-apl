@@ -34,8 +34,6 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
-  const failedRequests = [];
-  page.on('requestfailed', (request) => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || '' }));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript((state) => {
     localStorage.setItem('maseer28_onboarding_complete_v1', '1');
@@ -136,12 +134,7 @@ try {
 
   await launcher.click();
   let dialog = page.getByRole('dialog', { name: 'دستیار راهنمای مسیر ۲۸' });
-  try {
-    await dialog.waitFor({ state: 'visible', timeout: 12000 });
-  } catch (error) {
-    console.error('ASSISTANT_OPEN_DIAGNOSTICS', JSON.stringify({ errors, failedRequests, launcherExpanded: await launcher.getAttribute('aria-expanded'), launcherBusy: await launcher.getAttribute('aria-busy'), assistantChunkScripts: await page.locator('script[src*="GlobalAssistantDialog"]').evaluateAll((nodes) => nodes.map((node) => node.src)) }));
-    throw error;
-  }
+  await dialog.waitFor({ state: 'visible' });
   let closeButton = dialog.getByRole('button', { name: 'بستن پنجره دستیار' });
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'بستن پنجره دستیار');
   assert.equal(await launcher.getAttribute('aria-expanded'), 'true');
