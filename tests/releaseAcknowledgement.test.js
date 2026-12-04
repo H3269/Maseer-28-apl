@@ -96,9 +96,7 @@ test('release notice waits for the copyright gate and appears only on the first 
 test('release announcement uses predefined user-facing notes and copyright-muted text color', async () => {
   const { readFile } = await import('node:fs/promises');
   const modal = await readFile(new URL('../src/shared/components/ReleaseNotesModal.jsx', import.meta.url), 'utf8');
-  assert.match(modal, /به‌روزرسانی رابط کاربری/);
-  assert.match(modal, /بهبود تجربه کاربری و خوانایی بخش‌های برنامه/);
-  assert.match(modal, /بهینه‌سازی عملکرد و پایداری برنامه/);
-  assert.match(modal, /<li className="muted"/);
-  assert.doesNotMatch(modal, /metadata\.releaseNotes\.map/);
+  assert.match(modal, /<ul className="releaseNotesList">/);
+  assert.match(modal, /metadata\.releaseNotes\.map\(\(note, index\) => <li className="muted"/);
+  assert.doesNotMatch(modal, /DEFAULT_RELEASE_NOTES|بهبود تجربه کاربری و خوانایی بخش‌های برنامه/);
 });
