@@ -8,6 +8,7 @@ const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url)
 const repository = await readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8');
 const viteConfig = await readFile(new URL('../vite.config.js', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const floatingAssistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
 const libraryManifest = JSON.parse(await readFile(new URL('../public/content/library.seed.json', import.meta.url), 'utf8'));
 const contentApi = await readFile(new URL('../src/features/content/contentApi.js', import.meta.url), 'utf8');
 const upgradeScreen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
@@ -89,13 +90,17 @@ test('runtime content repository validates preview index and keeps bounded fetch
   assert.doesNotMatch(app, /fetchJsonWithTimeout/);
 });
 
-test('secondary screens warm independently while the assistant waits behind a visible tap target', () => {
-  assert.ok(app.includes('loadGlobalAssistantLauncher()'));
+test('secondary screens warm independently while the real draggable assistant launcher stays in the app shell', () => {
   assert.ok(app.includes('loadLibraryPage()'));
   assert.ok(app.includes('loadReader()'));
-  assert.ok(app.includes('assistantVisible && !assistantLauncherLoaded'));
-  assert.ok(app.includes('onClick={openAssistantLauncher}'));
-  assert.doesNotMatch(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
+  assert.ok(app.includes("import GlobalAssistantLauncher from './features/assistant/GlobalAssistantLauncher.jsx'"));
+  assert.ok(app.includes('assistantVisible && <GlobalAssistantLauncher'));
+  assert.doesNotMatch(app, /loadGlobalAssistantLauncher|assistantLauncherLoaded/);
+  assert.ok(floatingAssistantLauncher.includes("import('./GlobalAssistantDialog.jsx')"));
+  assert.ok(floatingAssistantLauncher.includes('onClick={handleLauncherClick}'));
+  assert.ok(floatingAssistantLauncher.includes('globalAssistantLauncherDraggable'));
+  assert.ok(floatingAssistantLauncher.includes('onPointerDown={startLauncherDrag}'));
+  assert.ok(floatingAssistantLauncher.includes('onTouchStart={startLauncherTouch}'));
 });
 
 test('service worker source parses as valid JavaScript', () => {

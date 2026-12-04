@@ -116,6 +116,8 @@ try {
     dispatchTouch('touchstart', touch(x, y));
     dispatchTouch('touchmove', touch(x + 54, y + 36));
     dispatchTouch('touchend', touch(x + 54, y + 36));
+    // Consume the click synthesized by a completed touch drag; it must not open the dialog.
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }, {
     x: beforeTouchDrag.x + beforeTouchDrag.width / 2,
     y: beforeTouchDrag.y + beforeTouchDrag.height / 2,

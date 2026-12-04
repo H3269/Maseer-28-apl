@@ -12,29 +12,22 @@ const libraryManifest = JSON.parse(await readFile(new URL('../public/content/lib
 const coverThumbnailBuild = await readFile(new URL('../scripts/prepare-library-cover-thumbnails.mjs', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-const assistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+const assistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+const floatingAssistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
 const libraryReasoning = await readFile(new URL('../src/features/assistant/libraryLocalReasoning.js', import.meta.url), 'utf8');
 
-test('library, reader, and assistant modules stay out of the initial application bundle', () => {
+test('heavy assistant dialog stays out of the initial bundle while the real draggable launcher is ready immediately', () => {
   assert.match(app, /const LibraryPage = lazy\(loadLibraryPage\)/);
   assert.match(app, /const Reader = lazy\(loadReader\)/);
-  assert.match(app, /const loadGlobalAssistantLauncher = \(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)/);
-  assert.match(app, /const GlobalAssistantLauncher = lazy\(\(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)\)/);
+  assert.match(app, /import GlobalAssistantLauncher from ['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]/);
+  assert.doesNotMatch(app, /GlobalAssistantDialog|loadGlobalAssistantLauncher|assistantLauncherLoaded/);
   assert.match(app, /loadLibraryPage\(\)/);
-  assert.match(app, /await loadGlobalAssistantLauncher\(\)/, 'assistant chunk is requested by an explicit launcher interaction');
-  assert.match(app, /if \(!content\) return undefined;/);
-  assert.match(app, /assistantVisible && !assistantLauncherLoaded/);
-  assert.match(app, /className="globalAssistantLauncher"/, 'the small launcher shell is present before the lazy module');
-  assert.match(app, /initialOpen=\{assistantLauncherOpenRequested\}/);
-  assert.match(app, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.doesNotMatch(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
-  assert.doesNotMatch(app, /requestIdleCallback\(warmAssistant/);
-  assert.doesNotMatch(app, /import GlobalAssistantLauncher from/);
-  assert.match(app, /assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.match(app, /setAssistantLauncherLoaded\(true\)/);
-  assert.doesNotMatch(app, /hideLauncher|externalLauncherRef|assistantOpenRequest|assistantLauncherButtonRef/);
-  assert.match(assistantLauncher, /onPointerDown=\{canMoveLauncher \? startLauncherDrag : undefined\}/);
-  assert.match(assistantLauncher, /onTouchStart=\{canMoveLauncher \? startLauncherTouch : undefined\}/);
+  assert.match(floatingAssistantLauncher, /import\('\.\/GlobalAssistantDialog\.jsx'\)/);
+  assert.match(floatingAssistantLauncher, /onClick=\{handleLauncherClick\}/);
+  assert.match(floatingAssistantLauncher, /className=\{\x60globalAssistantLauncher/);
+  assert.match(floatingAssistantLauncher, /globalAssistantLauncherDraggable/);
+  assert.match(floatingAssistantLauncher, /onPointerDown=\{startLauncherDrag\}/);
+  assert.match(floatingAssistantLauncher, /onTouchStart=\{startLauncherTouch\}/);
 });
 
 test('startup uses the compact runtime topic index instead of downloading all daily content', () => {

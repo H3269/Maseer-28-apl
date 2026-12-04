@@ -16,26 +16,47 @@ const browserWorkflow = await readFile(new URL('../.github/workflows/browser-reg
 
 test('global assistant launcher is mounted across navigable screens, including support', async () => {
   const appUi = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+  const floatingLauncherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
   const readerUi = await readFile(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
   const supportStart = journeyUi.indexOf('export function Support');
   const supportEnd = journeyUi.indexOf('function reflectionValues', supportStart);
   assert.ok(supportStart >= 0 && supportEnd > supportStart, 'support screen source must be identifiable');
   const supportUi = journeyUi.slice(supportStart, supportEnd);
 
-  assert.match(appUi, /const GlobalAssistantLauncher = lazy\(\(\) => import\(['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]\)\)/, 'assistant dialog must remain lazy-loaded');
-  assert.match(appUi, /await loadGlobalAssistantLauncher\(\)/, 'the heavy assistant module loads only after an explicit launcher tap');
-  assert.match(appUi, /setAssistantLauncherLoaded\(true\)/);
-  assert.match(appUi, /const assistantVisible = navVisible \|\| \['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'\]\.includes\(screen\)/, 'onboarding pages must expose the page assistant before assessment is complete');
-  assert.match(appUi, /\{assistantVisible && !assistantLauncherLoaded && <button[\s\S]*?className="globalAssistantLauncher"[\s\S]*?onClick=\{openAssistantLauncher\}/, 'a stable launcher shell must remain visible before the assistant module loads');
-  assert.match(appUi, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.match(appUi, /initialOpen=\{assistantLauncherOpenRequested\}/, 'the assistant dialog opens after its module is loaded');
-  assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?className="globalAssistantLauncher"/, 'the immersive reader must retain the global assistant launcher');
-  assert.match(appUi, /setAssistantLauncherOpenRequested\(false\)/, 'the one-time open request must reset before a later screen remount');
-  assert.match(appUi, /<GlobalAssistantLauncher/);
-  assert.doesNotMatch(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
+  assert.match(appUi, /import GlobalAssistantLauncher from ['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]/);
+  assert.doesNotMatch(appUi, /GlobalAssistantDialog|loadGlobalAssistantLauncher|assistantLauncherLoaded/);
+  assert.match(appUi, /const assistantVisible = navVisible \|\| \['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'\]\.includes\(screen\)/);
+  assert.match(appUi, /\{assistantVisible && <GlobalAssistantLauncher/);
+  assert.match(appUi, /\{onboardingComplete && <GlobalAssistantLauncher/);
+  assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?<GlobalAssistantLauncher/);
+  assert.match(floatingLauncherUi, /import\('\.\/GlobalAssistantDialog\.jsx'\)/, 'the heavy dialog is imported only after launcher activation');
+  assert.match(floatingLauncherUi, /onClick=\{handleLauncherClick\}/);
+  assert.match(floatingLauncherUi, /initialOpen=\{true\}/);
+  assert.match(floatingLauncherUi, /hideLauncher=\{true\}/);
+  assert.match(floatingLauncherUi, /externalLauncherRef=\{launcherRef\}/);
+  assert.match(floatingLauncherUi, /className=\{\x60globalAssistantLauncher/);
+  assert.match(floatingLauncherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
+  assert.match(floatingLauncherUi, /onPointerDown=\{startLauncherDrag\}/);
+  assert.match(floatingLauncherUi, /onPointerMove=\{moveLauncher\}/);
+  assert.match(floatingLauncherUi, /onTouchStart=\{startLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /onTouchMove=\{moveLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /onTouchEnd=\{finishLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /function beginLauncherDrag\(/);
+  assert.match(floatingLauncherUi, /function updateLauncherDrag\(/);
+  assert.match(floatingLauncherUi, /path28-assistant-launcher-position-v1/);
+  assert.match(floatingLauncherUi, /globalAssistantLauncherPositioned/);
+  assert.match(floatingLauncherUi, /Math\.hypot\(deltaX, deltaY\) < 6/);
+  assert.match(floatingLauncherUi, /drag\.lastPosition = \{ x: Math\.max\(8, x\), y: Math\.max\(8, y\) \}/);
+  assert.match(floatingLauncherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
+  assert.doesNotMatch(launcherUi, /support:\s*'پشتیبانی'/, 'dialog must not reintroduce screen-context helper labels');
+  assert.doesNotMatch(launcherUi, /<textarea/);
+  assert.match(launcherUi, /activePromptGroups\.some/);
+  assert.match(launcherUi, /selectedPreparedQuestion/);
+  assert.match(launcherUi, /هنوز سؤال آماده‌ای برای این بخش ثبت نشده است/);
+  assert.doesNotMatch(launcherUi, /isDailyExercise/, 'dialog must not reference removed daily-context state');
   assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef/);
-  assert.ok(appUi.lastIndexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the full assistant UI remains lazy-loaded on ordinary app screens');
+  assert.ok(appUi.lastIndexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && <GlobalAssistantLauncher'));
   assert.match(appUi, /dailyContext=\{screen === 'day'/);
   assert.match(appUi, /libraryContext=\{screen === 'books'/);
   assert.doesNotMatch(appUi, /DailyExerciseAssistant/);
@@ -43,32 +64,11 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.doesNotMatch(readerUi, /GlobalAssistantLauncher/);
   assert.match(appUi, /screen === 'bookReader' && readerState/);
   assert.match(appUi, /<Reader book=/, 'reader must remain rendered inside its lazy-loaded Suspense boundary');
-  assert.doesNotMatch(launcherUi, /support:\s*'پشتیبانی'/, 'launcher must not reintroduce screen-context helper labels');
-  assert.doesNotMatch(launcherUi, /<textarea/);
-  assert.match(launcherUi, /activePromptGroups\.some/);
-  assert.match(launcherUi, /selectedPreparedQuestion/);
-  assert.match(launcherUi, /هنوز سؤال آماده‌ای برای این بخش ثبت نشده است/);
-  assert.doesNotMatch(launcherUi, /isDailyExercise/, 'assistant launcher must not reference removed daily-context state');
-  assert.match(launcherUi, /className=\{\`globalAssistantLauncher/);
-  assert.match(launcherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
-  assert.match(launcherUi, /onPointerDown=\{canMoveLauncher \? startLauncherDrag : undefined\}/);
-  assert.match(launcherUi, /onPointerMove=\{canMoveLauncher \? moveLauncher : undefined\}/);
-  assert.match(launcherUi, /onTouchStart=\{canMoveLauncher \? startLauncherTouch : undefined\}/, 'mobile touch input must have a drag fallback');
-  assert.match(launcherUi, /onTouchMove=\{canMoveLauncher \? moveLauncherTouch : undefined\}/);
-  assert.match(launcherUi, /onTouchEnd=\{canMoveLauncher \? finishLauncherTouch : undefined\}/);
-  assert.match(launcherUi, /function beginLauncherDrag\(/);
-  assert.match(launcherUi, /function updateLauncherDrag\(/);
-  assert.match(launcherUi, /path28-assistant-launcher-position-v1/);
-  assert.match(launcherUi, /globalAssistantLauncherPositioned/);
-  assert.match(launcherUi, /Math\.hypot\(deltaX, deltaY\) < 6/);
-  assert.match(launcherUi, /drag\.lastPosition = \{ x: Math\.max\(8, x\), y: Math\.max\(8, y\) \}/);
-  assert.match(launcherUi, /const canMoveLauncher = screen !== 'bookReader'/, 'dragging must be enabled on every screen where the launcher is rendered');
-  assert.match(launcherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
   assert.doesNotMatch(supportUi, /AssessmentAssistant|حریم خصوصی|بازیابی فایل پشتیبان|دستیار آزمایشی/);
 });
 
 test('eligible page guides include shared page-purpose, action, navigation, and app-feature prompts', async () => {
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.match(launcherUi, /pageGroups \? \[\.\.\.pageGroups, \.\.\.PAGE_ASSISTANT_PROMPT_GROUPS\]/);
   assert.match(launcherUi, /screen === 'day' \? \[\] : \(/);
   assert.match(launcherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
@@ -163,7 +163,7 @@ test('global digit localization is installed at the app root without changing ed
 });
 
 test('global assistant conversation is one right-to-left transcript', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const transcript = await readFile(new URL('../src/features/assistant/AssistantTranscript.jsx', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/styles/original-v72.css', import.meta.url), 'utf8');
   assert.equal((launcher.match(/className="assistantChatShell globalAssistantChat"/g) || []).length, 1);
@@ -194,7 +194,7 @@ test('Android repository keeps pull-request validation separate from all publica
 
 test('free-form assessment assistant stays disconnected; all three hosts use the prepared-question launcher', async () => {
   const appUi = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const mainEntry = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
   const productionPrep = await readFile(new URL('../scripts/prepare-production-build.mjs', import.meta.url), 'utf8');
 
@@ -238,7 +238,7 @@ test('assistant speaker icon stays compact, uses a soft gold sparkle, and reflec
 
 
 test('prepared assistant answers reveal word by word and the gold speaker icon breathes only until reveal completes', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const typewriter = await readFile(new URL('../src/features/assistant/useAssistantTypewriter.js', import.meta.url), 'utf8');
   const transcript = await readFile(new URL('../src/features/assistant/AssistantTranscript.jsx', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/styles/original-v72.css', import.meta.url), 'utf8');
@@ -266,7 +266,7 @@ test('the app keeps every generative assistant runtime fail-closed while prepare
   const localClient = await readFile(new URL('../src/features/assistant/localNeuralModelClient.js', import.meta.url), 'utf8');
   const worker = await readFile(new URL('../workers/assistant-api/src/index.js', import.meta.url), 'utf8');
   const workerConfig = await readFile(new URL('../workers/assistant-api/wrangler.toml', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
 
   assert.match(localModel, /export function shouldUseLocalNeuralModel\(\)\s*\{\s*return false;/);
   assert.match(localModel, /export function isLocalModelInstallCommand\(\)\s*\{\s*return false;/);

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppIcon from './shared/components/AppIcon.jsx';
+import GlobalAssistantLauncher from './features/assistant/GlobalAssistantLauncher.jsx';
 import { accessStateReady, getAccessSnapshot, getStoredActivationCode, subscribeAccessState } from './features/access/accessService.js';
 import { buildFreeAccessPolicy, canAccessResource, getFreeBookPageLimit, isFullAccessEntitlement } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
@@ -68,11 +69,9 @@ const PREMIUM_BOOK_CONTENT_CACHE = new Map();
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
 import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
-const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
 const loadLibraryPage = () => import('./features/library/LibraryPage.jsx');
 const loadReader = () => import('./features/library/Reader.jsx');
 const UpgradeScreen = lazy(() => import('./features/access/UpgradeScreen.jsx'));
-const GlobalAssistantLauncher = lazy(() => import('./features/assistant/GlobalAssistantLauncher.jsx'));
 const LibraryPage = lazy(loadLibraryPage);
 const Reader = lazy(loadReader);
 
@@ -148,23 +147,7 @@ function MainApp() {
   // on slower WebViews or devices that delay the application bundle.
   const [splashLogoRevealComplete, setSplashLogoRevealComplete] = useState(false);
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
-  const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
 
-  // Preload the real draggable assistant launcher during app startup.
-  // The Android branch previously loaded this chunk only after the user tapped
-  // a static placeholder button, so the first visible launcher had no drag
-  // handlers and the draggable implementation appeared late or inconsistently.
-  useEffect(() => {
-    let cancelled = false;
-    loadGlobalAssistantLauncher()
-      .then(() => {
-        if (!cancelled) setAssistantLauncherLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setAssistantLauncherLoaded(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
 
   const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
@@ -253,19 +236,10 @@ function MainApp() {
     return () => { cancelled = true; };
   }, []);
 
-  // Preload the real assistant launcher as soon as app content is ready.
-  // Its component owns pointer/touch drag handlers; do not expose a static
-  // placeholder button that cannot be moved while the lazy chunk is loading.
   useEffect(() => {
     if (!content) return undefined;
-    let cancelled = false;
-    loadGlobalAssistantLauncher().then(() => {
-      if (!cancelled) setAssistantLauncherLoaded(true);
-    }).catch(() => {
-      if (!cancelled) setAssistantLauncherLoaded(false);
-    });
     void Promise.allSettled([loadLibraryPage(), loadReader()]);
-    return () => { cancelled = true; };
+    return undefined;
   }, [content]);
 
   useEffect(() => {
@@ -1208,14 +1182,14 @@ function navigate(next) {
     // The immersive reader hides only the bottom navigation; the global assistant stays present.
     return <>
       <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && (!hasFullCatalogAccess() || readerState.version?.content?.access?.tier === 'free-preview')} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
-      {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
+      {onboardingComplete && <GlobalAssistantLauncher
         screen={screen}
         visible={onboardingComplete}
         accessAllowed={hasFullCatalogAccess()}
         accessCredentials={{ installationId: accessSnapshot.installationId, activationCode: getStoredActivationCode() }}
         testFullAccess={APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true'}
         onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
-      /></Suspense>}
+      />}
     </>;
   }
 
@@ -1265,7 +1239,7 @@ function navigate(next) {
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
-      {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
+      {assistantVisible && <GlobalAssistantLauncher
         screen={screen}
         visible={assistantVisible}
         accessAllowed={assistantAccessAllowed}
@@ -1288,7 +1262,7 @@ function navigate(next) {
           return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: version.content } : null;
         } } : null}
         onRelationshipSafetyResponse={(response) => setRelationshipSafetyState({ dayKey: relationshipSafetyDayKey, response })}
-      /></Suspense>}
+      />}
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
       {preview && <BookPreviewModal preview={preview} onClose={() => setPreview(null)} onOpen={() => { const item = preview; setPreview(null); openBook(item.book, item.sourcePage, { day: item.day, sourcePage: item.sourcePage, reason: item.reason, sourceTitle: item.sourceTitle }); }} />}
       {copyrightOpen && <CopyrightModal onAccept={acceptCopyright} />}

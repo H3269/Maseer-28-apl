@@ -13,9 +13,20 @@ test('daily domain orchestration is isolated from generic page routing', async (
   assert.match(dailyTurn, /daily_guidance_available/);
   assert.match(dailyTurn, /SAFETY_STATUSES\.has\(inputProbe\.status\)/);
 });
+
+test('the lightweight draggable launcher is bundled with the app and loads the heavy dialog only on activation', async () => {
+  const launcher = await read('../src/features/assistant/GlobalAssistantLauncher.jsx');
+  assert.match(launcher, /import\('\.\/GlobalAssistantDialog\.jsx'\)/);
+  assert.match(launcher, /onClick=\{handleLauncherClick\}/);
+  assert.match(launcher, /className=\{\x60globalAssistantLauncher/);
+  assert.match(launcher, /onPointerDown=\{startLauncherDrag\}/);
+  assert.match(launcher, /onTouchStart=\{startLauncherTouch\}/);
+  assert.match(launcher, /globalAssistantLauncherDraggable/);
+  assert.doesNotMatch(launcher, /AssistantTranscript|useAssistantTypewriter|postDailyAssistantTurn/);
+});
 test('launcher delegates transcript rendering and typewriter lifecycle', async () => {
   const [launcher, transcript, typewriter] = await Promise.all([
-    read('../src/features/assistant/GlobalAssistantLauncher.jsx'),
+    read('../src/features/assistant/GlobalAssistantDialog.jsx'),
     read('../src/features/assistant/AssistantTranscript.jsx'),
     read('../src/features/assistant/useAssistantTypewriter.js'),
   ]);
@@ -39,7 +50,7 @@ test('launcher delegates transcript rendering and typewriter lifecycle', async (
 test('T31 keeps its daily catalogue available while restricting only unsafe interpersonal actions', async () => {
   const [dailyTurn, launcher, engine] = await Promise.all([
     read('../src/features/assistant/dailyAssistantTurn.js'),
-    read('../src/features/assistant/GlobalAssistantLauncher.jsx'),
+    read('../src/features/assistant/GlobalAssistantDialog.jsx'),
     read('../src/features/assistant/sharedDailyAssistantEngine.js'),
   ]);
   assert.match(dailyTurn, /preparedTopicId !== 'T31'/);
@@ -63,7 +74,7 @@ test('daily content provenance and safety presentation do not depend on animatio
 
 test('daily launcher uses the lightweight question catalogue and local free-day answers and server paid-day transport', async () => {
   const [launcher, questions, pageClient] = await Promise.all([
-    read('../src/features/assistant/GlobalAssistantLauncher.jsx'),
+    read('../src/features/assistant/GlobalAssistantDialog.jsx'),
     read('../src/features/assistant/dailyAssistantQuestions.js'),
     read('../src/features/assistant/pageAssistantClient.js'),
   ]);
