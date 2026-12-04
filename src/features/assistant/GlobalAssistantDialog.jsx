@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import AppIcon from '../../shared/components/AppIcon.jsx';
 import { makePageAssistantPageTurn } from './pageAssistantClient.js';
 import { buildFreeDailyAssistantAnswer } from './freeDailyAssistantAnswer.js';
 import { postDailyAssistantTurn } from '../content/contentApi.js';
