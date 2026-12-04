@@ -149,16 +149,9 @@ function MainApp() {
   const [splashLogoRevealComplete, setSplashLogoRevealComplete] = useState(false);
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
   const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
-  const [assistantLauncherOpenRequested, setAssistantLauncherOpenRequested] = useState(false);
-  const [assistantLauncherOpenRequestId, setAssistantLauncherOpenRequestId] = useState(0);
   const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
 
-  useEffect(() => {
-    if (!assistantLauncherLoaded || !assistantLauncherOpenRequested) return undefined;
-    const frame = requestAnimationFrame(() => setAssistantLauncherOpenRequested(false));
-    return () => cancelAnimationFrame(frame);
-  }, [assistantLauncherLoaded, assistantLauncherOpenRequested]);
   const [journey, setJourney] = useState(initial.state);
   const [userProfile, setUserProfileState] = useState(initial.user);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(initial.onboardingComplete);
@@ -243,14 +236,18 @@ function MainApp() {
     return () => { cancelled = true; };
   }, []);
 
-  // Warm secondary reading screens independently. The assistant stays behind
-  // a stable, always-visible launcher and its heavier module loads only on tap.
+  // Preload the real assistant launcher as soon as app content is ready.
+  // Its component owns pointer/touch drag handlers; do not expose a static
+  // placeholder button that cannot be moved while the lazy chunk is loading.
   useEffect(() => {
     if (!content) return undefined;
     let cancelled = false;
-    Promise.allSettled([loadLibraryPage(), loadReader()]).then(() => {
-      if (cancelled) return;
+    loadGlobalAssistantLauncher().then(() => {
+      if (!cancelled) setAssistantLauncherLoaded(true);
+    }).catch(() => {
+      if (!cancelled) setAssistantLauncherLoaded(false);
     });
+    void Promise.allSettled([loadLibraryPage(), loadReader()]);
     return () => { cancelled = true; };
   }, [content]);
 
@@ -1190,31 +1187,11 @@ function navigate(next) {
   );
 
   const onboardingComplete = Boolean(userProfile && hasCompletedOnboarding);
-  const openAssistantLauncher = async () => {
-    if (assistantLauncherLoaded) {
-      setAssistantLauncherOpenRequested(true);
-      setAssistantLauncherOpenRequestId((current) => current + 1);
-      return;
-    }
-    try {
-      await loadGlobalAssistantLauncher();
-      setAssistantLauncherOpenRequested(true);
-      setAssistantLauncherOpenRequestId((current) => current + 1);
-      setAssistantLauncherLoaded(true);
-    } catch {
-      // Keep the launcher visible so the user can retry without losing the app UI.
-      setAssistantLauncherLoaded(false);
-    }
-  };
-
   if (screen === 'bookReader' && readerState) {
     // The immersive reader hides only the bottom navigation; the global assistant stays present.
     return <>
       <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && (!hasFullCatalogAccess() || readerState.version?.content?.access?.tier === 'free-preview')} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
-      {onboardingComplete && !assistantLauncherLoaded && <button type="button" className="globalAssistantLauncher" onClick={openAssistantLauncher} aria-label="باز کردن دستیار مسیر۲۸" aria-haspopup="dialog"><AppIcon name="message" size={20} /><span>دستیار</span></button>}
       {onboardingComplete && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
-        initialOpen={assistantLauncherOpenRequested}
-        openRequestId={assistantLauncherOpenRequestId}
         screen={screen}
         visible={onboardingComplete}
         accessAllowed={hasFullCatalogAccess()}
@@ -1271,19 +1248,7 @@ function navigate(next) {
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
-      {assistantVisible && !assistantLauncherLoaded && <button
-        type="button"
-        className="globalAssistantLauncher"
-        onClick={openAssistantLauncher}
-        aria-label="باز کردن دستیار مسیر۲۸"
-        aria-haspopup="dialog"
-      >
-        <AppIcon name="message" size={20} />
-        <span>دستیار</span>
-      </button>}
       {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
-        initialOpen={assistantLauncherOpenRequested}
-        openRequestId={assistantLauncherOpenRequestId}
         screen={screen}
         visible={assistantVisible}
         accessAllowed={assistantAccessAllowed}
