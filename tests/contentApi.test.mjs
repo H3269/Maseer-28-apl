@@ -184,6 +184,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
   };
   let storedRecord = null;
   let bundleFetches = [];
+  let decryptCalls = 0;
   const previous = globalThis.Capacitor;
   const previousStorage = globalThis.localStorage;
   globalThis.localStorage = storage;
@@ -199,6 +200,8 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
           return storedRecord;
         },
         async decryptAndStoreEncryptedRecord(input) {
+          decryptCalls += 1;
+          await new Promise((resolve) => setTimeout(resolve, 15));
           storedRecord = {
             contentId: input.contentId,
             revision: input.revision,
@@ -230,7 +233,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
         revision: String(i + 50).padStart(64, '0'), file: 'books/book' + (i + 1) + '.json.enc',
       })),
     ];
-    const result = await fetchPremiumTopicContent('خشم', {
+    const [result, concurrentResult] = await Promise.all([fetchPremiumTopicContent('خشم', {
       installationId, activationCode,
     }, {
       fetchImpl: async (url) => {
@@ -245,8 +248,23 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
           iv: 'a'.repeat(16), ciphertext: 'b'.repeat(32),
         }) };
       },
-    });
+    }), fetchPremiumTopicContent('خشم', {
+      installationId, activationCode,
+    }, {
+      fetchImpl: async (url) => {
+        bundleFetches.push(String(url));
+        if (String(url).endsWith('/manifest.json')) {
+          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', records }) };
+        }
+        return { ok: true, json: async () => ({
+          schema: 1, contentId: 'topic:T01', revision: 'a'.repeat(64),
+          iv: 'a'.repeat(16), ciphertext: 'b'.repeat(32),
+        }) };
+      },
+    })]);
     assert.equal(result.access.tier, 'full');
+    assert.equal(concurrentResult.topicKey, 'خشم');
+    assert.equal(decryptCalls, 1, 'concurrent access and background preparation must share one vault write');
     assert.equal(result.topicKey, 'خشم');
     assert.equal(result.contentRevision, 'a'.repeat(64));
     assert.equal(bundleFetches.length, 2);
