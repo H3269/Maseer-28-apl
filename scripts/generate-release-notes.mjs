@@ -11,7 +11,7 @@ const TITLES = Object.freeze({
   fixes: 'رفع اشکالات و بهبود پایداری اپ',
   general: 'بهبود عملکرد برنامه',
 });
-const INTERNAL_PATH = /^(?:tests?|scripts?|\.github|artifacts?|docs?)(?:\/|$)|(?:^|\/)(?:README|CHANGELOG|CHANGES)(?:-[^/]*)?\.md$|\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/i;
+const INTERNAL_PATH = /^(?:tests?|scripts?|\.github|artifacts?|docs?)(?:\/|$)|(?:^|\/)(?:README|CHANGELOG|CHANGES)(?:-[^/]*)?\.md$|^src\/shared\/releaseMetadata\.js$|\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/i;
 
 function normalizedChange(change) {
   if (typeof change === 'string') return { path: change, status: 'M' };
