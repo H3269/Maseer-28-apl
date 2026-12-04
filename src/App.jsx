@@ -151,7 +151,7 @@ function MainApp() {
   const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
   const [assistantLauncherOpenRequested, setAssistantLauncherOpenRequested] = useState(false);
   const [assistantLauncherOpenRequestId, setAssistantLauncherOpenRequestId] = useState(0);
-  const [, setOfflineCatalogRevision] = useState(0);
+  const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
 
   useEffect(() => {
