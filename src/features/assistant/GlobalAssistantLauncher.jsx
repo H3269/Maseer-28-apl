@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 
 // The draggable launcher is a real, lightweight app-shell component. Only the
@@ -156,10 +156,10 @@ export default function GlobalAssistantLauncher(props) {
     void openAssistantDialog();
   }
 
-  function handleDialogOpenChange(nextOpen) {
+  const handleDialogOpenChange = useCallback((nextOpen) => {
     if (!nextOpen) setDialogOpen(false);
     onOpenChange?.(nextOpen);
-  }
+  }, [onOpenChange]);
 
   if (!visible || screen === 'bookReader') return null;
 
