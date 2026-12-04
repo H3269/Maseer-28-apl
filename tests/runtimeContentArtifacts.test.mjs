@@ -73,7 +73,14 @@ test('the five free book previews use the remaining share of the global 10 perce
     assert.equal(preview.access.tier, 'free-preview');
     assert.equal(preview.access.totalPages, source.pages.length);
     assert.equal(preview.access.accessiblePages, expected);
-    assert.ok(preview.chapters.every((chapter) => Number(chapter.page) <= expected));
+    const chapterPage = (chapter) => ([1, 2].includes(index + 1)
+      ? Math.floor(Number(chapter.page))
+      : Number(chapter.page));
+    assert.ok(preview.chapters.every((chapter) => Number.isFinite(chapterPage(chapter)) && chapterPage(chapter) <= expected));
+    if (index === 0) {
+      assert.equal(expected, 9);
+      assert.equal(preview.chapters[0]?.page, 9.5, 'book 1 must retain the chapter anchor that begins on its ninth free source page');
+    }
     assert.equal(JSON.stringify(preview).includes(JSON.stringify(source.pages[expected])), false);
   }
 });
