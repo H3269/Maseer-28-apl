@@ -194,7 +194,7 @@ test('T11 page assistant routes every exact day-specific question and rejects mi
 
 test('T11 uses the standard daily entry UI without owner-preview boxes or blocked controls', async () => {
   const ui = await readFile(new URL('../src/features/journey/JourneyScreens.jsx', import.meta.url), 'utf8');
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.match(launcher, /isTopicDailyPromptContext/);
   assert.match(launcher, /activeDailyTopicId/);
@@ -209,7 +209,7 @@ test('T11 uses the standard daily entry UI without owner-preview boxes or blocke
 });
 
 test('T11 assistant UI uses the shared prompt catalogue and keeps safety routing independent', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(launcher, /!isT11DailyPromptContext\s*&&\s*Boolean\(selectedPreparedQuestion/);
   assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.match(launcher, /activeDailyTopicId/);

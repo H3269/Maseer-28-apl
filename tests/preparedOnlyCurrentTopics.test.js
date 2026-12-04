@@ -309,7 +309,7 @@ test('T13 and T14 examples preserve distinct day-specific learning tasks', () =>
 
 test('T14 is wired into the visible prepared-question launcher and remains prepared-only', async () => {
   const { readFile } = await import('node:fs/promises');
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.match(launcher, /getDailyAssistantPromptGroups/u);
   assert.match(launcher, /isT14DailyPromptContext/u);
   assert.match(launcher, /activeDailyTopicId/u);

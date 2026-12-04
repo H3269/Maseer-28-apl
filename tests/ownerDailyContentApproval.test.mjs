@@ -7,7 +7,7 @@ test('daily content and assistant for T01-T14 have no specialist-approval releas
     readFile(new URL('../src/features/journey/JourneyScreens.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/features/assistant/pageAssistantTurn.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/features/assistant/dailyAssistantTurn.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8'),
   ]);
   for (const source of [ui, assistant, dailyTurn, launcher]) {
     assert.doesNotMatch(source, /ownerDailyContentApproval|isOwnerApprovedDailyRecord|requiresOwnerApproval|dailyOwnerApprovalPending|ownerApprovalPending|تأیید مستقیم دکتر عابدی|بازبینی ایمنی تخصصی|pending_owner_review|pending_expert_review/u);

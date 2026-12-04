@@ -79,9 +79,9 @@ test('invalid free percentages and day counts are rejected', () => {
 
 test('daily time lock remains a separate gate from free entitlement and reader receives clipped content', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const library = await readFile(new URL('../src/features/library/LibraryPage.jsx', import.meta.url), 'utf8');
-  const assistantUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const assistantUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const reader = await readFile(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
 
   assert.match(app, /type: 'topic-day'/);

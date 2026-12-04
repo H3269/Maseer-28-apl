@@ -119,7 +119,7 @@ test('T09 overlay and prompt UI remain wired without mislabeling legacy records 
   const [overrides, registry, launcher] = await Promise.all([
     readFile(new URL('../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8').then(JSON.parse),
     readFile(new URL('../public/assistant/knowledge/topics.v1.json', import.meta.url), 'utf8').then(JSON.parse),
-    readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8'),
   ]);
   const days = overrides.categories['اهمال‌کاری']?.days;
   assert.equal(days?.length, 28);

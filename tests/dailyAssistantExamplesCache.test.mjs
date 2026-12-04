@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const [appSource, repository, launcher, questionCatalogue] = await Promise.all([
   readFile(new URL('../src/App.jsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8'),
-  readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/assistant/dailyAssistantQuestions.js', import.meta.url), 'utf8'),
 ]);
 
