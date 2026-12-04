@@ -33,6 +33,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -89,13 +91,18 @@ jobs:
           const file = 'dist/version.json';
           const value = JSON.parse(fs.readFileSync(file, 'utf8'));
           const sourceCommit = process.env.GITHUB_SHA || '';
+          const { execFileSync } = await import('node:child_process');
+          const baseSha = process.env.GITHUB_BASE_SHA || '';
+          const changedFiles = baseSha ? execFileSync('git', ['diff', '--name-status', `${baseSha}...${sourceCommit}`], { encoding: 'utf8' }).trim().split('\\n').filter(Boolean).map((line) => { const [status, ...parts] = line.split('\\t'); return { status, path: parts.at(-1) }; }) : [];
+          const commitSubjects = execFileSync('git', ['log', '--format=%s', `${baseSha || 'HEAD~1'}..${sourceCommit}`], { encoding: 'utf8' }).split('\\n').filter(Boolean);
+          const { generateReleaseNotes } = await import('./scripts/generate-release-notes.mjs');
+          const generatedNotes = generateReleaseNotes({ changedFiles, commitSubjects });
           if (value.channel !== 'preview') throw new Error('Expected Android preview metadata.');
           if (!/^[a-f0-9]{40}$/i.test(sourceCommit)) throw new Error('Invalid GITHUB_SHA for Android preview metadata.');
           value.buildAt = new Date().toISOString();
           value.sourceCommit = sourceCommit.toLowerCase();
-          if (!Array.isArray(value.releaseNotes) || value.releaseNotes.length === 0) {
-            value.releaseNotes = ['این پیش‌نمایش برای آزمون نسخه مستقل مسیر ۲۸ آماده شده است.'];
-          }
+          if (generatedNotes.length === 0) throw new Error('No user-facing release-note category matched the changed application files.');
+          value.releaseNotes = generatedNotes;
           fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
           NODE
           npx cap add android
@@ -157,6 +164,7 @@ jobs:
       - name: Validate APK install identity and update metadata
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/validate-android-apk.mjs
 
       - name: Prepare delivery notes
