@@ -19,6 +19,7 @@ test('Android native splash theme uses the Path 28 splash icon, not the launcher
   assert.match(workflow, /public\/assets\/splash-logo\.webp/);
   assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
   assert.match(nativeScript, /@drawable\/path28_splash_icon/);
+  assert.match(nativeScript, /branded_splash\.stat\(\)\.st_size < 256/);
 });
 
 test('the first HTML paint contains the branded splash before React starts', () => {
