@@ -199,7 +199,7 @@ test('all five library covers load eagerly at high priority on library entry', (
 });
 
 test('preboot and React splash use the same logo asset with a controlled handoff', () => {
-  assert.equal((html.match(/<img\\b/gi) || []).length, 1);
+  assert.equal(html.split('<img').length - 1, 1);
   assert.equal(app.split('assets/splash-logo.webp').length - 1, 1);
   assert.ok(html.includes('assets/splash-logo.webp'));
   assert.ok(html.includes("document.getElementById('path28-preboot-splash')?.remove()"));
