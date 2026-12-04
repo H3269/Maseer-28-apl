@@ -63,12 +63,17 @@ import { createRuntimeContentRepository } from './features/content/runtimeConten
 import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
 
+const ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS = shouldAllowPreviewReleaseAnnouncements({
+  testMode: APP_CONFIG.TEST_MODE,
+  androidBuild: import.meta.env?.VITE_ANDROID_BUILD === 'true',
+});
+
 // Keep premium book payloads only in volatile memory for cold/warm reader reuse.
 // Never persist server-delivered paid content to IndexedDB, CacheStorage, or localStorage.
 const PREMIUM_BOOK_CONTENT_CACHE = new Map();
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
-import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
+import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldAllowPreviewReleaseAnnouncements, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
 const loadLibraryPage = () => import('./features/library/LibraryPage.jsx');
 const loadReader = () => import('./features/library/Reader.jsx');
 const UpgradeScreen = lazy(() => import('./features/access/UpgradeScreen.jsx'));
@@ -229,7 +234,7 @@ function MainApp() {
       .then((metadata) => {
         // Test deployments on V1 main must show their own release-notes preview
         // automatically. Production builds still accept only channel=production.
-        const allowPreview = APP_CONFIG.TEST_MODE;
+        const allowPreview = ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS;
         if (!cancelled && shouldShowReleaseAnnouncement(metadata, globalThis.localStorage, { allowPreview })) setReleaseNotice(metadata);
       })
       .catch(() => {});
@@ -1137,7 +1142,7 @@ function navigate(next) {
   }
 
   function acceptReleaseNotice() {
-    const allowPreview = APP_CONFIG.TEST_MODE;
+    const allowPreview = ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS;
     const saved = acknowledgeReleaseAnnouncement(releaseNotice, globalThis.localStorage, { allowPreview });
     setReleaseNotice(null);
     if (!saved) {

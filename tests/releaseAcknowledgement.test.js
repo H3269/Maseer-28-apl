@@ -6,6 +6,7 @@ import {
   canRenderReleaseAnnouncement,
   getReleaseAnnouncementId,
   shouldShowReleaseAnnouncement,
+  shouldAllowPreviewReleaseAnnouncements,
 } from '../src/shared/releaseAcknowledgement.js';
 
 const firstRelease = {
@@ -23,6 +24,12 @@ function memoryStorage(initial = {}) {
     setItem(key, value) { values.set(key, String(value)); },
   };
 }
+
+test('Android preview announcements remain enabled when live access rules disable test mode', () => {
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: true, androidBuild: false }), true);
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: false, androidBuild: true }), true);
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: false, androidBuild: false }), false);
+});
 
 test('only a production release with a commit identity and user-facing notes can open the announcement', () => {
   assert.equal(shouldShowReleaseAnnouncement(firstRelease, memoryStorage()), true);

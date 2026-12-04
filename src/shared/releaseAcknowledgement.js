@@ -1,5 +1,9 @@
 export const RELEASE_ACKNOWLEDGEMENT_KEY = 'maseer28_release_ack_v1';
 
+export function shouldAllowPreviewReleaseAnnouncements({ testMode = false, androidBuild = false } = {}) {
+  return Boolean(testMode || androidBuild);
+}
+
 export function getReleaseAnnouncementId(metadata, { allowPreview = false } = {}) {
   const allowedChannel = metadata?.channel === 'production'
     || (allowPreview && metadata?.channel === 'preview');
