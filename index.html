@@ -13,12 +13,29 @@
 <link rel="preload" as="image" href="./assets/splash-logo.webp" type="image/webp" fetchpriority="high" />
 <title>مسیر ۲۸ روزه بازسازی ذهن</title>
 <style>
-html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100%;min-height:100vh;min-height:100svh;margin:0;padding:0;}
+html,body{margin:0;min-height:100%;width:100%;background:radial-gradient(circle at 50% 42%,#F8F7F0 0%,#E9EEE6 72%,#DFE8E0 100%)}#root{width:100%;min-height:100vh;min-height:100svh;margin:0;padding:0;background:transparent}
+#path28-preboot-splash{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:radial-gradient(circle at 50% 42%,#F8F7F0 0%,#E9EEE6 72%,#DFE8E0 100%);color:#31584D}
+#path28-preboot-splash .loadingBrand{width:min(100%,360px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:13px}
+#path28-preboot-splash img{display:block;width:174px;height:174px;object-fit:contain;clip-path:circle(75% at 50% 50%);animation:path28PrebootLogoBloom .95s cubic-bezier(.2,.72,.2,1) both}
+#path28-preboot-splash h1{margin:5px 0 0;font:700 20px/1.5 sans-serif;color:#244A45}
+#path28-preboot-splash p{margin:0;color:#71817A;font:13px/1.8 sans-serif}
+#path28-preboot-splash .loadingProgress{display:block;width:min(220px,70vw);height:8px;overflow:hidden;border:1px solid #C7E5E8;border-radius:5px;background:#E6F7F8}
+#path28-preboot-splash .loadingProgressFill{display:block;width:100%;height:100%;border-radius:4px;background:linear-gradient(90deg,#40E0D0 0%,#4096C8 100%);transform:scaleX(0);transform-origin:right;animation:path28PrebootProgress .95s linear both}
+@keyframes path28PrebootLogoBloom{from{opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.82)}to{opacity:1;clip-path:circle(75% at 50% 50%);transform:scale(1)}}
+@keyframes path28PrebootProgress{to{transform:scaleX(1)}}
 </style>
 <script>window.__PATH28_SPLASH_DURATION_MS__ = Number(window.__PATH28_SPLASH_DURATION_MS__) || 950; document.documentElement.style.setProperty('--path28-splash-duration', window.__PATH28_SPLASH_DURATION_MS__ + 'ms');</script>
 </head>
 <body>
 <div id="root"></div>
+<div id="path28-preboot-splash" role="status" aria-live="polite" aria-busy="true">
+  <div class="loadingBrand">
+    <img src="./assets/splash-logo.webp" alt="لوگوی برنامه مسیر" width="174" height="174" fetchpriority="high" decoding="async" />
+    <h1>مسیر ۲۸ روزه بازسازی ذهن</h1>
+    <p>در حال آماده‌سازی مسیر تو…</p>
+    <div class="loadingProgress" role="progressbar" aria-label="پیشرفت نمایش لوگو" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="loadingProgressFill"></span></div>
+  </div>
+</div>
 <script type="module" src="/src/main.jsx"></script>
 <script>
 (() => {
@@ -30,6 +47,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
   const showFallback = (reason) => {
     if (mounted || fallbackVisible) return;
     fallbackVisible = true;
+    document.getElementById('path28-preboot-splash')?.remove();
     const panel = document.createElement('main');
     panel.id = 'path28-boot-recovery';
     panel.dir = 'rtl';
@@ -118,6 +136,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
   window.__PATH28_MARK_READY__ = () => {
     mounted = true;
     document.getElementById('path28-boot-recovery')?.remove();
+    document.getElementById('path28-preboot-splash')?.remove();
   };
   window.addEventListener('error', () => { if (!mounted) showFallback('script_error'); }, true);
   window.addEventListener('unhandledrejection', () => { if (!mounted) showFallback('startup_rejection'); });
