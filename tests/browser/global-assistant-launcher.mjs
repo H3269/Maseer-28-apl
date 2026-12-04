@@ -81,6 +81,21 @@ try {
   const launcher = page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' });
   await launcher.waitFor({ state: 'visible' });
   assert.equal(await launcher.isVisible(), true, 'global assistant launcher must appear on the dashboard');
+  assert.equal(await launcher.evaluate((element) => element.classList.contains('globalAssistantLauncherDraggable')), true,
+    'the real draggable assistant component must be mounted; a static lazy-load placeholder is not acceptable');
+  const beforeDrag = await launcher.boundingBox();
+  assert.ok(beforeDrag, 'assistant launcher must have a measurable position before dragging');
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2, beforeDrag.y + beforeDrag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2 + 72, beforeDrag.y + beforeDrag.height / 2 + 48, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    return element?.style.left && element?.style.top;
+  });
+  const afterDrag = await launcher.boundingBox();
+  assert.ok(afterDrag && Math.abs(afterDrag.x - beforeDrag.x) >= 30 && Math.abs(afterDrag.y - beforeDrag.y) >= 20,
+    'assistant launcher must respond to drag immediately without first tapping it');
   await launcher.click();
   let dialog = page.getByRole('dialog', { name: 'دستیار راهنمای مسیر ۲۸' });
   await dialog.waitFor({ state: 'visible' });
