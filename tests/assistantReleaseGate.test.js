@@ -183,7 +183,7 @@ test('global assistant conversation is one right-to-left transcript', async () =
 test('Android repository keeps pull-request validation separate from all publication', async () => {
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
   assert.match(browserWorkflow, /pull_request:/);
-  assert.doesNotMatch(browserWorkflow, /^\s+push:/m);
+  assert.match(browserWorkflow, /^\s+push:\n\s+branches: \[android-foundation\]/m);
   assert.match(browserWorkflow, /run: npm test/);
   assert.match(browserWorkflow, /npm run build/);
   assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version|Telegram publication/i);
