@@ -100,3 +100,29 @@ test('release announcement uses predefined user-facing notes and copyright-muted
   assert.match(modal, /metadata\.releaseNotes\.map\(\(note, index\) => <li className="muted"/);
   assert.doesNotMatch(modal, /DEFAULT_RELEASE_NOTES|بهبود تجربه کاربری و خوانایی بخش‌های برنامه/);
 });
+
+
+test('all eleven approved release-note headings fit the release announcement contract', () => {
+  const elevenNotes = {
+    ...firstRelease,
+    releaseNotes: [
+      'بهبود عملکرد رابط کاربری',
+      'بهبود کیفیت روزانه مسیر ۲۸',
+      'کتاب جدید منتشر شد',
+      'به‌روزرسانی محتوای کتابخانه',
+      'ارتقای امنیت و حفاظت از اطلاعات کاربران',
+      'بهبود عملکرد دستیار راهنما',
+      'بهبود کیفیت محتوای آموزشی و راهنمایی‌ها',
+      'بهبود سرعت و عملکرد اپ',
+      'بهبود دسترسی آفلاین برنامه',
+      'رفع اشکالات و بهبود پایداری اپ',
+      'بهبود عملکرد برنامه',
+    ],
+  };
+  assert.ok(getReleaseAnnouncementId(elevenNotes),
+    'all eleven approved headings must be eligible for display');
+  assert.equal(getReleaseAnnouncementId({
+    ...elevenNotes,
+    releaseNotes: [...elevenNotes.releaseNotes, 'عنوان خارج از فهرست'],
+  }), null, 'the announcement must reject more than eleven headings');
+});
