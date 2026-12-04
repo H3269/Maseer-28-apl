@@ -14,7 +14,7 @@ const FREE_PERCENT = 10;
 const FREE_DAYS = 3;
 const EXPECTED_DAYS_PER_TOPIC = 28;
 
-function freeBookPreview(book, freePercent = FREE_PERCENT, accessiblePages = null) {
+function freeBookPreview(book, freePercent = FREE_PERCENT, accessiblePages = null, bookId = null) {
   if (!book || !Array.isArray(book.pages) || book.pages.length < 1) {
     throw new Error('Book preview generation requires a non-empty pages array.');
   }
@@ -22,11 +22,18 @@ function freeBookPreview(book, freePercent = FREE_PERCENT, accessiblePages = nul
   const pageLimit = Number.isInteger(accessiblePages)
     ? Math.max(0, Math.min(totalPages, accessiblePages))
     : Math.max(1, Math.min(totalPages, Math.ceil(totalPages * freePercent / 100)));
+  // Volumes 1 and 2 store chapter positions as half-pages (for example 9.5),
+  // while the actual source page is an integer. Match the reader's existing
+  // floor-based chapter mapping so a chapter beginning on the last free source
+  // page is not accidentally removed from the free preview's TOC metadata.
+  const chapterSourcePage = (chapter) => ([1, 2].includes(Number(bookId))
+    ? Math.floor(Number(chapter.page))
+    : Number(chapter.page));
   return {
     ...book,
     pages: book.pages.slice(0, pageLimit),
     chapters: (Array.isArray(book.chapters) ? book.chapters : [])
-      .filter((chapter) => Number(chapter.page) <= pageLimit),
+      .filter((chapter) => Number.isFinite(chapterSourcePage(chapter)) && chapterSourcePage(chapter) <= pageLimit),
     access: {
       tier: 'free-preview',
       freePercent,
@@ -126,7 +133,7 @@ export function buildRuntimeContentArtifacts({
     if (!Number.isInteger(id) || id < 1 || id > 5 || !entry?.content) {
       throw new Error('Book preview inventory must contain books 1 through 5.');
     }
-    bookPreviews.set(`book${id}.json`, freeBookPreview(entry.content, freePercent, globalFreeAllocation.bookPageLimits[id]));
+    bookPreviews.set(`book${id}.json`, freeBookPreview(entry.content, freePercent, globalFreeAllocation.bookPageLimits[id], id));
   }
   if (books.length && bookPreviews.size !== 5) {
     throw new Error(`Expected five unique book previews; found ${bookPreviews.size}.`);
