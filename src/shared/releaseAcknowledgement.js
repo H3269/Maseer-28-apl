@@ -14,7 +14,7 @@ export function getReleaseAnnouncementId(metadata, { allowPreview = false } = {}
     || !/^[a-f0-9]{40}$/i.test(metadata.sourceCommit)
     || !Array.isArray(metadata.releaseNotes)
     || metadata.releaseNotes.length < 1
-    || metadata.releaseNotes.length > 8
+    || metadata.releaseNotes.length > 11
     || metadata.releaseNotes.some((note) => typeof note !== 'string' || !note.trim() || note.length > 220)) {
     return null;
   }
