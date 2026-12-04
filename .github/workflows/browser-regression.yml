@@ -75,21 +75,31 @@ jobs:
 
       - name: Stamp preview release metadata
         shell: bash
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
           const path = 'dist/version.json';
           const metadata = JSON.parse(readFileSync(path, 'utf8'));
           const sourceCommit = process.env.GITHUB_SHA;
+          const baseSha = process.env.GITHUB_BASE_SHA || 'HEAD~1';
           if (metadata.channel !== 'preview') throw new Error('Expected preview release metadata.');
           if (!/^[a-f0-9]{40}$/i.test(sourceCommit || '')) throw new Error('Invalid GITHUB_SHA.');
+          const changedFiles = execFileSync('git', ['diff', '--name-status', `${baseSha}...${sourceCommit}`], { encoding: 'utf8' })
+            .trim().split('\n').filter(Boolean)
+            .map((line) => { const [status, ...parts] = line.split('\t'); return { status, path: parts.at(-1) }; });
+          const commitSubjects = execFileSync('git', ['log', '--format=%s', `${baseSha}..${sourceCommit}`], { encoding: 'utf8' })
+            .split('\n').filter(Boolean);
+          const { generateReleaseNotes } = await import('./scripts/generate-release-notes.mjs');
+          const generatedNotes = generateReleaseNotes({ changedFiles, commitSubjects });
+          if (generatedNotes.length > 11) throw new Error('Release notes exceed the eleven approved user-facing titles.');
           metadata.sourceCommit = sourceCommit.toLowerCase();
-          // Preview notices must contain at least one visible note so the
-          // browser regression can verify the real built metadata end-to-end.
-          if (!Array.isArray(metadata.releaseNotes) || metadata.releaseNotes.length === 0) {
-            metadata.releaseNotes = ['این پیش‌نمایش برای آزمون نسخه مستقل مسیر ۲۸ است.'];
-          }
+          // Do not invent a generic preview message: only approved categories
+          // matched to actual user-facing changes may appear in the announcement.
+          metadata.releaseNotes = generatedNotes;
           writeFileSync(path, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
           NODE
 
