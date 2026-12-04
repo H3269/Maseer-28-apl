@@ -72,9 +72,11 @@ test('upgrade page and SMS action follow the shared rounded turquoise/lapis visu
 
 test('upgrade close button matches the guide dialog close button dimensions, palette, shape and icon', async () => {
   const assistant = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+  const upgradeScreen = await readFile(new URL('../src/features/access/UpgradeScreen.jsx', import.meta.url), 'utf8');
   const assistantStyles = await readFile(new URL('../src/styles/iranian-turquoise-preview.css', import.meta.url), 'utf8');
+  const upgradeStyles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
   const assistantRule = assistantStyles.match(/\.app \.globalAssistantDialogTop \.iconButton\s*\{([^}]+)\}/s)?.[1];
-  const upgradeRule = styles.match(/\.accessUpgradeClose\s*\{([^}]+)\}/s)?.[1];
+  const upgradeRule = upgradeStyles.match(/\.accessUpgradeClose\s*\{([^}]+)\}/s)?.[1];
   assert.ok(assistantRule, 'the guide dialog close-button reference style must exist');
   assert.ok(upgradeRule, 'the upgrade close-button style must exist');
   for (const [property, value] of [
@@ -96,13 +98,14 @@ test('upgrade close button matches the guide dialog close button dimensions, pal
     assert.match(upgradeRule, value, 'upgrade close button must define matching ' + property);
   }
   assert.match(assistant, /<AppIcon name="x" size=\{18\} \/>/);
-  assert.match(screen, /<AppIcon name="x" size=\{18\} \/>/);
+  assert.match(upgradeScreen, /<AppIcon name="x" size=\{18\} \/>/);
 });
 
 test('upgrade step animation exactly matches the daily screen-entry animation', async () => {
   const motion = await readFile(new URL('../src/styles/soft-motion.css', import.meta.url), 'utf8');
+  const upgradeStyles = await readFile(new URL('../src/styles/access-upgrade.css', import.meta.url), 'utf8');
   const appScreenRules = [...motion.matchAll(/body:not\(\.reader-mode\) \.app:not\(\.appLoading\) > :not\(\.header\)[^{]*\{([^}]+)\}/gs)];
-  const upgradeRules = [...styles.matchAll(/\.accessUpgradeStepPanel\s*\{([^}]+)\}/gs)];
+  const upgradeRules = [...upgradeStyles.matchAll(/\.accessUpgradeStepPanel\s*\{([^}]+)\}/gs)];
   const dailyRule = appScreenRules.find((match) => /animation:\s*m28SoftPageEnter/.test(match[1]))?.[1];
   const upgradeRule = upgradeRules.find((match) => /animation:\s*m28SoftPageEnter/.test(match[1]))?.[1];
   const dailyAnimation = dailyRule?.match(/animation:\s*([^;]+);/)?.[1]?.trim();
