@@ -53,12 +53,26 @@
   margin: 0;
 }
 .accessUpgradeClose {
-  flex: 0 0 40px;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
+  background: linear-gradient(145deg,#E4F8F6 0%,#EAF1FA 100%) !important;
+  color: #245A9A !important;
+  border: 1px solid #BFDDE5 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 3px 10px rgba(36,90,154,.08) !important;
+}
+.accessUpgradeClose svg,
+.accessUpgradeClose svg * {
+  color: #245A9A !important;
+  stroke: #245A9A !important;
+  stroke-width: 2;
 }
 .accessUpgradeCard .buttonIcon { flex: 0 0 auto; }
 .accessUpgradeStepPanel { scroll-margin-top: 16px; }
