@@ -420,7 +420,10 @@ export function fetchPremiumBookContent(bookId, credentials, options = {}) {
     if (getAccessSnapshot().status === 'verified') return loadOfflinePremiumRecord(contentId, options);
     return loadFreeBookPreview(id, options?.fetchImpl);
   }
-  return requestPremiumWithOfflineFallback(`/v1/books/${id}`, export function isPremiumCatalogSyncRunning() {
+  return requestPremiumWithOfflineFallback(`/v1/books/${id}`, credentials, options, contentId);
+}
+
+export function isPremiumCatalogSyncRunning() {
   return activePremiumCatalogSync !== null;
 }
 
