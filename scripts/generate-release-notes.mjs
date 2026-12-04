@@ -36,7 +36,7 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
   for (const { path, status } of changes) {
     const p = path.replaceAll('\\', '/');
     if (/^public\/assistant\/privacy\/|^src\/features\/privacy\/|privacy/i.test(p)) { hasPrivacy = true; hasRuntimeChange = true; continue; }
-    if (/^public\/content\/(?:path-content\.json|daily-text-overrides\.v1\.json|runtime-v1\/topics\/)/.test(p)) { hasDaily = true; hasRuntimeChange = true; continue; }
+    if (/^public\/content\/(?:path-content\.json|daily-text-overrides\.v1\.json|runtime-v1\/topics\/)/.test(p) || /^src\/features\/content\/(?:dailyContentPresentation|dailySafety|dailyTextOverrides)\.js$/.test(p) || /^src\/features\/journey\//.test(p)) { hasDaily = true; hasRuntimeChange = true; continue; }
     if (/^public\/content\/books\/[^/]+\.json$/.test(p)) {
       hasLibrary = true;
       hasRuntimeChange = true;
@@ -46,10 +46,10 @@ export function generateReleaseNotes({ changedFiles = [], commitSubjects = [] } 
     if (p === 'public/content/library.seed.json') { hasLibrary = true; hasRuntimeChange = true; continue; }
     if (/^src\/features\/assistant\/|^public\/assistant\//.test(p)) { hasAssistant = true; hasRuntimeChange = true; continue; }
     if (/^public\/content\/(?:help|education|guides?)\//.test(p) || /^src\/features\/(?:help|education)\//.test(p)) { hasEducation = true; hasRuntimeChange = true; continue; }
-    if (/^public\/(?:sw\.js|offline-assets\.json)$/.test(p) || /offline/i.test(p) || p === 'src/features/content/runtimeContentRepository.js') { hasOffline = true; hasRuntimeChange = true; continue; }
+    if (/^public\/(?:sw\.js|offline-assets\.json)$/.test(p) || /offline/i.test(p) || p === 'src/features/content/runtimeContentRepository.js' || p === 'src/features/content/contentApi.js' || /^src\/features\/access\/(?:accessPolicy|accessService|activationCode|nativeOfflineVault)\.js$/.test(p) || p === 'android-native/src/main/java/ir/maseer28/mobile/Path28OfflineVaultPlugin.java') { hasOffline = true; hasRuntimeChange = true; continue; }
     if (p === 'scripts/neutralize-android-system-splash.py' || p === '.github/workflows/android-debug-apk.yml') { hasPerformance = true; hasRuntimeChange = true; continue; }
     if (/performance|startup/i.test(p)) { hasPerformance = true; hasRuntimeChange = true; continue; }
-    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:journey|library|access)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html') { hasUi = true; hasRuntimeChange = true; continue; }
+    if (/^src\/styles\//.test(p) || /^src\/shared\/components\//.test(p) || /^src\/features\/(?:library|access)\//.test(p) || /^src\/shared\/buttonLabel\./.test(p) || p === 'src/shared/releaseAcknowledgement.js' || p === 'src/App.jsx' || p === 'src/main.jsx' || p === 'index.html' || p === 'capacitor.config.json' || p === 'public/manifest.webmanifest') { hasUi = true; hasRuntimeChange = true; continue; }
   }
 
   if (hasUi) add('ui');
