@@ -31,11 +31,9 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /کد فعال سازی بدون تاریخ انقضا صادر می‌شود/);
   assert.match(screen, /name="message"/);
   assert.match(screen, /accessUpgradeStepPanel/);
-  assert.match(screen, /scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)/);
-  assert.match(styles, /path28UpgradeStepForward/);
-  assert.match(styles, /path28UpgradeStepBackward/);
-  assert.match(screen, /previousStepRef\.current !== step/);
-  assert.equal((screen.match(/ref=\{stepPanelRef\}/g) || []).length, 3);
+  assert.doesNotMatch(screen, /scrollIntoView|stepDirection|stepPanelRef|previousStepRef/);
+  assert.match(styles, /animation: m28SoftPageEnter 280ms cubic-bezier\(\.22,\.72,\.24,1\) both/);
+  assert.doesNotMatch(styles, /path28UpgradeStepForward|path28UpgradeStepBackward|translateX/);
   assert.match(styles, /accessUpgradeStepPanel \{ scroll-margin-top: 16px; \}/);
   assert.match(screen, /className="iconButton subtle accessUpgradeClose"/);
   assert.match(screen, /کد فعال‌سازی/);
