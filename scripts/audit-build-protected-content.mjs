@@ -66,7 +66,7 @@ if (Object.keys(index.free_book_page_limits || {}).sort().join(',') !== '1,2,3,4
   fail('global 10 percent allocation does not match the complete topic-day and book-page inventory.');
 }
 for (const book of library.books) {
-  if (!/^content\\/free-preview\\/books\\/book[1-5]\\.json$/.test(book.file || '')) fail(`unsafe book manifest path: ${book.file}`);
+  if (!/^content\/free-preview\/books\/book[1-5]\.json$/.test(book.file || '')) fail(`unsafe book manifest path: ${book.file}`);
   const preview = JSON.parse(fs.readFileSync(path.join(dist, book.file), 'utf8'));
   const bookId = Number(book.legacyId);
   const expectedPages = Number(index.free_book_page_limits[bookId]);
