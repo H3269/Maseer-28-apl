@@ -159,12 +159,9 @@ async function loadOfflinePremiumRecord(contentId, {
   if (typeof entitlement?.wrappedContentKey !== 'string' || !entitlement.wrappedContentKey) {
     throw new Error('activation_code_requires_reissue_with_device_content_key');
   }
-  if (!allowDuringSync) {
-    const readyKey = 'maseer28_offline_catalog_ready_v2:' + getAccessSnapshot().installationId;
-    let ready = false;
-    try { ready = globalThis.localStorage?.getItem(readyKey) === '39'; } catch { /* fail closed */ }
-    if (!ready) throw new Error('offline_paid_catalog_not_ready');
-  }
+  // Do not gate paid access on completion of the whole-catalog background sync.
+  // A verified user can decrypt the requested bundled record immediately; the
+  // 39-record sync only prepares the remaining records for later offline use.
   const manifest = suppliedManifest || await loadPaidBundleManifest(fetchImpl);
   const item = manifest.records.find((record) => record.contentId === contentId);
   if (!item) throw new Error('paid_bundle_content_not_found');
