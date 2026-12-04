@@ -25,7 +25,7 @@ colors = resource_root / "values" / "colors.xml"
 if colors.exists():
     source = colors.read_text(encoding="utf-8")
     source, count = re.subn(
-        r'(<color\\s+name=["\\']splashscreen_background["\\']\\s*>)[^<]*(</color>)',
+        r'(<color\\s+name="splashscreen_background"\\s*>)[^<]*(</color>)',
         r'\\g<1>#E9EEE6\\g<2>', source
     )
     if count:
