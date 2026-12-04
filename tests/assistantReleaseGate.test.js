@@ -12,6 +12,7 @@ const topicRegistry = JSON.parse(await readFile(new URL('../public/assistant/kno
 const catalogSchema = JSON.parse(await readFile(new URL('../public/assistant/schemas/knowledge-catalog.v1.schema.json', import.meta.url), 'utf8'));
 const knowledgeCatalog = JSON.parse(await readFile(new URL('../public/assistant/knowledge/items.v1.json', import.meta.url), 'utf8'));
 const browserWorkflow = await readFile(new URL('../.github/workflows/browser-regression.yml', import.meta.url), 'utf8');
+const androidWorkflow = await readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
 
 
 test('global assistant launcher is mounted across navigable screens, including support', async () => {
@@ -32,8 +33,9 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?<GlobalAssistantLauncher/);
   assert.match(floatingLauncherUi, /import\('\.\/GlobalAssistantDialog\.jsx'\)/, 'the heavy dialog is imported only after launcher activation');
   assert.match(floatingLauncherUi, /onClick=\{handleLauncherClick\}/);
-  assert.match(floatingLauncherUi, /initialOpen=\{false\}/);
-  assert.match(floatingLauncherUi, /openRequestId=\{1\}/);
+  assert.match(floatingLauncherUi, /initialOpen=\{true\}/, 'the lazily mounted dialog must open on its first mount');
+  assert.doesNotMatch(floatingLauncherUi, /openRequestId/, 'the obsolete request-id handshake must not return');
+  assert.match(floatingLauncherUi, /setAssistantDialog\(\(\) => module\.default\);[\s\S]*?setDialogOpen\(true\)/, 'the first activation must mount and open the lazy dialog');
   assert.match(floatingLauncherUi, /externalLauncherRef=\{launcherRef\}/);
   assert.match(floatingLauncherUi, /className=\{\x60globalAssistantLauncher/);
   assert.match(floatingLauncherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
@@ -183,7 +185,9 @@ test('global assistant conversation is one right-to-left transcript', async () =
 test('Android repository keeps pull-request validation separate from all publication', async () => {
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
   assert.match(browserWorkflow, /pull_request:/);
-  assert.match(browserWorkflow, /^\s+push:\n\s+branches: \[android-foundation\]/m);
+  assert.doesNotMatch(browserWorkflow, /^\s+push:/m, 'pull-request validation must not also run on push and duplicate the same CI checks');
+  assert.doesNotMatch(androidWorkflow, /^\s+push:/m, 'APK validation must not also run on push and duplicate the same CI checks');
+  assert.match(androidWorkflow, /pull_request:/);
   assert.match(browserWorkflow, /run: npm test/);
   assert.match(browserWorkflow, /npm run build/);
   assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version|Telegram publication/i);
