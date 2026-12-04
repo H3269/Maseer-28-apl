@@ -104,3 +104,19 @@ body:not(.reader-mode) .app:not(.appLoading) .assistantTranscript > .assistantMe
     filter: none;
   }
 }
+
+/* The floating launcher mark must stay alive whenever the launcher is visible.
+   Animate the SVG only, never the draggable button surface, so pointer geometry
+   and drag handling remain stable while the icon moves. */
+@keyframes m28AssistantLauncherMotion {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  25% { transform: translateY(-2px) rotate(-5deg) scale(1.05); }
+  50% { transform: translateY(0) rotate(0deg) scale(1.1); }
+  75% { transform: translateY(-2px) rotate(5deg) scale(1.05); }
+}
+html body .app .globalAssistantLauncher > svg {
+  transform-origin: 50% 50%;
+  animation: m28AssistantLauncherMotion 1.8s ease-in-out infinite !important;
+  will-change: transform;
+}
+
