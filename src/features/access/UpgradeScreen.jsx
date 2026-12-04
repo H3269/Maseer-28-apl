@@ -117,7 +117,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
         return;
       }
-      setMessage('کد معتبر است. اکنون بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب آماده‌سازی می‌شود؛ تا پایان، امکانات پولی هنوز باز نمی‌شوند و سایر بخش‌های برنامه در دسترس می‌مانند.');
+      setMessage('کد معتبر است؛ دسترسی کامل به همه امکانات همین حالا فعال شد. آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه ادامه دارد و می‌توانی هم‌زمان از برنامه استفاده کنی.');
       setCode('');
     } finally {
       setBusy(false);
@@ -129,7 +129,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     if (syncBusy || currentAccess.status !== 'verified') return;
     setSyncBusy(true);
     setSyncProgress({ completed: 0, total: 39, label: 'آماده‌سازی دریافت محتوا', failed: 0 });
-    setMessage('در حال بازکردن و ذخیره امن بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب روی همین گوشی… برنامه را تا پایان آماده‌سازی نبند.');
+    setMessage('دسترسی کامل فعال است. در حال آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه؛ استفاده از برنامه در این مدت آزاد است.');
     try {
       const result = await syncPremiumCatalogOffline({
         credentials: {
@@ -145,13 +145,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         throw new Error('offline_catalog_readiness_persist_failed');
       }
       window.dispatchEvent(new Event('path28-offline-catalog-ready'));
-      setMessage('بارگذاری، رمزگشایی و صحت‌سنجی هر ۳۴ موضوع و پنج کتاب کامل شد. اکنون تمام ۱۰۰ درصد امکانات برنامه فعال است.');
+      setMessage('آماده‌سازی آفلاین هر ۳۴ موضوع و پنج کتاب کامل شد. دسترسی کامل از زمان تأیید کد فعال بوده و اکنون همه محتوا نیز برای استفاده آفلاین ذخیره شده است.');
     } catch (error) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
       setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
       setMessage(failed.length
-        ? 'آماده‌سازی کامل نشد؛ ' + failed.length + ' مورد ذخیره نشد. فضای خالی دستگاه را بررسی کن و برای تکمیل ذخیره دوباره تلاش کن.'
-        : 'ذخیره آفلاین کامل نشد. فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
+        ? 'دسترسی کامل همچنان فعال است؛ ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. فضای خالی دستگاه را بررسی کن و برای تکمیل ذخیره دوباره تلاش کن.'
+        : 'دسترسی کامل فعال است، اما ذخیره آفلاین کامل نشد. فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
     } finally {
       setSyncBusy(false);
     }
@@ -241,7 +241,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       {access.status === 'verified' && isAndroidNative && (
         <section className="accessInstallation" aria-label="وضعیت ذخیره آفلاین محتوای خریداری‌شده">
           <strong>فعال‌سازی آفلاین محتوای کامل</strong>
-          <p>پس از تأیید کد، بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب که همراه برنامه نصب شده است، به‌طور خودکار روی همین گوشی رمزگشایی و ذخیره می‌شود. برای این مرحله به اینترنت یا سرور مستقل نیاز نیست.</p>
+          <p>پس از تأیید کد، دسترسی کامل فوراً فعال می‌شود. بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب که همراه برنامه نصب شده است، بدون مسدودکردن استفاده از برنامه در پس‌زمینه روی همین گوشی رمزگشایی و ذخیره می‌شود. اگر برنامه بسته شود، آماده‌سازی در اجرای بعدی ادامه می‌یابد؛ برای این مرحله به اینترنت یا سرور مستقل نیاز نیست.</p>
           {syncBusy && syncProgress && (
             <p className="accessStatus" role="status" aria-live="polite">
               {syncProgress.label}: {syncProgress.completed} از {syncProgress.total}
