@@ -298,7 +298,9 @@ test('Android free daily assistant answers its first three days from bundled pre
         if (String(url).endsWith('/index.json')) {
           return { ok: true, json: async () => ({
             schema_version: '1.0.0', access_policy_version: 2,
-            free_percent: 10, free_days_per_topic: 3, topics,
+            free_percent: 10, free_days_per_topic: 3,
+            free_book_page_limits: { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 },
+            total_content_units: 1899, free_content_units: 190, topics,
           }) };
         }
         return { ok: true, json: async () => category };
@@ -341,7 +343,9 @@ test('Android free topic and book previews stay inside the APK without a runtime
         requests.push(String(url));
         if (String(url).endsWith('/index.json')) return { ok: true, json: async () => ({
           schema_version: '1.0.0', access_policy_version: 2,
-          free_percent: 10, free_days_per_topic: 3, topics,
+          free_percent: 10, free_days_per_topic: 3,
+            free_book_page_limits: { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 },
+            total_content_units: 1899, free_content_units: 190, topics,
         }) };
         return { ok: true, json: async () => category };
       },
