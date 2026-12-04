@@ -39,7 +39,7 @@ test('library, reader, and assistant modules stay out of the initial application
 
 test('startup uses the compact runtime topic index instead of downloading all daily content', () => {
   assert.match(app, /runtimeRepository\.loadContentIndex\(\)/);
-  assert.match(app, /setContent\(\{ \.\.\.\(index\.metadata \|\| \{\}\), categories: \{\}, topics: index\.topics \}\)/);
+  assert.match(app, /setContent\(\{ \.\.\.\(index\.metadata \|\| \{\}\), categories: \{\}, topics: index\.topics, free_book_page_limits: index\.free_book_page_limits \}\)/);
   assert.match(app, /const runtimeRepository = useMemo\(\(\) => createRuntimeContentRepository\(/);
   assert.match(app, /const loadTopicForScreen = useCallback\(async \(topicKey\) => \{/);
   assert.match(app, /runtimeRepository\.loadTopicContent\(topicKey\)/);
