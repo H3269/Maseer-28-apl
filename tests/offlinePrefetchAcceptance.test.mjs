@@ -103,6 +103,15 @@ test('service worker source parses as valid JavaScript', () => {
 });
 
 
+test('verified Android entitlement unlocks all paid resources before the full offline catalogue sync finishes', () => {
+  assert.match(app, /function hasFullCatalogAccess\(\)\s*\{\s*return isFullAccessEntitlement\(accessSnapshot\.entitlement\)/);
+  assert.doesNotMatch(app, /function hasFullCatalogAccess\(\)[\s\S]{0,500}offline_catalog_ready_v2/);
+  assert.doesNotMatch(contentApi, /offline_paid_catalog_not_ready/);
+  assert.match(contentApi, /verified_android_entitlement_required/);
+  assert.match(upgradeScreen, /دسترسی کامل به همه امکانات همین حالا فعال شد/);
+  assert.match(upgradeScreen, /اگر برنامه بسته شود، آماده‌سازی در اجرای بعدی ادامه می‌یابد/);
+});
+
 test('Android offline catalogue sync yields between records and accepts Base64-expanded vault envelopes', () => {
   assert.ok(contentApi.includes('await new Promise((resolve) => setTimeout(resolve, 35))'));
   assert.ok(contentApi.includes('let activePremiumCatalogSync = null'));
