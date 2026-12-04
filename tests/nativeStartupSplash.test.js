@@ -21,4 +21,12 @@ test('the first HTML paint contains the branded splash before React starts', () 
   assert.ok(html.includes('id="path28-preboot-splash" role="status"'));
   assert.ok(html.includes("document.getElementById('path28-preboot-splash')?.remove()"));
   assert.ok(html.includes('path28PrebootProgress'));
+  const splashMarkup = html.indexOf('<div id="path28-preboot-splash"');
+  const moduleScript = html.indexOf('<script type="module" src="/src/main.jsx"></script>');
+  assert.ok(splashMarkup >= 0 && moduleScript > splashMarkup,
+    'the branded splash must be in the initial document before React is requested');
+  assert.match(html, /#path28-preboot-splash\s*\{[^}]*position:fixed/s);
+  assert.match(html, /#path28-preboot-splash img\s*\{[^}]*animation:path28PrebootLogoBloom/s);
+  assert.match(html, /#path28-preboot-splash \.loadingProgressFill\s*\{[^}]*animation:path28PrebootProgress/s);
+  assert.match(html, /src="\.\/assets\/splash-logo\.webp"/);
 });
