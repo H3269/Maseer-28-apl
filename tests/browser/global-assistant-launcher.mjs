@@ -96,6 +96,40 @@ try {
   const afterDrag = await launcher.boundingBox();
   assert.ok(afterDrag && Math.abs(afterDrag.x - beforeDrag.x) >= 30 && Math.abs(afterDrag.y - beforeDrag.y) >= 20,
     'assistant launcher must respond to drag immediately without first tapping it');
+
+  // Android WebView emits both touch PointerEvents and TouchEvents. Keep the
+  // touch stream authoritative for touch input so pointercancel cannot strand
+  // the drag with mismatched pointer IDs.
+  const beforeTouchDrag = await launcher.boundingBox();
+  await page.evaluate(({ x, y }) => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    const touch = (clientX, clientY) => ({ clientX, clientY });
+    const dispatchTouch = (type, changedTouch) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'changedTouches', { value: [changedTouch] });
+      element.dispatchEvent(event);
+    };
+    element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerId: 17, pointerType: 'touch', isPrimary: true,
+      button: 0, clientX: x, clientY: y,
+    }));
+    dispatchTouch('touchstart', touch(x, y));
+    dispatchTouch('touchmove', touch(x + 54, y + 36));
+    dispatchTouch('touchend', touch(x + 54, y + 36));
+  }, {
+    x: beforeTouchDrag.x + beforeTouchDrag.width / 2,
+    y: beforeTouchDrag.y + beforeTouchDrag.height / 2,
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    return element?.style.left && element?.style.top;
+  });
+  const afterTouchDrag = await launcher.boundingBox();
+  assert.ok(afterTouchDrag
+    && Math.abs(afterTouchDrag.x - beforeTouchDrag.x) >= 25
+    && Math.abs(afterTouchDrag.y - beforeTouchDrag.y) >= 15,
+  'assistant launcher must remain draggable when Android emits both pointer and touch events');
+
   await launcher.click();
   let dialog = page.getByRole('dialog', { name: 'دستیار راهنمای مسیر ۲۸' });
   await dialog.waitFor({ state: 'visible' });
