@@ -46,9 +46,33 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncProgress, setSyncProgress] = useState(null);
   const [step, setStep] = useState(1);
+  const [stepPhase, setStepPhase] = useState('idle');
+  const [pendingStep, setPendingStep] = useState(null);
   const autoSyncStartedRef = useRef(false);
-  const changeStep = (next) => setStep(next);
+  const changeStep = (next) => {
+    if (next === step || stepPhase === 'exit' || stepPhase === 'enter') return;
+    setPendingStep(next);
+    setStepPhase('exit');
+  };
+  const handleStepAnimationEnd = (event) => {
+    if (event.target !== event.currentTarget) return;
+    if (stepPhase === 'exit' && pendingStep !== null) {
+      setStep(pendingStep);
+      setPendingStep(null);
+      setStepPhase('enter');
+    } else if (stepPhase === 'enter') {
+      setStepPhase('idle');
+    }
+  };
   const [paidAt, setPaidAt] = useState('');
+  useEffect(() => {
+    if (stepPhase !== 'enter') return;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector('.accessUpgradeStepPanel')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step, stepPhase]);
+
   const [payerCardLast4, setPayerCardLast4] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
   const isAndroidNative = globalThis.Capacitor?.isNativePlatform?.() === true;
@@ -163,7 +187,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       {notice && <p className="accessStatus" role="status">{notice}</p>}
 
       {step === 1 && (
-        <section key={step} className="accessUpgradeStepPanel" aria-label="امکانات نسخه کامل مسیر ۲۸">
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="امکانات نسخه کامل مسیر ۲۸">
           <ul>
             <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
             <li>تمرین‌ها و اقدام‌های اختصاصی روزانه برای هر موضوع.</li>
@@ -180,7 +204,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {step === 2 && (
-        <section key={step} className="accessUpgradeStepPanel" aria-label="اطلاعات پرداخت و ثبت درخواست">
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="اطلاعات پرداخت و ثبت درخواست">
           <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
           <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
             <strong>مبلغ قابل پرداخت: {UPGRADE_PRICE_LABEL}</strong>
@@ -212,7 +236,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       )}
 
       {step === 3 && (
-        <section key={step} className="accessUpgradeStepPanel" aria-label="فعال‌سازی دسترسی">
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="فعال‌سازی دسترسی">
           <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
           <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
           <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(normalizeActivationCodeInput(event.target.value))} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a3.…" />
