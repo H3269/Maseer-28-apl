@@ -160,3 +160,39 @@
 @media (prefers-reduced-motion: reduce) {
   .accessUpgradeStepPanel { animation: none !important; translate: none !important; }
 }
+
+
+/* Upgrade steps use the same upward page movement as the daily exercise-to-feedback
+   navigation: the outgoing panel rises and fades, then the next panel enters from
+   below with its own top aligned to the viewport. */
+@keyframes m28UpgradeStepExit {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: 0 -18px; }
+}
+@keyframes m28UpgradeStepEnter {
+  from { opacity: 0; translate: 0 18px; }
+  to { opacity: 1; translate: 0 0; }
+}
+.accessUpgradeStepPanel {
+  animation: none;
+  scroll-margin-top: 16px;
+}
+.accessUpgradeStepPanel.is-exiting {
+  animation: m28UpgradeStepExit 260ms cubic-bezier(.22,.72,.24,1) both;
+  pointer-events: none;
+}
+.accessUpgradeStepPanel.is-entering {
+  animation: m28UpgradeStepEnter 320ms cubic-bezier(.22,.72,.24,1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .accessUpgradeStepPanel.is-exiting,
+  .accessUpgradeStepPanel.is-entering {
+    animation-duration: .01ms !important;
+  }
+}
+
+/* The upgrade close control uses the same visibly turquoise surface as the
+   guide dialog close control; keep its geometry and lapis X unchanged. */
+.accessUpgradeClose {
+  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
+}
