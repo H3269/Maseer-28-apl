@@ -209,7 +209,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
             plaintext: JSON.stringify({
               topicKey: 'خشم',
               access: { tier: 'full' },
-              category: { days: [{ day: 1 }, { day: 2 }, { day: 3 }, { day: 4, exercise: 'روز چهارم' }] },
+              category: { days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'روز ' + (index + 1) })) },
             }),
           };
           return { stored: true };
@@ -226,7 +226,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
     const records = [
       { type: 'topic', key: 'خشم', contentId: 'topic:T01', revision: 'a'.repeat(64), file: 'topics/T01.json.enc' },
       ...Array.from({ length: 33 }, (_, i) => ({
-        type: 'topic', key: 'topic-' + (i + 2), contentId: 'topic:topic-' + (i + 2),
+        type: 'topic', key: 'topic-' + (i + 2), contentId: 'topic:T' + String(i + 2).padStart(2, '0'),
         revision: String(i + 1).padStart(64, '0'), file: 'topics/T' + String(i + 2).padStart(2, '0') + '.json.enc',
       })),
       ...Array.from({ length: 5 }, (_, i) => ({
@@ -337,10 +337,22 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
         },
         async decryptAndStoreEncryptedRecord(input) {
           calls.push(input);
+          const isTopic = input.contentId.startsWith('topic:');
+          const payload = isTopic
+            ? {
+              topicKey: input.contentId,
+              access: { tier: 'full' },
+              category: { days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'تمرین ' + (index + 1) })) },
+            }
+            : {
+              bookId: Number(input.contentId.slice(5)),
+              access: { tier: 'full' },
+              content: { pages: [{ page: 1, text: 'متن کامل کتاب' }], access: { tier: 'full', totalPages: 1, accessiblePages: 1 } },
+            };
           stored.set(input.contentId, {
             contentId: input.contentId,
             revision: input.revision,
-            plaintext: JSON.stringify({ access: { tier: 'full' }, contentId: input.contentId }),
+            plaintext: JSON.stringify(payload),
           });
           return { stored: true };
         },
