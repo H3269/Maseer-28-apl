@@ -66,7 +66,7 @@ export async function refreshAccessState({
       'android_installation_identity_invalid',
       'android_keystore_plugin_unavailable',
     ].includes(message);
-    const nativeStageFailure = /^android_installation_identity_(installation_key|legacy_content_key|content_agreement_key)_[A-Za-z0-9]+$/u.test(message);
+    const nativeStageFailure = /^android_installation_identity_(installation_key|legacy_content_key|content_agreement_key)_[A-Za-z0-9_]+$/u.test(message);
     return publish({
       status: 'error',
       installationId,
