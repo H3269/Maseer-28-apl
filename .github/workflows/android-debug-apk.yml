@@ -102,7 +102,7 @@ jobs:
             if gh run download "$run_id" --name maseer-28-android-debug-apk --dir "$candidate_dir" >/dev/null 2>&1; then
               previous_apk="$(find "$candidate_dir" -type f -name 'Maseer-28-debug.apk' -print -quit)"
               if [ -n "$previous_apk" ] && unzip -p "$previous_apk" assets/public/version.json > /tmp/path28-previous-release/version.json.tmp 2>/dev/null; then
-                if node -e "const m=require('/tmp/path28-previous-release/version.json.tmp'); if(!m.version) process.exit(1)"; then
+                if node -e "const m=JSON.parse(require('node:fs').readFileSync('/tmp/path28-previous-release/version.json.tmp','utf8')); if(!m.version) process.exit(1)"; then
                   mv /tmp/path28-previous-release/version.json.tmp /tmp/path28-previous-release/version.json
                   break
                 fi
