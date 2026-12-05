@@ -11,7 +11,23 @@ export function getNativeOfflineVaultPlugin() {
   return plugin;
 }
 
-export async function getInstallationIdentity({ storage = globalThis.localStorage, cryptoProvider = globalThis.crypto } = {}) {
+let nativeIdentityRequest = null;
+
+function withTimeout(promise, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('android_installation_identity_timeout')), timeoutMs);
+    Promise.resolve(promise).then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+export async function getInstallationIdentity({
+  storage = globalThis.localStorage,
+  cryptoProvider = globalThis.crypto,
+  timeoutMs = 15000,
+} = {}) {
   const plugin = getNativeOfflineVaultPlugin();
   if (!plugin) {
     return {
@@ -21,7 +37,17 @@ export async function getInstallationIdentity({ storage = globalThis.localStorag
       hardwareBacked: false,
     };
   }
-  const identity = await plugin.getInstallationIdentity();
+
+  // Access verification and the upgrade screen can request identity during the
+  // same startup frame. Share one native call so Android Keystore aliases and
+  // the Android 6–11 encrypted ECDH fallback are never initialized in parallel.
+  if (!nativeIdentityRequest) {
+    const request = Promise.resolve().then(() => plugin.getInstallationIdentity());
+    nativeIdentityRequest = withTimeout(request, timeoutMs).finally(() => {
+      nativeIdentityRequest = null;
+    });
+  }
+  const identity = await nativeIdentityRequest;
   if (!/^[a-f0-9]{64}$/i.test(identity?.installationId || '')
     || typeof identity?.publicKey !== 'string' || !identity.publicKey
     || typeof identity?.contentPublicKey !== 'string' || !identity.contentPublicKey

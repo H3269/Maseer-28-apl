@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   accessStateReady,
   activateAccessCode,
+  refreshAccessState,
   getAccessSnapshot,
   getStoredActivationCode,
   subscribeAccessState,
 } from './accessService.js';
-import { getInstallationIdentity } from './nativeOfflineVault.js';
 import { buildUpgradeSmsBody } from './upgradeSms.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import { normalizeActivationCodeInput } from './activationCode.js';
@@ -37,6 +37,10 @@ const ERROR_MESSAGES = {
   missing_target_id: 'شناسه نصب در دسترس نیست.',
   wrong_product_or_entitlement: 'این کد برای محصول یا سطح دسترسی دیگری صادر شده است.',
   activation_storage_failed: 'ذخیره امن کد انجام نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.',
+  installation_identity_unavailable: 'ارتباط با بخش امن اندروید برقرار نشد؛ شناسه نصب در دسترس نیست. دوباره تلاش کن.',
+  android_keystore_plugin_unavailable: 'بخش بومی ساخت شناسه نصب در این نسخه بارگذاری نشده است. این خطای برنامه است و با خالی‌کردن حافظه حل نمی‌شود.',
+  android_installation_identity_invalid: 'اطلاعات دریافتی از بخش امن اندروید ناقص یا نامعتبر است؛ ساخت شناسه نصب کامل نشد.',
+  android_installation_identity_timeout: 'بخش امن اندروید در زمان مقرر پاسخ نداد. ساخت شناسه نصب متوقف شد؛ دوباره تلاش کن.',
 };
 
 export default function UpgradeScreen({ onBack, notice = '' }) {
@@ -76,6 +80,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   const [payerCardLast4, setPayerCardLast4] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
+  const [identityRetryBusy, setIdentityRetryBusy] = useState(false);
   const isAndroidNative = globalThis.Capacitor?.isNativePlatform?.() === true;
 
   useEffect(() => {
@@ -94,16 +99,21 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
         ? (ERROR_MESSAGES[access.reason] || 'کد قبلی معتبر نبود؛ برای فعال‌سازی دوباره با پشتیبانی تماس بگیر.')
         : 'هنوز کد دسترسی کامل روی این نصب فعال نشده است.');
     } else if (access.status === 'error') {
-      setMessage('شناسه نصب ساخته یا ذخیره نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.');
+      setMessage(ERROR_MESSAGES[access.reason] || 'شناسه نصب ساخته یا ذخیره نشد؛ امکان ادامه درخواست ارتقا وجود ندارد.');
     }
   }, [access]);
 
-  const [deviceAgreementPublicKey, setDeviceAgreementPublicKey] = useState('');
+  const deviceAgreementPublicKey = access.contentAgreementPublicKey || '';
 
-  useEffect(() => {
-    if (!isAndroidNative) return;
-    getInstallationIdentity().then((identity) => setDeviceAgreementPublicKey(identity.contentAgreementPublicKey || '')).catch(() => setDeviceAgreementPublicKey(''));
-  }, [isAndroidNative]);
+  const retryInstallationIdentity = async () => {
+    if (identityRetryBusy) return;
+    setIdentityRetryBusy(true);
+    try {
+      await refreshAccessState();
+    } finally {
+      setIdentityRetryBusy(false);
+    }
+  };
 
   const smsBody = useMemo(() => buildUpgradeSmsBody({
     installationId: access.installationId,
@@ -228,7 +238,15 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
           <section className="accessInstallation" aria-label="شناسه نصب این گوشی">
             <strong>شناسه نصب این گوشی</strong>
-            <code dir="ltr">{access.installationId || "در حال دریافت شناسه نصب…"}</code>
+            <code dir="ltr">{access.installationId || (access.status === 'error' ? 'شناسه نصب در دسترس نیست' : 'در حال دریافت شناسه نصب…')}</code>
+            {access.status === 'error' && (
+              <>
+                <p className="accessStatus" role="alert">{ERROR_MESSAGES[access.reason] || 'شناسه نصب ساخته یا ذخیره نشده است. امکان ادامه درخواست ارتقا وجود ندارد.'}</p>
+                <button type="button" className="secondary" onClick={retryInstallationIdentity} disabled={identityRetryBusy}>
+                  {identityRetryBusy ? 'در حال تلاش دوباره…' : 'تلاش دوباره برای ساخت شناسه نصب'}
+                </button>
+              </>
+            )}
           </section>
           <button type="button" className="primary" onClick={() => changeStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
           <button type="button" className="secondary" onClick={() => changeStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>

@@ -81,6 +81,43 @@ test('non-native browser keeps its separate local installation identity', async 
   assert.match(identity.installationId, /^[a-f0-9-]{36}$/u);
 });
 
+
+test('concurrent native identity reads share one Keystore initialization request', async () => {
+  let calls = 0;
+  let resolveIdentity;
+  const response = new Promise((resolve) => { resolveIdentity = resolve; });
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        getInstallationIdentity() { calls += 1; return response; },
+      },
+    },
+  };
+  const first = getInstallationIdentity({ timeoutMs: 1000 });
+  const second = getInstallationIdentity({ timeoutMs: 1000 });
+  resolveIdentity({
+    installationId: 'b'.repeat(64),
+    publicKey: 'encoded-public-key',
+    contentPublicKey: 'encoded-rsa-content-public-key',
+    contentAgreementPublicKey: 'A'.repeat(44),
+  });
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(calls, 1);
+  assert.equal(a.installationId, b.installationId);
+});
+
+test('native identity bridge fails visibly instead of waiting forever', async () => {
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: { Path28OfflineVault: { getInstallationIdentity: () => new Promise(() => {}) } },
+  };
+  await assert.rejects(
+    getInstallationIdentity({ timeoutMs: 5 }),
+    /android_installation_identity_timeout/u,
+  );
+});
+
 test.after(() => {
   if (previous === undefined) delete globalThis.Capacitor;
   else globalThis.Capacitor = previous;
