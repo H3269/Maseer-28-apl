@@ -436,7 +436,18 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             String ivText = call.getString("iv");
             String ciphertextText = call.getString("ciphertext");
             validateRecordInput(contentId, revision);
-            if (revision == null || !revision.matches("[a-f0-9]{64}")) {
+            if (revision == null || !revision.matches("[a-f0-9]{64}")
+                    || ivText == null || ivText.length() != 16
+                    || ciphertextText == null
+                    || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)) {
+                call.reject("invalid_encrypted_bundle_record");
+                return;
+            }
+            byte[] bundleIv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
+            byte[] bundleEncrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
+            if (bundleIv.length != GCM_IV_BYTES
+                    || bundleEncrypted.length < GCM_TAG_BITS / 8
+                    || bundleEncrypted.length > MAX_ENCRYPTED_BYTES) {
                 call.reject("invalid_encrypted_bundle_record");
                 return;
             }
@@ -453,10 +464,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                     return;
                 }
                 byte[] wrappedKey = Base64.decode(wrappedContentKey, Base64.URL_SAFE | Base64.NO_WRAP);
-                byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
-                byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
-                if (wrappedKey.length != 256 || iv.length != GCM_IV_BYTES
-                        || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_ENCRYPTED_BYTES) {
+                if (wrappedKey.length != 256) {
                     call.reject("invalid_encrypted_bundle_record");
                     return;
                 }
@@ -470,10 +478,10 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
             Cipher bundleCipher = Cipher.getInstance("AES/GCM/NoPadding");
             SecretKey bundleKey = new javax.crypto.spec.SecretKeySpec(rawContentKey, "AES");
-            bundleCipher.init(Cipher.DECRYPT_MODE, bundleKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            bundleCipher.init(Cipher.DECRYPT_MODE, bundleKey, new GCMParameterSpec(GCM_TAG_BITS, bundleIv));
             bundleCipher.updateAAD((PRODUCT_ID + "|paid-bundle|" + contentId + "|" + revision)
                     .getBytes(StandardCharsets.UTF_8));
-            byte[] plaintextBytes = bundleCipher.doFinal(encrypted);
+            byte[] plaintextBytes = bundleCipher.doFinal(bundleEncrypted);
             if (plaintextBytes.length > MAX_PLAINTEXT_BYTES) throw new IllegalArgumentException("bundle_record_too_large");
             String plaintext = new String(plaintextBytes, StandardCharsets.UTF_8);
 
