@@ -11,6 +11,9 @@ test('native Android launch artwork centers the Shafa Center logo on the app bac
   assert.match(svg, /#F8F7F0/);
   assert.match(svg, /#E9EEE6/);
   assert.match(svg, /#DFE8E0/);
+  assert.match(svg, /#40E0D0/);
+  assert.match(svg, /#4096C8/);
+  assert.match(svg, /stroke="url\(#splashAccent\)"/);
   assert.match(svg, /<path d="M-42 92/);
   assert.match(svg, /<path d="M-30 52/);
   assert.doesNotMatch(svg, /progress/i, 'native handoff must not show a frozen progress bar');
