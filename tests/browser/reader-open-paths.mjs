@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/Maseer28/';
+const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/';
 const browser = await chromium.launch({ headless: true });
 
 const makeState = () => {
@@ -82,6 +82,55 @@ async function waitForFirstBodyParagraph(page) {
   throw new Error(`Reader opened, but no first readable body paragraph was found within ${scanLimit} scanned pages (total=${totalPages}). diagnostics=${JSON.stringify(diagnostics)}`);
 }
 
+async function setViewportSizeForRegression(page, width, height) {
+  // Avoid Browser.setWindowBounds: Chromium CI can reject resizing when its
+  // headless window has entered a maximized/fullscreen state. CDP device
+  // metrics update the CSS viewport without changing host window bounds.
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile: false,
+    });
+  } finally {
+    await session.detach();
+  }
+}
+
+async function assertNoReaderTextOverflow(page, scenario) {
+  const diagnostics = await page.evaluate(() => {
+    const article = document.querySelector('#bookReaderText');
+    if (!article) return { missingArticle: true, offenders: [] };
+    const offenders = [...article.querySelectorAll('.readerFixedLine')].flatMap((line, index) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const textRect = range.getBoundingClientRect();
+      if (!textRect.width || !textRect.height) return [];
+      const lineRect = line.getBoundingClientRect();
+      const style = getComputedStyle(line);
+      const leftInset = Number.parseFloat(style.paddingLeft) || 0;
+      const rightInset = Number.parseFloat(style.paddingRight) || 0;
+      const contentLeft = lineRect.left + leftInset;
+      const contentRight = lineRect.right - rightInset;
+      const leftOverflow = Math.max(0, contentLeft - textRect.left);
+      const rightOverflow = Math.max(0, textRect.right - contentRight);
+      const scrollOverflow = Math.max(0, line.scrollWidth - line.clientWidth);
+      return leftOverflow > 1 || rightOverflow > 1 || scrollOverflow > 1
+        ? [{ index, text: String(line.innerText || '').slice(0, 90), leftOverflow, rightOverflow, scrollOverflow }]
+        : [];
+    });
+    return {
+      articleWidth: article.clientWidth,
+      viewportWidth: document.documentElement.clientWidth,
+      fontSize: getComputedStyle(article.querySelector('.readerFixedLine') || article).fontSize,
+      offenders: offenders.slice(0, 8),
+      totalOffenders: offenders.length,
+    };
+  });
+  assert.equal(diagnostics.missingArticle, undefined, `${scenario}: reader article must exist`);
+  assert.equal(diagnostics.totalOffenders, 0,
+    `${scenario}: no rendered Persian line may cross its right/left text inset: ${JSON.stringify(diagnostics)}`);
+}
+
 try {
   const results = [];
   const entryPoints = [
@@ -101,11 +150,11 @@ try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
       const errors = [];
       const requestedBookContent = [];
-      const expectedBookPath = `/content/books/book${bookId}.json`;
+      const expectedBookPath = `/v1/books/${bookId}`;
       page.on('request', (request) => {
         try {
           const pathname = new URL(request.url()).pathname;
-          if (/\/content\/books\/book\d+\.json$/.test(pathname)) requestedBookContent.push(pathname);
+          if (/\/v1\/books\/[1-5]$/.test(pathname)) requestedBookContent.push(pathname);
         } catch { /* ignore non-URL requests */ }
       });
       page.on('pageerror', (error) => errors.push(String(error)));
@@ -146,6 +195,21 @@ try {
         throw new Error(`Cold reader open failed (${entryPoint.id}, book ${bookId}, repetition ${repetition}): ${error.message}; diagnostics=${JSON.stringify(diagnostics)}; browserErrors=${JSON.stringify(errors)}`);
       }
       const coldFirstBodyParagraph = await waitForFirstBodyParagraph(page);
+      await assertNoReaderTextOverflow(page, `cold book ${bookId}, repetition ${repetition}`);
+
+      // One narrow-screen / maximum-font sample per canonical book is a
+      // deliberate clipping regression gate, not just a page-count check.
+      if (repetition === 1 && entryPoint.id === 'dashboard-bottom-navigation-study-button') {
+        const increaseFont = page.locator('#bookReader button[aria-label="بزرگ کردن متن"]');
+        for (let step = 0; step < 4; step += 1) await increaseFont.click();
+        await page.waitForTimeout(350);
+        await assertNoReaderTextOverflow(page, `maximum font book ${bookId}`);
+        await setViewportSizeForRegression(page, 320, 844);
+        await page.waitForTimeout(500);
+        await assertNoReaderTextOverflow(page, `320px maximum-font book ${bookId}`);
+        await setViewportSizeForRegression(page, 390, 844);
+        await page.waitForTimeout(350);
+      }
 
       await page.locator('#bookReader').getByRole('button', { name: 'خروج از مطالعه' }).click();
       await page.locator('#books').waitFor({ state: 'visible' });
@@ -168,6 +232,7 @@ try {
         throw new Error(`Warm reader open failed (${entryPoint.id}, book ${bookId}, repetition ${repetition}): ${error.message}; diagnostics=${JSON.stringify(diagnostics)}; browserErrors=${JSON.stringify(errors)}`);
       }
       const warmFirstBodyParagraph = await waitForFirstBodyParagraph(page);
+      await assertNoReaderTextOverflow(page, `warm book ${bookId}, repetition ${repetition}`);
 
       assert.equal(await page.locator('#bookReaderText').count(), 1, `${entryPoint.id}, book ${bookId}: reader text article must exist`);
       assert.ok(coldFirstBodyParagraph.paragraphLength >= 20, `${entryPoint.id}, book ${bookId}: cold open must reach a real body paragraph`);

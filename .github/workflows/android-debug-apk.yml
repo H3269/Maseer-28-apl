@@ -1,0 +1,198 @@
+name: Android Debug APK (No Deployment)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-debug-apk.yml'
+      - 'tests/**'
+      - 'android-native/**'
+      - 'capacitor.config.json'
+      - 'index.html'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'server/content-api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'support/generate-keys.request'
+      - 'vite.config.*'
+      - 'tests/**'
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-debug-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install locked web dependencies
+        run: npm ci
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Validate the 34-topic content catalogue
+        run: npm run validate:content
+
+      - name: Build encrypted full paid-content package
+        env:
+          PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
+            echo "PAID_CONTENT_ENCRYPTION_KEY repository secret is required."
+            exit 1
+          fi
+          npm run content:build-paid-package
+
+      - name: Audit packaged paid-content boundary
+        env:
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+        run: |
+          if [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
+            echo "VITE_ACTIVATION_PUBLIC_KEY repository variable is required."
+            exit 1
+          fi
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          npm run audit:build-content
+
+      - name: Install pinned Capacitor toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+
+      - name: Generate Android project and sync web assets
+        env:
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_COMPARISON_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          # Reuse the last successful APK's embedded metadata so each build compares
+          # against the version users actually received, not the PR's original base.
+          mkdir -p /tmp/path28-previous-release
+          cp public/version.json /tmp/path28-previous-release/version.json
+          target_branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          if git log -1 --format=%s "$GITHUB_COMPARISON_SHA" | grep -Fq '[rebuild-bootstrap-release]'; then
+            # One-time correction: rebuild the first incrementally versioned APK
+            # against the last APK produced before incremental metadata existed.
+            previous_runs="47511920448"
+          else
+            # Query the Actions API directly. The CLI's run-list branch filter can
+            # omit successful pull-request builds, causing the pipeline to reuse
+            # the checked-in fallback version instead of the latest APK metadata.
+            previous_runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?branch=${target_branch}&status=success&per_page=50" --jq '.workflow_runs[] | select(.name == "Android Debug APK (No Deployment)") | .id' || true)"
+          fi
+          echo "Previous successful Android build runs (newest first):"
+          printf '%s\n' "$previous_runs"
+          for run_id in $previous_runs; do
+            [ "$run_id" = "$GITHUB_RUN_ID" ] && continue
+            candidate_dir="/tmp/path28-previous-release/run-$run_id"
+            mkdir -p "$candidate_dir"
+            if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name maseer-28-android-debug-apk --dir "$candidate_dir"; then
+              previous_apk="$(find "$candidate_dir" -type f -name 'Maseer-28-debug.apk' -print -quit)"
+              if [ -n "$previous_apk" ] && unzip -p "$previous_apk" assets/public/version.json > /tmp/path28-previous-release/version.json.tmp 2>/dev/null; then
+                if node -e "const m=JSON.parse(require('node:fs').readFileSync('/tmp/path28-previous-release/version.json.tmp','utf8')); if(!m.version) process.exit(1)"; then
+                  mv /tmp/path28-previous-release/version.json.tmp /tmp/path28-previous-release/version.json
+                  previous_version="$(node -p "JSON.parse(require('node:fs').readFileSync('/tmp/path28-previous-release/version.json','utf8')).version")"
+                  echo "Using previous APK run $run_id with embedded app version $previous_version"
+                  break
+                fi
+              fi
+            else
+              echo "Could not download artifact from run $run_id; trying the next successful build."
+            fi
+          done
+          node scripts/write-preview-release-metadata.mjs package.json /tmp/path28-previous-release/version.json dist/version.json .
+          npx cap add android
+          node scripts/install-android-offline-vault.mjs
+          # Generate an Android adaptive icon from the exact original logo artwork.
+          # The foreground is inset into the platform's safe zone; Android applies
+          # the launcher-specific rounded/circular mask without altering the logo.
+          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output android/app/src/main/res/drawable-nodpi/ic_launcher_art.png --format png resize 432 432 --fit contain --background "#ffffff"
+          cat > android/app/src/main/res/drawable/ic_launcher_foreground_inset.xml <<'XML'
+          <inset xmlns:android="http://schemas.android.com/apk/res/android"
+            android:drawable="@drawable/ic_launcher_art"
+            android:inset="16.6667%" />
+          XML
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${spec%%:*}"; pixels="${spec##*:}"; mkdir -p "android/app/src/main/res/mipmap-${density}";
+            npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output "android/app/src/main/res/mipmap-${density}/ic_launcher.png" --format png resize "${pixels}" "${pixels}" --fit contain --background "#ffffff";
+            cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png";
+          done
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <resources>
+            <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
+          </adaptive-icon>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
+          </adaptive-icon>
+          XML
+          npx cap sync android
+          # Keep the Android-native handoff blank and transparent.
+          python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
+
+      - name: Configure stable Android test signing and version
+        env:
+          ANDROID_TEST_SIGNING_PASSWORD: ${{ secrets.ANDROID_TEST_SIGNING_PASSWORD }}
+        run: node scripts/configure-android-test-signing.mjs
+
+      - name: Build installable debug APK
+        working-directory: android
+        env:
+          ANDROID_TEST_SIGNING_PASSWORD: ${{ secrets.ANDROID_TEST_SIGNING_PASSWORD }}
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Validate APK install identity and update metadata
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/validate-android-apk.mjs
+
+      - name: Prepare delivery notes
+        run: |
+          mkdir -p delivery
+          cp android/app/build/outputs/apk/debug/app-debug.apk delivery/Maseer-28-debug.apk
+          keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk > delivery/SIGNING-CERTIFICATE.txt
+          grep -q 'SHA256:' delivery/SIGNING-CERTIFICATE.txt
+          printf '%s\n' 'Build profile: offline paid-content test build.' 'Package ID: ir.maseer28.mobile.' 'Signing: stable Path28 internal test key (not a production release key).' "Android versionCode: ${GITHUB_RUN_NUMBER}" 'Update compatibility: installs over earlier builds signed with the same stable certificate only.' 'Legacy migration: APKs signed with the former ephemeral debug certificate require a one-time migration; Android rejects cross-certificate updates.' 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'Device-level decryption and offline-access tests are required before user distribution.' > delivery/BUILD-NOTES.txt
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: maseer-28-android-debug-apk
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 90

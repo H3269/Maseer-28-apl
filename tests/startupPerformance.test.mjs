@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
@@ -10,43 +12,39 @@ const libraryManifest = JSON.parse(await readFile(new URL('../public/content/lib
 const coverThumbnailBuild = await readFile(new URL('../scripts/prepare-library-cover-thumbnails.mjs', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-const assistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+const assistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+const floatingAssistantLauncher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
 const libraryReasoning = await readFile(new URL('../src/features/assistant/libraryLocalReasoning.js', import.meta.url), 'utf8');
 
-test('library, reader, and assistant modules stay out of the initial application bundle', () => {
+test('heavy assistant dialog stays out of the initial bundle while the real draggable launcher is ready immediately', () => {
   assert.match(app, /const LibraryPage = lazy\(loadLibraryPage\)/);
   assert.match(app, /const Reader = lazy\(loadReader\)/);
-  assert.match(app, /const loadGlobalAssistantLauncher = \(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)/);
-  assert.match(app, /const GlobalAssistantLauncher = lazy\(\(\) => import\('\.\/features\/assistant\/GlobalAssistantLauncher\.jsx'\)\)/);
-  assert.match(app, /void loadLibraryPage\(\)/);
-  assert.match(app, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
-  assert.match(app, /if \(!content\) return undefined;/);
-  assert.match(app, /assistantVisible && assistantLauncherLoaded/);
-  assert.match(app, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.doesNotMatch(app, /requestIdleCallback\(warmAssistant/);
-  assert.doesNotMatch(app, /import GlobalAssistantLauncher from/);
-  assert.match(app, /assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.match(app, /setAssistantLauncherLoaded\(true\)/);
-  assert.doesNotMatch(app, /hideLauncher|externalLauncherRef|assistantOpenRequest|assistantLauncherButtonRef/);
-  assert.match(assistantLauncher, /onPointerDown=\{canMoveLauncher \? startLauncherDrag : undefined\}/);
-  assert.match(assistantLauncher, /onTouchStart=\{canMoveLauncher \? startLauncherTouch : undefined\}/);
+  assert.match(app, /import GlobalAssistantLauncher from ['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]/);
+  assert.doesNotMatch(app, /GlobalAssistantDialog|loadGlobalAssistantLauncher|assistantLauncherLoaded/);
+  assert.match(app, /loadLibraryPage\(\)/);
+  assert.match(floatingAssistantLauncher, /import\('\.\/GlobalAssistantDialog\.jsx'\)/);
+  assert.match(floatingAssistantLauncher, /onClick=\{handleLauncherClick\}/);
+  assert.match(floatingAssistantLauncher, /className=\{\x60globalAssistantLauncher/);
+  assert.match(floatingAssistantLauncher, /globalAssistantLauncherDraggable/);
+  assert.match(floatingAssistantLauncher, /onPointerDown=\{startLauncherDrag\}/);
+  assert.match(floatingAssistantLauncher, /onTouchStart=\{startLauncherTouch\}/);
 });
 
 test('startup uses the compact runtime topic index instead of downloading all daily content', () => {
   assert.match(app, /runtimeRepository\.loadContentIndex\(\)/);
-  assert.match(app, /setContent\(\{ \.\.\.\(index\.metadata \|\| \{\}\), categories: \{\}, topics: index\.topics \}\)/);
+  assert.match(app, /setContent\(\{ \.\.\.\(index\.metadata \|\| \{\}\), categories: \{\}, topics: index\.topics, free_book_page_limits: index\.free_book_page_limits \}\)/);
   assert.match(app, /const runtimeRepository = useMemo\(\(\) => createRuntimeContentRepository\(/);
   assert.match(app, /const loadTopicForScreen = useCallback\(async \(topicKey\) => \{/);
   assert.match(app, /runtimeRepository\.loadTopicContent\(topicKey\)/);
-  assert.ok(app.indexOf('runtimeRepository.loadContentIndex()') < app.indexOf('const pathUrl ='), 'the compact index must be requested before the full-content fallback');
+  assert.ok(app.indexOf('runtimeRepository.loadContentIndex()') < app.indexOf('runtimeRepository.loadTopicContent(topicKey)'), 'the compact index must load before a selected topic shard');
+  assert.doesNotMatch(app, /const pathUrl =|content\/path-content\.json|daily-text-overrides\.v1\.json/);
 });
 
-test('canonical full-content and daily-overlay loading remain available as a compatibility fallback', () => {
-  assert.ok(app.includes('content/path-content.json?v=${PATH_CONTENT_CACHE_VERSION}'));
-  assert.match(app, /PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2'/);
-  assert.ok(app.includes("cache: attempt === 0 ? 'no-cache' : 'reload'"));
-  assert.ok(app.includes('content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}'));
-  assert.match(app, /mergeDailyTextOverrides\(data, overrides\)/);
+test('canonical full-content files and daily overlays are not a client compatibility fallback', () => {
+  assert.doesNotMatch(app, /content\/path-content\.json|daily-text-overrides\.v1\.json/);
+  assert.doesNotMatch(app, /PATH_CONTENT_CACHE_VERSION|DAILY_TEXT_OVERRIDES_CACHE_VERSION|mergeDailyTextOverrides/);
+  assert.match(app, /runtimeRepository\.loadContentIndex\(\)/);
+  assert.match(app, /runtimeRepository\.loadTopicContent\(topicKey\)/);
 });
 
 test('the selected topic loads independently and the day screen waits for its verified content', () => {
@@ -57,11 +55,10 @@ test('the selected topic loads independently and the day screen waits for its ve
   assert.match(app, /onLoadTopic=\{loadTopicForScreen\}/);
 });
 
-test('the initial HTML does not render a duplicate splash before the single React splash', () => {
+test('the redundant HTML preboot splash is absent before React mounts its retained animated splash', () => {
   assert.ok(html.includes('<div id="root"></div>'));
-  assert.doesNotMatch(html, /initialSplash|loadingLogoBloom|loadingProgressFill/);
-  assert.match(html, /PATH28_SPLASH_DURATION_MS__/);
-  assert.ok(html.includes('assets/splash-logo.webp'));
+  assert.doesNotMatch(html, /path28-preboot-splash|path28PrebootLogoBloom|path28PrebootProgress|PATH28_SPLASH_DURATION_MS__/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
   assert.match(app, /className="app appLoading"/);
   assert.ok(app.includes('assets/splash-logo.webp'));
 });
@@ -81,9 +78,10 @@ test('startup waits for both actual content readiness and the completed radial r
   assert.match(css, /animation: loadingProgressFill var\(--path28-splash-duration, 950ms\) linear both/);
 });
 
-test('the splash thumbnail is generated from the original artwork with a strict byte budget', () => {
+test('the React loading-screen thumbnail is generated from the original artwork with a strict byte budget', () => {
   assert.match(pkg.scripts.prebuild, /prepare-splash-logo\.mjs/);
-  assert.match(html, /assets\/splash-logo\.webp/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
+  assert.match(app, /assets\/splash-logo\.webp/);
   const generator = readFile(new URL('../scripts/prepare-splash-logo.mjs', import.meta.url), 'utf8');
   return generator.then((source) => {
     assert.match(source, /scripts\/assets\/Logo m24\.webp/);
@@ -91,6 +89,10 @@ test('the splash thumbnail is generated from the original artwork with a strict 
     assert.match(source, /--quality[\s\S]*?58/);
     assert.match(source, /40 \* 1024/);
   });
+});
+
+test('library hook source parses as valid JavaScript', () => {
+  execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../src/features/library/useLibrary.js', import.meta.url))]);
 });
 
 test('the library catalogue does not download every full book on entry', () => {
@@ -172,7 +174,11 @@ test('all assistant pages stay on deterministic prepared guidance with neural ch
   assert.match(assistantLauncher, /activePromptGroups\s*\.flatMap\(\(group\) => group\.questions \|\| \[\]\)/);
   assert.doesNotMatch(assistantLauncher, /<textarea/);
   assert.match(assistantLauncher, /if \(!selectedPreparedQuestion\)/);
-  assert.match(assistantLauncher, /makePageAssistantTurn\(\{ screen, text: message/);
+  assert.match(assistantLauncher, /makePageAssistantPageTurn\(\{ screen, text: message/);
+  assert.match(assistantLauncher, /buildFreeDailyAssistantAnswer\(/);
+  assert.match(assistantLauncher, /postDailyAssistantTurn\(/);
+  assert.match(assistantLauncher, /Number\(dailyContext\?\.day\) <= 3/);
+  assert.doesNotMatch(assistantLauncher, /sharedDailyAssistantEngine|pageAssistantTurn\.js/);
   assert.match(assistantLauncher, /answerLibraryBookTurn\(\{ books: booksForTurn, message/);
   assert.doesNotMatch(pkg.scripts.build, /copy-local-llm-runtime-assets/);
 });
@@ -190,13 +196,14 @@ test('all five library covers load eagerly at high priority on library entry', (
   assert.match(libraryPage, /books\.map\(\(book\)/);
 });
 
-test('the app has exactly one splash logo source and no static-to-React duplicate handoff', () => {
-  assert.doesNotMatch(html, /<img/i);
+test('the removed HTML splash does not duplicate the retained React logo asset', () => {
+  assert.equal(html.split('<img').length - 1, 0);
   assert.equal(app.split('assets/splash-logo.webp').length - 1, 1);
+  assert.doesNotMatch(html, /path28-preboot-splash|assets\/splash-logo\.webp/);
   assert.ok(app.includes('onError={(event) => {'));
 });
-test('the initial splash preloads the generated lightweight WebP logo', async () => {
-  assert.match(html, /assets\/splash-logo\.webp/);
+test('the retained React splash uses the generated lightweight WebP logo', async () => {
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
   assert.match(app, /assets\/splash-logo\.webp/);
   const generator = await readFile(new URL('../scripts/prepare-splash-logo.mjs', import.meta.url), 'utf8');
   assert.match(generator, /scripts\/assets\/Logo m24\.webp/);
@@ -262,7 +269,7 @@ test('hydrated book content is cached with a strict mobile memory cap', () => {
 });
 
 test('opening a book preloads the reader module and reuses the prepared IndexedDB version', () => {
-  assert.match(app, /Promise\.all\(\[[\s\S]*?ensureSeedBookContent\(book\),\s*loadReader\(\)/);
+  assert.match(app, /Promise\.all\(\[[\s\S]*?loadBookContent\(book\),\s*loadReader\(\)/);
   assert.match(app, /initialVersion=\{readerState\.version\}/);
   assert.match(reader, /initialVersion = null/);
   assert.match(reader, /if \(initialVersion\?\.content\)/);

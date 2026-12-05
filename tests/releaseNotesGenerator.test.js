@@ -47,7 +47,7 @@ test('offline recovery and UI maintenance are not mislabeled as new features', (
     { status: 'M', path: 'src/shared/buttonLabel.jsx' },
     { status: 'A', path: 'public/sw.js' },
   ] });
-  assert.deepEqual(notes, ['بهبود عملکرد رابط کاربری', 'بهبود دسترسی آفلاین برنامه']);
+  assert.deepEqual(notes, ['بهبود عملکرد رابط کاربری', 'بهبود کیفیت روزانه مسیر ۲۸', 'بهبود دسترسی آفلاین برنامه']);
 });
 
 test('unclassified internal feature modules do not create a generic new-features announcement', () => {
@@ -78,15 +78,17 @@ test('the current release window produces exactly the three verified public head
 });
 
 test('bug-fix labels require both a fix commit subject and a runtime change', () => {
-  assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'src/features/journey/JourneyScreens.jsx' }], commitSubjects: ['fix: correct day navigation'] }), ['بهبود عملکرد رابط کاربری', 'رفع اشکالات و بهبود پایداری اپ']);
+  assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'src/features/journey/JourneyScreens.jsx' }], commitSubjects: ['fix: correct day navigation'] }), ['بهبود کیفیت روزانه مسیر ۲۸', 'رفع اشکالات و بهبود پایداری اپ']);
   assert.deepEqual(generateReleaseNotes({ changedFiles: [{ status: 'M', path: 'tests/some-test.mjs' }], commitSubjects: ['fix: update test fixture'] }), []);
 });
 
 test('release metadata implementation files are not announced as product improvements', () => {
   assert.deepEqual(generateReleaseNotes({ changedFiles: [
     { status: 'M', path: 'src/shared/releaseMetadata.js' },
-    { status: 'M', path: 'src/shared/releaseAcknowledgement.js' },
   ] }), []);
+  assert.deepEqual(generateReleaseNotes({ changedFiles: [
+    { status: 'M', path: 'src/shared/releaseAcknowledgement.js' },
+  ] }), ['بهبود عملکرد رابط کاربری']);
 });
 
 test('internal-only releases produce no invented public notes', () => {

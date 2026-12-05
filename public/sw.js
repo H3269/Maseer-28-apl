@@ -2,10 +2,10 @@
  * User records are deliberately outside this service worker's cache boundary.
  * Only same-origin, app-owned public resources are cached.
  */
-const SHELL_CACHE = 'path28-public-shell-v2';
-const CONTENT_CACHE = 'path28-public-content-v2';
+const SHELL_CACHE = 'path28-public-shell-v5';
+const CONTENT_CACHE = 'path28-public-content-v5';
 const APP_SCOPE = new URL(self.registration.scope);
-const PREFETCH_KEY = 'path28-offline-prefetch-v2';
+const PREFETCH_KEY = 'path28-offline-prefetch-v5';
 const OFFLINE_ASSET_MANIFEST = 'offline-assets.json';
 
 function cacheNameForOfflinePath(relativePath) {
@@ -18,22 +18,20 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
     || !Array.isArray(index?.topics) || index.topics.length !== 34
     || !Array.isArray(libraryManifest?.books) || libraryManifest.books.length !== 5
     || typeof libraryManifest.revision !== 'string' || !libraryManifest.revision
-    || assetManifest?.schema !== 1 || typeof assetManifest.version !== 'string'
+    || assetManifest?.schema !== 2 || typeof assetManifest.version !== 'string'
     || !assetManifest.version || !Array.isArray(assetManifest.files) || !assetManifest.files.length) return null;
 
   const topicPaths = [];
   for (const topic of index.topics) {
-    if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')
-      || !/^overrides\/T\d{2}\.json$/.test(topic?.overridePath || '')) return null;
+    if (!/^topics\/T\d{2}\.json$/.test(topic?.basePath || '')) return null;
     topicPaths.push('content/runtime-v1/' + topic.basePath);
-    topicPaths.push('content/runtime-v1/' + topic.overridePath);
   }
-  if (topicPaths.length !== 68 || new Set(topicPaths).size !== 68) return null;
+  if (topicPaths.length !== 34 || new Set(topicPaths).size !== 34) return null;
 
   const bookPaths = [];
   const bookFiles = new Set();
   for (const book of libraryManifest.books) {
-    if (!/^content\/books\/[a-zA-Z0-9_-]+\.json$/.test(book?.file || '')
+    if (!/^content\/free-preview\/books\/book[1-5]\.json$/.test(book?.file || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.cover || '')
       || !/^assets\/covers\/[a-zA-Z0-9_./-]+\.(webp|png|jpg|jpeg)$/i.test(book?.libraryCover || '')) return null;
     if (bookFiles.has(book.file)) return null;
@@ -49,7 +47,7 @@ function getOfflineRequiredPaths(index, libraryManifest, assetManifest) {
     || !assetManifest.files.includes('content/library.seed.json')) return null;
 
   const requiredPaths = [...new Set([...assetManifest.files, ...topicPaths, ...bookPaths])];
-  return requiredPaths.length >= 73 ? requiredPaths : null;
+  return requiredPaths.length >= 50 ? requiredPaths : null;
 }
 
 function isInsideApp(url) {
@@ -149,7 +147,7 @@ async function performOfflinePrefetch() {
     const assetManifestResponse = await fetchWithTimeout(new Request(assetManifestUrl.href, { cache: 'reload' }));
     if (!assetManifestResponse.ok) { await notifyOfflineStatus('pending'); return; }
     const assetManifest = await assetManifestResponse.clone().json();
-    if (assetManifest?.schema !== 1 || !Array.isArray(assetManifest?.files)
+    if (assetManifest?.schema !== 2 || !Array.isArray(assetManifest?.files)
       || assetManifest.files.length < 1
       || assetManifest.files.some((path) => typeof path !== 'string' || !path
         || path.startsWith('/') || path.includes('..'))) { await notifyOfflineStatus('pending'); return; }
@@ -165,7 +163,7 @@ async function performOfflinePrefetch() {
     const paths = [...requiredPaths];
     const previousMarker = await cache.match(new URL(PREFETCH_KEY, APP_SCOPE).href);
     const previousState = previousMarker ? await previousMarker.json().catch(() => null) : null;
-    if (previousState?.schema === 2
+    if (previousState?.schema === 4
       && previousState?.contentVersion === index.content_version
       && previousState?.libraryRevision === manifest.revision
       && previousState?.assetManifestVersion === assetManifest.version) {
@@ -197,14 +195,14 @@ async function performOfflinePrefetch() {
       if (!await matchCacheSafely(targetCache, new URL(path, APP_SCOPE).href)) missingAfterWrite.push(path);
     }
     if (failedFiles === 0 && missingAfterWrite.length === 0
-      && requiredPaths.length >= 73) {
+      && requiredPaths.length >= 50) {
       try { await cache.put(new URL(PREFETCH_KEY, APP_SCOPE).href, new Response(JSON.stringify({
-        schema: 2,
+        schema: 4,
         completedAt: new Date().toISOString(),
         contentVersion: index.content_version,
         libraryRevision: manifest.revision,
         assetManifestVersion: assetManifest.version,
-        expectedTopicFiles: 68,
+        expectedTopicFiles: 34,
         requestedFiles: requiredPaths.length,
       }), { headers: { 'Content-Type': 'application/json' } })); }
       catch { await notifyOfflineStatus('pending'); return; }
@@ -300,22 +298,22 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => /^path28-public-(shell|content)-v1$/.test(name))
+    await Promise.all(names.filter((name) => /^path28-(?:public-(?:shell|content)|offline-prefetch)-v[1234]$/.test(name))
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
 
 async function isOfflineCacheComplete(state) {
-  if (state?.schema !== 2 || Number(state.requestedFiles) < 73
-    || Number(state.expectedTopicFiles) !== 68) return false;
+  if (state?.schema !== 4 || Number(state.requestedFiles) < 50
+    || Number(state.expectedTopicFiles) !== 34) return false;
   const shell = await openCacheSafely(SHELL_CACHE);
   const content = await openCacheSafely(CONTENT_CACHE);
   if (!shell || !content) return false;
   const manifestResponse = await matchCacheSafely(shell, new URL(OFFLINE_ASSET_MANIFEST, APP_SCOPE).href);
   if (!manifestResponse) return false;
   const assetManifest = await manifestResponse.json().catch(() => null);
-  if (assetManifest?.schema !== 1 || assetManifest.version !== state.assetManifestVersion
+  if (assetManifest?.schema !== 2 || assetManifest.version !== state.assetManifestVersion
     || !Array.isArray(assetManifest.files) || assetManifest.files.length < 1) return false;
 
   // Reconstruct the complete inventory from cached source manifests. This catches

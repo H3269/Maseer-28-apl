@@ -55,6 +55,21 @@ export function resolveDailyAssistantContext(dailyContext = null) {
       progressActionText: source.progressActionText || guidance.progressActionText,
       restExerciseText: source.restExerciseText || guidance.restExerciseText,
       restActionText: source.restActionText || guidance.restActionText,
+      // Evaluation and safety metadata must survive display adaptations.
+      // An adapted presentation object may omit these canonical fields.
+      closing: guidance.closing || source.closing || '',
+      success_criterion: guidance.success_criterion ?? guidance.successCriterion
+        ?? source.success_criterion ?? source.successCriterion ?? null,
+      successCriterion: guidance.successCriterion ?? guidance.success_criterion
+        ?? source.successCriterion ?? source.success_criterion ?? null,
+      reflection_prompt: guidance.reflection_prompt ?? guidance.reflectionQuestion
+        ?? source.reflection_prompt ?? source.reflectionQuestion ?? null,
+      reflectionQuestion: guidance.reflectionQuestion ?? guidance.reflection_prompt
+        ?? source.reflectionQuestion ?? source.reflection_prompt ?? null,
+      stop_conditions: guidance.stop_conditions ?? guidance.stopConditions
+        ?? source.stop_conditions ?? source.stopConditions ?? [],
+      when_to_seek_human_support: guidance.when_to_seek_human_support
+        ?? source.when_to_seek_human_support ?? source.whenToSeekHumanSupport ?? '',
     };
   } else if (visibleContent && guidance && !guidanceMatchesSource) {
     // Ignore stale/mismatched adaptation, but retain the verified canonical

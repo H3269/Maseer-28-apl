@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const basePath = process.env.PATH28_DEPLOY_BASE || '/Maseer28/';
-if (!/^\/[A-Za-z0-9/_-]*\/$/.test(basePath)) {
-  throw new Error('PATH28_DEPLOY_BASE must be a safe absolute path ending in /.');
+const basePath = process.env.VITE_BASE_PATH || process.env.PATH28_DEPLOY_BASE || './';
+if (basePath !== './' && basePath !== '/' && !/^\/[A-Za-z0-9/_-]*\/$/.test(basePath)) {
+  throw new Error('VITE_BASE_PATH must be ./, /, or a safe absolute path ending in /.');
 }
 
 function replaceExactlyOnce(filePath, pattern, replacer, label) {
@@ -33,8 +33,8 @@ replaceExactlyOnce(
 );
 replaceExactlyOnce(
   'vite.config.js',
-  /(\bbase\s*:\s*)['"][^'"]*['"]/,
-  (_match, prefix) => `${prefix}'${basePath}'`,
+  /(const basePath = )[^;]+;/,
+  (_match, prefix) => `${prefix}'${basePath}';`,
   'Vite base path'
 );
 
@@ -42,5 +42,5 @@ const journey = fs.readFileSync(path.join(root, 'src/features/journey/journeySto
 const vite = fs.readFileSync(path.join(root, 'vite.config.js'), 'utf8');
 if (!/\bTEST_MODE\s*:\s*false\b/.test(journey)) throw new Error('Production TEST_MODE validation failed.');
 if (!/\bTIME_LOCK_ENABLED\s*:\s*true\b/.test(journey)) throw new Error('Production time-lock validation failed.');
-if (!vite.includes(`base: '${basePath}'`)) throw new Error('Production Vite base-path validation failed.');
+if (!vite.includes(`const basePath = '${basePath}';`)) throw new Error('Production Vite base-path validation failed.');
 console.log(`Prepared production build: TEST_MODE=false, TIME_LOCK_ENABLED=true, base=${basePath}`);

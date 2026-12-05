@@ -21,7 +21,7 @@ function Cover({ book }) {
   );
 }
 
-export default function LibraryPage({ books, loading, error, onOpenBook, onBack }) {
+export default function LibraryPage({ books, loading, error, isBookAccessible, onUpgrade, onOpenBook, onBack }) {
   const progress = readProgress();
   return (
     <section className="card libraryShell" id="books">
@@ -34,6 +34,7 @@ export default function LibraryPage({ books, loading, error, onOpenBook, onBack 
       {books.length > 0 && <div className="libraryGrid">
         {books.map((book) => {
           const legacy = LEGACY_BOOK_META[Number(book.legacyId)] || {};
+          const accessible = typeof isBookAccessible === 'function' ? isBookAccessible(book) : true;
           const title = book.customTitle ? book.title : (legacy.title || book.title);
           const subtitle = book.customSubtitle ? book.subtitle : (legacy.subtitle || book.subtitle || '');
           const note = book.note || legacy.note || book.description || '';
@@ -48,7 +49,7 @@ export default function LibraryPage({ books, loading, error, onOpenBook, onBack 
               <h3>{title}</h3>
               <p>{subtitle}<br/>{note}</p>
               <div className="libraryProgress"><span style={{width:`${Math.max(0,Math.min(100,pct))}%`}} /></div>
-              <button className="m28IconAction libraryStartReadingAction" disabled={loading} onClick={() => onOpenBook(book)}><span className="m28ActionIcon"><AppIcon name="bookOpen" size={17} /></span><span className="m28ActionText">{loading ? 'در حال آماده‌سازی…' : r ? 'ادامه مطالعه' : 'شروع مطالعه'}</span></button>
+              <button className="m28IconAction libraryStartReadingAction" disabled={loading} onClick={() => accessible ? onOpenBook(book) : onUpgrade?.(book)}><span className="m28ActionIcon"><AppIcon name={accessible ? 'bookOpen' : 'lock'} size={17} /></span><span className="m28ActionText">{loading ? 'در حال آماده‌سازی…' : accessible ? (r ? 'ادامه مطالعه' : 'شروع مطالعه') : 'قفل است · ارتقای دسترسی'}</span></button>
             </div>
           </article>;
         })}

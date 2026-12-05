@@ -1,4 +1,3 @@
-import { mergeDailyTextOverrides } from './dailyTextOverrides.js';
 
 const EXPECTED_TOPIC_COUNT = 34;
 const EXPECTED_DAYS_PER_TOPIC = 28;
@@ -22,8 +21,15 @@ function assertTopicCategory(category, topicKey) {
 }
 
 function validateIndex(index) {
-  if (!index || index.schema_version !== '1.0.0' || !Array.isArray(index.topics)
-    || index.topics.length !== EXPECTED_TOPIC_COUNT) {
+  if (!index || index.schema_version !== '1.0.0' || index.access_policy_version !== 2
+    || index.free_percent !== 10 || index.free_days_per_topic !== 3
+    || !index.free_book_page_limits || typeof index.free_book_page_limits !== 'object'
+    || Object.keys(index.free_book_page_limits).sort().join(',') !== '1,2,3,4,5'
+    || !Object.values(index.free_book_page_limits).every((count) => Number.isInteger(count) && count >= 0)
+    || Object.values(index.free_book_page_limits).reduce((sum, count) => sum + count, 0) !== index.free_content_units - (EXPECTED_TOPIC_COUNT * index.free_days_per_topic)
+    || !Number.isInteger(index.free_content_units) || !Number.isInteger(index.total_content_units)
+    || index.free_content_units !== Math.ceil(index.total_content_units * index.free_percent / 100)
+    || !Array.isArray(index.topics) || index.topics.length !== EXPECTED_TOPIC_COUNT) {
     throw new Error('فهرست محتوای برنامه معتبر نیست.');
   }
   const keys = new Set();
@@ -32,7 +38,6 @@ function validateIndex(index) {
     if (!topic || typeof topic.key !== 'string' || !topic.key.trim()
       || typeof topic.topic_id !== 'string' || !/^T\d{2}$/.test(topic.topic_id)
       || !/^topics\/T\d{2}\.json$/.test(topic.basePath)
-      || !/^overrides\/T\d{2}\.json$/.test(topic.overridePath)
       || keys.has(topic.key) || ids.has(topic.topic_id)) {
       throw new Error('نگاشت موضوع‌ها در فهرست محتوای برنامه معتبر نیست.');
     }
@@ -104,15 +109,7 @@ export function createRuntimeContentRepository({
     const request = loadContentIndex().then(async (index) => {
       const topic = index.topics.find((item) => item.key === topicKey);
       if (!topic) throw new Error('محتوای موضوع انتخاب‌شده در فهرست موجود نیست.');
-      const [baseCategory, overlayCategory] = await Promise.all([
-        fetchJson(topic.basePath),
-        fetchJson(topic.overridePath),
-      ]);
-      const merged = mergeDailyTextOverrides(
-        { categories: { [topic.key]: baseCategory } },
-        { categories: { [topic.key]: overlayCategory } },
-      );
-      const category = merged?.categories?.[topic.key];
+      const category = await fetchJson(topic.basePath);
       assertTopicCategory(category, topic.key);
       return category;
     }).catch((error) => {

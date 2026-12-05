@@ -146,13 +146,14 @@ function calcMetrics(root, article, fontStep, targetVisible) {
 function lineClass(line) {
   const classes = ['readerFixedLine', line?.kind || 'blank'];
   if (line?.paraStart) classes.push('paraStart');
+  if (line?.justifyLine && !line?.paraEnd) classes.push('justifyLine');
   if (line?.paraEnd) classes.push('lineEnd');
   else if (line?.sentenceEnd || endsSentence(line?.text)) classes.push('sentenceEnd');
   else if (line?.lineContinue) classes.push('lineContinue');
   return classes.join(' ');
 }
 
-export default function Reader({ book, onClose, initialVersion = null, initialSourcePage = null, target = null, initialPage = null }) {
+export default function Reader({ book, onClose, initialVersion = null, initialSourcePage = null, target = null, initialPage = null, accessLimited = false, onAccessDenied = null }) {
   const [version, setVersion] = useState(initialVersion);
   const [layout, setLayout] = useState(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -226,13 +227,18 @@ export default function Reader({ book, onClose, initialVersion = null, initialSo
       READER_LAYOUT_CACHE.delete(cacheKey);
       READER_LAYOUT_CACHE.set(cacheKey, nextLayout);
     } else {
+      // Canvas text metrics can be a little narrower than Android WebView's
+      // final Persian glyph shaping. Reserve an additional 4% (at least 16px)
+      // so no line is packed right up against the rendered page's side gutters.
+      const viewportWidth = /bale/i.test(navigator.userAgent || '')
+        ? metrics.width * 0.94
+        : metrics.width;
+      const paginationWidth = Math.max(1, viewportWidth - Math.max(16, viewportWidth * 0.04));
       nextLayout = buildLegacyReaderLayout({
         book: version.content,
         bookId: book.legacyId || book.id,
         cover: book.coverDataUrl || book.coverUrl || '',
-        width: /bale/i.test(navigator.userAgent || '')
-          ? metrics.width * 0.94
-          : metrics.width,
+        width: paginationWidth,
         fontPx: metrics.fontPx,
         fontFamily: metrics.family,
       });
@@ -276,17 +282,33 @@ export default function Reader({ book, onClose, initialVersion = null, initialSo
   }, [version, settings.fontStep, target, initialSourcePage, initialPage, book]);
 
   useLayoutEffect(() => {
-  if (!version) return undefined;
+    if (!version) return undefined;
 
-  const frame = requestAnimationFrame(() => {
-    const anchor = preserveAnchorRef.current;
-    preserveAnchorRef.current = null;
+    let cancelled = false;
+    const frame = requestAnimationFrame(() => {
+      const buildAfterFonts = () => {
+        if (cancelled) return;
+        const anchor = preserveAnchorRef.current;
+        preserveAnchorRef.current = null;
+        rebuild(anchor);
+      };
 
-    rebuild(anchor);
-  });
+      // Android WebView can mount the reader before the Persian webfont is
+      // ready. Measuring with the fallback font creates lines that are wider
+      // than the final glyphs and clips the RTL text at the page's right edge.
+      const fontsReady = document.fonts?.ready;
+      if (fontsReady && typeof fontsReady.then === 'function') {
+        fontsReady.then(buildAfterFonts, buildAfterFonts);
+      } else {
+        buildAfterFonts();
+      }
+    });
 
-  return () => cancelAnimationFrame(frame);
-}, [version, settings.fontStep, rebuild]);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [version, settings.fontStep, rebuild]);
   useEffect(() => {
     const onResize = () => {
       clearTimeout(onResize.timer);
@@ -345,6 +367,10 @@ rebuild(preserveAnchorRef.current);
 
   const turnPage = useCallback((direction, targetPage) => {
     if (!layout) return;
+    if (accessLimited && direction === 'next' && pageIndex >= layout.pageCount - 1) {
+      onAccessDenied?.();
+      return;
+    }
     const destination = targetPage == null
       ? (direction === 'next' ? pageIndex + 1 : pageIndex - 1)
       : Math.max(0, Math.min(layout.pageCount - 1, Number(targetPage)));
@@ -423,7 +449,7 @@ rebuild(preserveAnchorRef.current);
       getReaderAnchor(destinationPage),
     );
     setPageIndex(destination);
-  }, [book, layout, pageIndex, playPageFlipSound]);
+  }, [accessLimited, book, layout, onAccessDenied, pageIndex, playPageFlipSound]);
 
   const next = useCallback(() => turnPage('next'), [turnPage]);
   const prev = useCallback(() => turnPage('prev'), [turnPage]);
@@ -628,7 +654,7 @@ function getReaderAnchor(page) {
         <button className="bookTocClose" onClick={() => setTocOpen(false)}><AppIcon name="x" size={17} /> بستن فهرست</button>
       </div>}
       <div className="readerBottombar">
-        <button className="readerPageArrow readerNextArrow" type="button" onClick={next} disabled={!layout || pageIndex >= total - 1} aria-label="صفحه بعد" title="صفحه بعد"><AppIcon name="chevronLeft" size={18} /></button>
+        <button className="readerPageArrow readerNextArrow" type="button" onClick={next} disabled={!layout || (pageIndex >= total - 1 && !accessLimited)} aria-label="صفحه بعد" title="صفحه بعد"><AppIcon name="chevronLeft" size={18} /></button>
         <button className="readerBottomIcon" onClick={() => setTocOpen((value) => !value)} aria-label="فهرست مطالب"><AppIcon name="list" size={17} /></button>
         <input id="readerPageRange" dir="rtl" style={{ direction: 'rtl' }} className="readerPageRange" type="range" min="1" max={Math.max(1, total)} value={Math.min(total, pageIndex + 1)} step="1" onChange={(e) => {
           const destination = Math.max(0, Math.min(total - 1, Number(e.target.value) - 1));

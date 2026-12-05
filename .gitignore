@@ -2,3 +2,7 @@ node_modules/
 dist/
 .vite/
 *.log
+
+# Owner-only activation signing keys must never enter version control
+*activation-private*.pem
+*activation-signing-private*.pem

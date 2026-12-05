@@ -194,8 +194,8 @@ test('T11 page assistant routes every exact day-specific question and rejects mi
 
 test('T11 uses the standard daily entry UI without owner-preview boxes or blocked controls', async () => {
   const ui = await readFile(new URL('../src/features/journey/JourneyScreens.jsx', import.meta.url), 'utf8');
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
-  assert.match(launcher, /getSharedDailyAssistantPromptGroups/);
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+  assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.match(launcher, /isTopicDailyPromptContext/);
   assert.match(launcher, /activeDailyTopicId/);
   assert.doesNotMatch(launcher, /!isT11DailyPromptContext && Boolean\(selectedPreparedQuestion/);
@@ -204,17 +204,17 @@ test('T11 uses the standard daily entry UI without owner-preview boxes or blocke
   assert.match(ui, /id="dailyEntryPanel"/);
   assert.doesNotMatch(ui, /getDailySafetyMode|isT11SafetyBlocked|dailySafetyStatus|skipDailyReviewBtn|پیش‌نمایش برای بازبینی مالک|مشاهده مشخصات کامل این روز برای بازبینی/u);
   assert.match(safety, /if \(isRepetitiveBehaviorTopicDay\(day\)\) return riskMode\(day\)/);
-  assert.match(launcher, /getSharedDailyAssistantPromptGroups\(dailyContext\?\.day, activeDailyTopicId\)/);
+  assert.match(launcher, /getDailyAssistantPromptGroups\(dailyContext\?\.day, activeDailyTopicId\)/);
   assert.doesNotMatch(launcher, /!isT11DailyPromptContext\s*&&\s*Boolean\(selectedPreparedQuestion/);
 });
 
 test('T11 assistant UI uses the shared prompt catalogue and keeps safety routing independent', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(launcher, /!isT11DailyPromptContext\s*&&\s*Boolean\(selectedPreparedQuestion/);
-  assert.match(launcher, /getSharedDailyAssistantPromptGroups/);
+  assert.match(launcher, /getDailyAssistantPromptGroups/);
   assert.match(launcher, /activeDailyTopicId/);
   assert.doesNotMatch(launcher, /(?:anxiety|fear|hatred|jealousy|grief|guilt|emotionalDependency|t09|t10|t11|t12|t13|t14)DailyAssistant(?:Prompts|Guides)/u);
   assert.match(launcher, /isT11DailyPromptContext/);
   assert.doesNotMatch(launcher, /t11DailyAssistantPrompts|t11DailyAssistantGuides/);
-  assert.match(launcher, /getSharedDailyAssistantPromptGroups\(dailyContext\?\.day, activeDailyTopicId\)/);
+  assert.match(launcher, /getDailyAssistantPromptGroups\(dailyContext\?\.day, activeDailyTopicId\)/);
 });

@@ -9,13 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="color-scheme" content="light" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="icon" href="./app-icon-192.png" />
-<link rel="preload" as="image" href="./assets/splash-logo.webp" type="image/webp" fetchpriority="high" />
+<link rel="icon" href="./Label.png" />
 <title>مسیر ۲۸ روزه بازسازی ذهن</title>
 <style>
-html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100%;min-height:100vh;min-height:100svh;margin:0;padding:0;}
+html,body{margin:0;min-height:100%;width:100%;background:transparent}#root{width:100%;min-height:100vh;min-height:100svh;margin:0;padding:0;background:transparent}
 </style>
-<script>window.__PATH28_SPLASH_DURATION_MS__ = Number(window.__PATH28_SPLASH_DURATION_MS__) || 950; document.documentElement.style.setProperty('--path28-splash-duration', window.__PATH28_SPLASH_DURATION_MS__ + 'ms');</script>
 </head>
 <body>
 <div id="root"></div>
@@ -34,7 +32,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
     panel.id = 'path28-boot-recovery';
     panel.dir = 'rtl';
     panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:28px;background:#F5F8FC;color:#17324D;font:16px/1.9 sans-serif;text-align:center';
-    panel.innerHTML = '<div style="max-width:420px"><div style="font-size:22px;font-weight:700;margin-bottom:12px">اتصال برنامه کامل نشده است</div><p style="margin:0 0 20px">به نظر می‌رسد تلگرام هنوز به اینترنت متصل نشده یا بارگذاری برنامه ناتمام مانده است. پس از وصل شدن پروکسی، بدون بستن مینی‌اپ می‌توانی دوباره تلاش کنی.</p><button id="path28-boot-retry" type="button" style="border:0;border-radius:12px;background:#167D8D;color:white;padding:12px 26px;font:inherit;font-weight:700">تلاش مجدد</button><p id="path28-boot-detail" style="font-size:12px;color:#627D98;margin-top:12px"></p></div>';
+    panel.innerHTML = '<div style="max-width:420px"><div style="font-size:22px;font-weight:700;margin-bottom:12px">اتصال برنامه کامل نشده است</div><p style="margin:0 0 20px">بارگذاری برنامه کامل نشده است. اتصال اینترنت و در دسترس بودن فایل‌های برنامه را بررسی کن و دوباره تلاش کن.</p><button id="path28-boot-retry" type="button" style="border:0;border-radius:12px;background:#167D8D;color:white;padding:12px 26px;font:inherit;font-weight:700">تلاش مجدد</button><p id="path28-boot-detail" style="font-size:12px;color:#627D98;margin-top:12px"></p></div>';
     document.body.appendChild(panel);
     const detail = panel.querySelector('#path28-boot-detail');
     if (reason) detail.textContent = 'بارگذاری اولیه کامل نشد.';
@@ -94,7 +92,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
       location.reload();
     } catch (_) {
       if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
-      if (detail) detail.textContent = 'اتصال یا فایل اصلی برنامه هنوز آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
+      if (detail) detail.textContent = 'اتصال یا فایل اصلی برنامه هنوز آماده نیست؛ کمی بعد دوباره تلاش کن.';
       probeRunning = false;
     }
   };
@@ -108,7 +106,7 @@ html,body{margin:0;min-height:100%;width:100%;background:#F5F8FC}#root{width:100
       await inspectModuleAvailability();
       if (detail) detail.textContent = 'اتصال برقرار است؛ برای بارگذاری دوباره، دکمه تلاش مجدد را بزن.';
     } catch (_) {
-      if (detail) detail.textContent = 'هنوز اتصال آماده نیست؛ پس از وصل شدن پروکسی دوباره تلاش کن.';
+      if (detail) detail.textContent = 'هنوز اتصال آماده نیست؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
     } finally {
       probeRunning = false;
       if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }

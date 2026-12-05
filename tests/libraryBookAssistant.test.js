@@ -11,7 +11,7 @@ const manifest = JSON.parse(await readFile(new URL('content/library.seed.json', 
 const books = await Promise.all(manifest.books.map(async (meta) => ({
   title: meta.title,
   legacyId: meta.legacyId,
-  content: JSON.parse(await readFile(new URL(meta.file, root), 'utf8')),
+  content: JSON.parse(await readFile(new URL('content/books/book' + meta.legacyId + '.json', root), 'utf8')),
 })));
 
 test('all five seeded books return grounded overviews with source page locators', () => {

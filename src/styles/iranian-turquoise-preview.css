@@ -1168,7 +1168,7 @@ body .bookReaderFull.theme-night .readerChapterLabel {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg,#E4F8F6 0%,#EAF1FA 100%) !important;
+  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
   color: #245A9A !important;
   border: 1px solid #CDE8E8 !important;
   border-radius: 14px !important;
@@ -1511,7 +1511,7 @@ html body .app .bottomNav button.active b { color: #173E62 !important; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg,#E4F8F6 0%,#EAF1FA 100%) !important;
+  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
   color: #245A9A !important;
   border: 1px solid #BFDDE5 !important;
   border-radius: 12px !important;
@@ -2619,4 +2619,15 @@ html body .app #books .libraryBook button.libraryStartReadingAction svg * {
   color: #245A9A;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Keep the document and WebView host surfaces transparent. The React
+   .appLoading element retains its own existing background and artwork. */
+html,
+body,
+#root,
+html:has(#root > .appLoading),
+body:has(#root > .appLoading),
+#root:has(> .appLoading) {
+  background: transparent !important;
 }

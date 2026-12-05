@@ -42,6 +42,21 @@ export function selectDailyExerciseGuidanceData({ guidanceData, data } = {}) {
     exercise: guidanceData.exercise || data?.exercise || data?.instructions || '',
     actionText: guidanceData.action || guidanceData.actionText || data?.actionText || data?.action || '',
     adaptation: guidanceData.adaptation || data?.adaptation || '',
+    // Keep canonical evaluation/safety metadata when the adapted display
+    // payload does not explicitly provide replacements.
+    closing: guidanceData.closing || data?.closing || '',
+    success_criterion: guidanceData.success_criterion ?? guidanceData.successCriterion
+      ?? data?.success_criterion ?? data?.successCriterion ?? null,
+    successCriterion: guidanceData.successCriterion ?? guidanceData.success_criterion
+      ?? data?.successCriterion ?? data?.success_criterion ?? null,
+    reflection_prompt: guidanceData.reflection_prompt ?? guidanceData.reflectionQuestion
+      ?? data?.reflection_prompt ?? data?.reflectionQuestion ?? null,
+    reflectionQuestion: guidanceData.reflectionQuestion ?? guidanceData.reflection_prompt
+      ?? data?.reflectionQuestion ?? data?.reflection_prompt ?? null,
+    stop_conditions: guidanceData.stop_conditions ?? guidanceData.stopConditions
+      ?? data?.stop_conditions ?? data?.stopConditions ?? [],
+    when_to_seek_human_support: guidanceData.when_to_seek_human_support
+      ?? data?.when_to_seek_human_support ?? data?.whenToSeekHumanSupport ?? '',
   };
 }
 

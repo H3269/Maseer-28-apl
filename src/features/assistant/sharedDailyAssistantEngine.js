@@ -1,4 +1,4 @@
-import SHARED_DAILY_ASSISTANT_EXAMPLES from './sharedDailyAssistantExamples.v1.json' with { type: 'json' };
+import SHARED_DAILY_ASSISTANT_EXAMPLES from './sharedDailyAssistantExamples.free.v1.json' with { type: 'json' };
 
 const TOPIC_NAMES = Object.freeze({
   T01: 'خشم',
@@ -116,6 +116,12 @@ export function getSharedDailyAssistantQuestion(topicId, message) {
   const text = String(message ?? '').trim();
   if (!text) return null;
   return questionsForTopic(topicId).find((question) => question.value === text) || null;
+}
+
+export function getSharedDailyAssistantQuestionById(topicId, questionId) {
+  const id = String(questionId ?? '').trim();
+  if (!/^q(?:0[1-9]|1[0-4])$/u.test(id)) return null;
+  return questionsForTopic(topicId).find((question) => question.id === id) || null;
 }
 
 export function getSharedDailyAssistantPromptGroups(day, topicId) {

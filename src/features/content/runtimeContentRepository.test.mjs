@@ -29,11 +29,10 @@ function makeFetch(files, calls = []) {
 function toFiles(artifacts) {
   const files = new Map([['index.json', artifacts.index]]);
   for (const [path, value] of artifacts.topicFiles) files.set(path, value);
-  for (const [path, value] of artifacts.overrideFiles) files.set(path, value);
   return files;
 }
 
-test('runtime repository loads and merges all topic shards with canonical parity', async () => {
+test('runtime repository loads only safe free previews for all 34 topics', async () => {
   const { content, overrides, artifacts } = await makeFixture();
   const calls = [];
   const repository = createRuntimeContentRepository({
@@ -42,6 +41,11 @@ test('runtime repository loads and merges all topic shards with canonical parity
   });
   const index = await repository.loadContentIndex();
   assert.equal(index.topics.length, 34);
+  assert.equal(index.access_policy_version, 2);
+  assert.equal(index.free_days_per_topic, 3);
+  assert.deepEqual(index.free_book_page_limits, { 1: 9, 2: 24, 3: 25, 4: 11, 5: 19 });
+  assert.equal(index.free_content_units, 190);
+  assert.equal(index.total_content_units, 1899);
   assert.equal(calls.filter((call) => call.path === 'index.json').length, 1);
 
   const keys = index.topics.map((topic) => topic.key);
@@ -52,10 +56,22 @@ test('runtime repository loads and merges all topic shards with canonical parity
   assert.deepEqual(Object.keys(first.categories).sort(), Object.keys(content.categories).sort());
   assert.deepEqual(second, first);
   const canonical = mergeDailyTextOverrides(content, overrides);
-  for (const key of keys) assert.deepEqual(first.categories[key], canonical.categories[key], key);
+  for (const topic of index.topics) {
+    const preview = first.categories[topic.key];
+    const full = canonical.categories[topic.key];
+    assert.equal(preview.days.length, 28);
+    for (let day = 0; day < 28; day += 1) {
+      if (day < 3) assert.deepEqual(preview.days[day], full.days[day]);
+      else {
+        assert.equal(preview.days[day].locked, true);
+        assert.equal(preview.days[day].id, full.days[day].id);
+        assert.equal(Object.hasOwn(preview.days[day], 'exercise'), false);
+      }
+    }
+  }
   assert.equal(calls.filter((call) => call.path === 'index.json').length, 1);
   assert.equal(calls.filter((call) => call.path.startsWith('topics/')).length, 34);
-  assert.equal(calls.filter((call) => call.path.startsWith('overrides/')).length, 34);
+  assert.equal(calls.filter((call) => call.path.startsWith('overrides/')).length, 0);
   assert.ok(calls.every((call) => call.options?.priority === 'high' || call.options?.priority === 'low'));
 });
 

@@ -1,4 +1,3 @@
-import { answerAngerDailyPreparedQuestion } from './angerDailyAssistantPrompts.js';
 import { buildSharedDailyAssistantAnswerFromDailyContent } from './sharedDailyAssistantEngine.js';
 
 /**
@@ -11,17 +10,21 @@ export function buildPreparedDailyAssistantAnswer({
   topicName,
   day,
   message,
+  relationshipSafetyResponse = '',
   dailyContent,
 } = {}) {
-  if (topicId === 'T01') {
-    return answerAngerDailyPreparedQuestion({ day, message, dailyContent });
-  }
-
+  const source = dailyContent && typeof dailyContent === 'object'
+    ? {
+      ...dailyContent,
+      relationship_safety_gate_restriction: dailyContent.relationship_safety_gate_restriction === true
+        || relationshipSafetyResponse === 'unsafe',
+    }
+    : dailyContent;
   return buildSharedDailyAssistantAnswerFromDailyContent({
     topicId,
     topicName,
     day,
     message,
-    dailyContent,
+    dailyContent: source,
   });
 }

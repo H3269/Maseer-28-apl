@@ -1,5 +1,9 @@
 export const RELEASE_ACKNOWLEDGEMENT_KEY = 'maseer28_release_ack_v1';
 
+export function shouldAllowPreviewReleaseAnnouncements({ testMode = false, androidBuild = false } = {}) {
+  return Boolean(testMode || androidBuild);
+}
+
 export function getReleaseAnnouncementId(metadata, { allowPreview = false } = {}) {
   const allowedChannel = metadata?.channel === 'production'
     || (allowPreview && metadata?.channel === 'preview');
@@ -10,7 +14,7 @@ export function getReleaseAnnouncementId(metadata, { allowPreview = false } = {}
     || !/^[a-f0-9]{40}$/i.test(metadata.sourceCommit)
     || !Array.isArray(metadata.releaseNotes)
     || metadata.releaseNotes.length < 1
-    || metadata.releaseNotes.length > 8
+    || metadata.releaseNotes.length > 11
     || metadata.releaseNotes.some((note) => typeof note !== 'string' || !note.trim() || note.length > 220)) {
     return null;
   }

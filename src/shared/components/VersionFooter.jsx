@@ -28,8 +28,9 @@ export default function VersionFooter() {
   if (!metadata) return null;
 
   const version = toPersianDigits(metadata.version);
-  const isPreview = metadata.channel === 'preview';
-  const date = isPreview ? '' : formatPublishedAtFa(metadata.publishedAt);
+  const isPublished = metadata.channel === 'production';
+  const dateValue = isPublished ? metadata.publishedAt : metadata.buildAt;
+  const date = dateValue ? formatPublishedAtFa(dateValue) : '';
 
   return (
     <aside className="releaseFooter" dir="rtl" aria-label="اطلاعات نسخه برنامه">
@@ -37,9 +38,10 @@ export default function VersionFooter() {
         className="releaseFooterVersion"
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '32px', width: '100%' }}
       >
-        {isPreview
-          ? <span>نسخه آزمایشی {version}</span>
-          : <><span className="releaseFooterVersionNumber">نسخه {version}</span><span className="releaseFooterDate">{date}</span></>}
+        <>
+          <span className="releaseFooterVersionNumber">نسخه {version}</span>
+          {date && <span className="releaseFooterDate">{date}</span>}
+        </>
       </div>
       <span className="releaseFooterOwner">کلیه حقوق مادی و معنوی این اثر متعلق به مرکز هیپنوتراپی شفا است.</span>
     </aside>

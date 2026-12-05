@@ -53,6 +53,8 @@ test('T31 keeps explicit subtype/context distinction independently of approval m
   assert.equal(getDailySafetyMode({ ...day, risk_level: 'high' }), 'caution');
   assert.equal(getDailySafetyMode({ ...day, risk_level: 'moderate' }), 'caution');
   assert.equal(getDailySafetyMode({ ...day, risk_level: 'urgent_support_required' }), 'blocked');
+  assert.equal(getDailySafetyMode({ ...day, id: 'legacy-day-6', topic_id: 'T31-D06', subtopic_ids: ['T31-S02'], control_context: null }), 'caution',
+    'canonical day identifiers stored in topic_id must not bypass conservative T31 handling');
 });
 
 test('all 952 daily units remain addressable by safety classification without approval metadata', async () => {

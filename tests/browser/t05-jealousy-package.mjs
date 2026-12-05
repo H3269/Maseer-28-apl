@@ -8,13 +8,12 @@ const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173';
 const canonicalPathContent = JSON.parse(await readFile(new URL('../../public/content/path-content.json', import.meta.url), 'utf8'));
 const dailyTextOverrides = JSON.parse(await readFile(new URL('../../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
 const previewBaseURL = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
-const servedOverrideResponse = await fetch(new URL('content/daily-text-overrides.v1.json', previewBaseURL));
-assert.equal(servedOverrideResponse.status, 200, 'the production preview must serve the daily text override asset');
-assert.deepEqual(
-  await servedOverrideResponse.json(),
-  dailyTextOverrides,
-  'the production preview daily text override asset must match the checked-in browser fixture',
-);
+const runtimeIndexResponse = await fetch(new URL('content/runtime-v1/index.json', previewBaseURL));
+assert.equal(runtimeIndexResponse.status, 200, 'the production preview must serve the runtime topic index');
+assert.equal((await runtimeIndexResponse.json()).topics.length, 34);
+const privateOverrideResponse = await fetch(new URL('content/daily-text-overrides.v1.json', previewBaseURL));
+assert.equal(privateOverrideResponse.headers.get('content-type')?.includes('application/json'), false,
+  'private daily override JSON must not be exposed in the public build');
 const browser = await chromium.launch({ headless: true });
 
 const journey = {

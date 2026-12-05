@@ -6,6 +6,7 @@ import {
   canRenderReleaseAnnouncement,
   getReleaseAnnouncementId,
   shouldShowReleaseAnnouncement,
+  shouldAllowPreviewReleaseAnnouncements,
 } from '../src/shared/releaseAcknowledgement.js';
 
 const firstRelease = {
@@ -23,6 +24,12 @@ function memoryStorage(initial = {}) {
     setItem(key, value) { values.set(key, String(value)); },
   };
 }
+
+test('Android preview announcements remain enabled when live access rules disable test mode', () => {
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: true, androidBuild: false }), true);
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: false, androidBuild: true }), true);
+  assert.equal(shouldAllowPreviewReleaseAnnouncements({ testMode: false, androidBuild: false }), false);
+});
 
 test('only a production release with a commit identity and user-facing notes can open the announcement', () => {
   assert.equal(shouldShowReleaseAnnouncement(firstRelease, memoryStorage()), true);
@@ -83,4 +90,39 @@ test('release notice waits for the copyright gate and appears only on the first 
   assert.equal(canRenderReleaseAnnouncement({
     metadata: null, copyrightOpen: false, validation: null, screen: 'dashboard',
   }), false);
+});
+
+
+test('release announcement uses predefined user-facing notes and copyright-muted text color', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const modal = await readFile(new URL('../src/shared/components/ReleaseNotesModal.jsx', import.meta.url), 'utf8');
+  assert.match(modal, /<ul className="releaseNotesList">/);
+  assert.match(modal, /metadata\.releaseNotes\.map\(\(note, index\) => <li className="muted"/);
+  assert.doesNotMatch(modal, /DEFAULT_RELEASE_NOTES|بهبود تجربه کاربری و خوانایی بخش‌های برنامه/);
+});
+
+
+test('all eleven approved release-note headings fit the release announcement contract', () => {
+  const elevenNotes = {
+    ...firstRelease,
+    releaseNotes: [
+      'بهبود عملکرد رابط کاربری',
+      'بهبود کیفیت روزانه مسیر ۲۸',
+      'کتاب جدید منتشر شد',
+      'به‌روزرسانی محتوای کتابخانه',
+      'ارتقای امنیت و حفاظت از اطلاعات کاربران',
+      'بهبود عملکرد دستیار راهنما',
+      'بهبود کیفیت محتوای آموزشی و راهنمایی‌ها',
+      'بهبود سرعت و عملکرد اپ',
+      'بهبود دسترسی آفلاین برنامه',
+      'رفع اشکالات و بهبود پایداری اپ',
+      'بهبود عملکرد برنامه',
+    ],
+  };
+  assert.ok(getReleaseAnnouncementId(elevenNotes),
+    'all eleven approved headings must be eligible for display');
+  assert.equal(getReleaseAnnouncementId({
+    ...elevenNotes,
+    releaseNotes: [...elevenNotes.releaseNotes, 'عنوان خارج از فهرست'],
+  }), null, 'the announcement must reject more than eleven headings');
 });

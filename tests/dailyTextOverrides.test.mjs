@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverrides.js';
 import { getDailySafetyMode } from '../src/features/content/dailySafety.js';
+import { buildSharedDailyAssistantAnswerFromDailyContent } from '../src/features/assistant/sharedDailyAssistantEngine.js';
 
 const readJson = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 
@@ -130,11 +131,13 @@ test('T03 fear overrides all ten runtime text fields uniquely across all 28 days
   assert.deepEqual(actual.map(day => day.id), original.map(day => day.id), 'canonical IDs remain unchanged');
 });
 
-test('T03 daily override fetch uses a fresh cache key', async () => {
+test('T03 daily content is served through runtime topic shards, not legacy override fetches', async () => {
  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
- assert.ok(app.includes('content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}'));
- assert.match(app, /DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples'/);
- assert.match(app, /cache: 'no-cache', priority: 'low'/);
+ const repository = await readFile(new URL('../src/features/content/runtimeContentRepository.js', import.meta.url), 'utf8');
+ assert.equal(app.includes('content/daily-text-overrides.v1.json'), false);
+ assert.doesNotMatch(app, /DAILY_TEXT_OVERRIDES_CACHE_VERSION/);
+ assert.ok(app.includes('runtimeRepository.loadTopicContent(topicKey)'));
+ assert.doesNotMatch(repository, /overridePath|dailyTextOverrides/);
 });
 
 
@@ -218,4 +221,56 @@ test('safety metadata overlays survive runtime merging for every topic, includin
   assert.equal(day.when_to_seek_human_support, 'از متخصص یا فرد امن کمک بگیر.');
   assert.equal(day.control_context, 'self_control_need');
   assert.equal(getDailySafetyMode(day), 'caution');
+});
+
+
+test('T01 day-one assistant success guidance uses metadata aligned with the overlaid exercise', async () => {
+  const [base, overrides] = await Promise.all([
+    readJson('../public/content/path-content.json'),
+    readJson('../public/content/daily-text-overrides.v1.json'),
+  ]);
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const day = merged.categories['خشم'].days[0];
+  const answer = buildSharedDailyAssistantAnswerFromDailyContent({
+    topicId: 'T01',
+    topicName: 'خشم',
+    day: 1,
+    message: 'از کجا بفهمم درست انجامش داده‌ام؟',
+    dailyContent: day,
+  });
+
+  assert.ok(day.exercise.includes('چهار مورد را جدا بنویس'));
+  assert.ok(day.success_criterion.includes('چهار جزء خواسته‌شده'));
+  assert.ok(answer.includes(day.exercise), 'success answer must anchor evaluation to the exact overlaid exercise');
+  assert.ok(answer.includes(day.success_criterion), 'success answer must use the matching criterion');
+  assert.ok(answer.includes(day.reflection_prompt), 'success answer must use the matching reflection prompt');
+});
+
+test('changing an exercise invalidates inherited success and reflection metadata unless replaced', () => {
+  const base = {
+    categories: {
+      'موضوع آزمایشی': {
+        days: [{
+          id: 'موضوع آزمایشی-01',
+          day: 1,
+          topic_id: 'T34',
+          exercise: 'تمرین قدیمی',
+          success_criterion: 'معیار تمرین قدیمی',
+          reflection_prompt: 'بازتاب تمرین قدیمی',
+        }],
+      },
+    },
+  };
+  const overrides = {
+    categories: {
+      'موضوع آزمایشی': {
+        days: [{ day: 1, exercise: 'تمرین جدید' }],
+      },
+    },
+  };
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const day = merged.categories['موضوع آزمایشی'].days[0];
+  assert.equal(day.exercise, 'تمرین جدید');
+  assert.equal(day.success_criterion, null, 'old success criterion must not leak onto a changed exercise');
+  assert.equal(day.reflection_prompt, null, 'old reflection prompt must not leak onto a changed exercise');
 });

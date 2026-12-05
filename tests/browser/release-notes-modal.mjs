@@ -12,7 +12,7 @@ let metadata = {
   channel: 'production',
   publishedAt: '2026-11-29T10:00:00.000Z',
   sourceCommit: 'a'.repeat(40),
-  releaseNotes: ['بهبود نمایش تغییرات نسخه جدید', 'اصلاح خوانایی پیام‌های اطلاع‌رسانی'],
+  releaseNotes: ['بهبود عملکرد رابط کاربری', 'بهبود سرعت و عملکرد اپ'],
 };
 
 async function installMetadataRoute(page) {
@@ -47,8 +47,11 @@ try {
   await modal.waitFor({ state: 'visible' });
   assert.equal(await modal.getAttribute('aria-modal'), 'true');
   assert.ok(await modal.getByRole('heading', { name: 'تغییرات نسخه جدید مسیر ۲۸' }).isVisible());
-  assert.ok(await modal.getByText('بهبود نمایش تغییرات نسخه جدید').isVisible());
-  assert.ok(await modal.getByText('اصلاح خوانایی پیام‌های اطلاع‌رسانی').isVisible());
+  for (const note of metadata.releaseNotes) {
+    assert.ok(await modal.getByText(note, { exact: true }).isVisible(), `approved release note must be visible: ${note}`);
+  }
+  assert.equal(await modal.getByText('به‌روزرسانی رابط کاربری').count(), 0,
+    'obsolete fixed release copy must not replace the approved metadata titles');
 
   // The acknowledgement control must use the same shared icon/divider and
   // primary-button styling as the rest of the app.
@@ -93,12 +96,13 @@ try {
     ...metadata,
     version: '9.8.8',
     sourceCommit: 'b'.repeat(40),
-    releaseNotes: ['نسخه تازه با تغییرات جدید'],
+    releaseNotes: ['بهبود کیفیت محتوای آموزشی و راهنمایی‌ها'],
   };
   await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
   await firstRunPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible());
+  assert.ok(await firstRunPage.locator('#releaseNotesModal').getByText(metadata.releaseNotes[0], { exact: true }).isVisible());
+  assert.equal(await firstRunPage.locator('#releaseNotesModal').getByText('به‌روزرسانی رابط کاربری').count(), 0);
 
   // Existing users who already accepted the copyright notice must see the
   // announcement on their dashboard immediately after the published version loads.
@@ -139,8 +143,10 @@ try {
   await returningPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await returningPage.locator('#dashboard').waitFor({ state: 'visible' });
   await returningPage.locator('#releaseNotesModal').waitFor({ state: 'visible' });
-  assert.ok(await returningPage.locator('#releaseNotesModal').getByText('نسخه تازه با تغییرات جدید').isVisible(),
-    'returning users must see the latest release notice on the dashboard');
+  for (const note of metadata.releaseNotes) {
+    assert.ok(await returningPage.locator('#releaseNotesModal').getByText(note, { exact: true }).isVisible(),
+      'returning users must see the approved release notes on the dashboard');
+  }
 
   // Exercise the real version.json emitted by the Pages build, not a mocked
   // preview payload. Each deployment must carry its own commit-based identity.
@@ -158,18 +164,43 @@ try {
   await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
   await firstRunPage.locator('#home').waitFor({ state: 'visible' });
   const previewModal = firstRunPage.locator('#releaseNotesModal');
-  await previewModal.waitFor({ state: 'visible' });
-  assert.ok(await previewModal.getByText('پیش‌نمایش نسخه آزمایشی').isVisible());
-  assert.ok(await previewModal.getByText(previewMetadata.releaseNotes[0]).isVisible(),
-    'the actual preview release notes must appear automatically on the V1 test deployment');
-
-  await previewModal.getByRole('button', { name: 'متوجه شدم' }).click();
-  await previewModal.waitFor({ state: 'hidden' });
-  await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
-  await firstRunPage.locator('#home').waitFor({ state: 'visible' });
-  await firstRunPage.waitForTimeout(400);
-  assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
-    'an acknowledged preview build must not be announced again on the same device');
+  const approvedTitles = new Set([
+    'بهبود عملکرد رابط کاربری',
+    'بهبود کیفیت روزانه مسیر ۲۸',
+    'کتاب جدید منتشر شد',
+    'به‌روزرسانی محتوای کتابخانه',
+    'ارتقای امنیت و حفاظت از اطلاعات کاربران',
+    'بهبود عملکرد دستیار راهنما',
+    'بهبود کیفیت محتوای آموزشی و راهنمایی‌ها',
+    'بهبود سرعت و عملکرد اپ',
+    'بهبود دسترسی آفلاین برنامه',
+    'رفع اشکالات و بهبود پایداری اپ',
+    'بهبود عملکرد برنامه',
+  ]);
+  assert.ok(Array.isArray(previewMetadata.releaseNotes));
+  assert.ok(previewMetadata.releaseNotes.length <= 11);
+  for (const note of previewMetadata.releaseNotes) {
+    assert.ok(approvedTitles.has(note), `preview metadata contains an unapproved release title: ${note}`);
+  }
+  if (previewMetadata.releaseNotes.length > 0) {
+    await previewModal.waitFor({ state: 'visible' });
+    assert.ok(await previewModal.getByText('پیش‌نمایش نسخه آزمایشی').isVisible());
+    for (const note of previewMetadata.releaseNotes) {
+      assert.ok(await previewModal.getByText(note, { exact: true }).isVisible(),
+        `the preview must display the actual approved change category: ${note}`);
+    }
+    await previewModal.getByRole('button', { name: 'متوجه شدم' }).click();
+    await previewModal.waitFor({ state: 'hidden' });
+    await firstRunPage.reload({ waitUntil: 'domcontentloaded' });
+    await firstRunPage.locator('#home').waitFor({ state: 'visible' });
+    await firstRunPage.waitForTimeout(400);
+    assert.equal(await firstRunPage.locator('#releaseNotesModal').count(), 0,
+      'an acknowledged preview build must not be announced again on the same device');
+  } else {
+    await firstRunPage.waitForTimeout(400);
+    assert.equal(await previewModal.count(), 0,
+      'a release with no user-facing changes must not invent a generic announcement');
+  }
 
   assert.deepEqual(errors, [], 'release announcement flow must not produce browser errors');
   console.log('PASS: first-run copyright-before-release sequence, returning-user production announcement, acknowledgement, next-release repeat, and automatic V1 preview announcement');

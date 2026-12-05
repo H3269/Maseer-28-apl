@@ -1,0 +1,151 @@
+/* Android review fixes: compact controls, safe-area reader dock and RTL overflow. */
+.offlineReadyNotice { margin: 4px auto 8px; padding: 4px 10px; max-width: 720px; color: #176b43; font-size: 11px; text-align: center; }
+.appBottomDock .accessUpgradeShortcut { display: none !important; }
+.app .contactActions { display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; }
+.app .contactActions > button, .app .contactActions > a { box-sizing: border-box; min-width: 0; min-height: 42px; flex: 1 1 0; padding: 8px 9px; white-space: nowrap; word-break: keep-all; overflow-wrap: normal; font-size: 12px; line-height: 1.25; }
+.app .contactActions > button svg, .app .contactActions > a svg { flex: 0 0 auto; }
+#bookReader .bookPage { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; margin-inline: auto; overflow-x: hidden; overflow-wrap: anywhere; }
+#bookReader .bookPage > *, #bookReader .bookPage p, #bookReader .bookPage .readerFixedLine { box-sizing: border-box; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+#bookReader .readerTableScroll { max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+#bookReader .readerTableScroll table { max-width: none; }
+#bookReader .readerBottombar { position: relative; z-index: 40; flex: 0 0 auto; margin-bottom: env(safe-area-inset-bottom, 0px); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+#bookReader.bookReaderFull, .bookReaderFull { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.accessUpgradeSteps { margin: 10px 0 16px; padding-inline-start: 24px; line-height: 1.9; }
+.accessUpgradeSteps li { margin: 5px 0; }
+.accessUpgradeSms { display: inline-flex; align-items: center; justify-content: center; margin: 0 0 14px; padding: 10px 14px; text-decoration: none; white-space: normal; }
+.releaseFooterStatus { font-size: 11px; color: var(--muted, #627D98); }
+@media (max-width: 380px) { .app .contactActions > button, .app .contactActions > a { padding-inline: 5px; font-size: 11px; } #bookReader .readerBottombar { gap: 4px; } }
+
+/* Keep the daily-lock dialog visually consistent in Android WebView.
+   The source dialog styling is shared with the Telegram build; these scoped
+   rules only stabilize mobile viewport sizing and prevent clipped content. */
+.app .validationModal {
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px;
+}
+.app .validationCard {
+  box-sizing: border-box;
+  width: min(100%, 480px);
+  max-width: 480px;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+
+/* Android: the daily lock is a distinct, readable countdown panel. */
+#validationModal .dailyLockCountdown {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 16px 0 18px;
+  padding: 16px 12px 14px;
+  border: 1px solid #d7e5df;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #f7fbf8 0%, #edf5f0 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 18px rgba(20,86,79,.08);
+  text-align: center;
+}
+#validationModal .dailyLockCountdownTitle {
+  margin: 0 0 12px !important;
+  color: #355b52;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.8;
+}
+#validationModal .dailyLockCountdownValues {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(7px, 2.8vw, 14px);
+  direction: ltr;
+}
+#validationModal .dailyLockCountdownUnit {
+  display: flex;
+  min-width: 42px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+#validationModal .dailyLockCountdownValue {
+  color: #14564f;
+  font-size: clamp(27px, 7.5vw, 34px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+#validationModal .dailyLockCountdownSeparator {
+  padding-top: 1px;
+  color: #c29a3d;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1;
+}
+#validationModal .dailyLockCountdownUnit small {
+  color: #647a72;
+  font-size: 10px;
+  line-height: 1.4;
+}
+#validationModal .dailyLockCountdown.isReady {
+  border-color: #b7d8c6;
+  background: linear-gradient(145deg, #f2faf4 0%, #e4f3e8 100%);
+}
+#validationModal .dailyLockCountdown.isReady .dailyLockCountdownValue {
+  color: #176b43;
+}
+#validationModal .dailyLockCountdownUnavailable {
+  color: #755a27;
+  background: #fbf7ed;
+  border-color: #eadfbd;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+/* Keep a deliberate safe inset on both sides of every fixed reader line.
+   The paginator below also reserves extra width for this Android-only inset. */
+#bookReader .readerFixedLine {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-right: clamp(28px, 7vw, 56px) !important;
+  padding-left: clamp(28px, 7vw, 56px) !important;
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: clip !important;
+}
+#bookReader .readerFixedLine.body,
+#bookReader .readerFixedLine.list {
+  direction: rtl !important;
+  unicode-bidi: plaintext !important;
+  text-align: right !important;
+  text-align-last: right !important;
+}
+
+#bookReader .readerFixedLine.body.justifyLine{text-align:justify!important;text-align-last:justify!important}
+#bookReader .readerFixedLine.body.lineEnd,#bookReader .readerFixedLine.body:not(.justifyLine){text-align:right!important;text-align-last:right!important}
+
+/* Android reader: keep the complete bottom navigation dock above system navigation.
+   The reader is fixed to the viewport; border-box prevents safe-area padding from
+   extending its rendered height beyond the viewport in Android WebView. */
+#bookReader.bookReaderFull {
+  box-sizing: border-box !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 28px) !important;
+  overflow: hidden !important;
+}
+#bookReader.bookReaderFull .readerBottombar {
+  box-sizing: border-box !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 10px !important;
+  flex: 0 0 auto !important;
+}
+/* Safe-area correction validated by reader-android-safe-area regression coverage. */

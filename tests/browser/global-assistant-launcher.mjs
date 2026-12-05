@@ -81,6 +81,57 @@ try {
   const launcher = page.getByRole('button', { name: 'باز کردن دستیار مسیر۲۸' });
   await launcher.waitFor({ state: 'visible' });
   assert.equal(await launcher.isVisible(), true, 'global assistant launcher must appear on the dashboard');
+  assert.equal(await launcher.evaluate((element) => element.classList.contains('globalAssistantLauncherDraggable')), true,
+    'the real draggable assistant component must be mounted; a static lazy-load placeholder is not acceptable');
+  const beforeDrag = await launcher.boundingBox();
+  assert.ok(beforeDrag, 'assistant launcher must have a measurable position before dragging');
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2, beforeDrag.y + beforeDrag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2 + 72, beforeDrag.y + beforeDrag.height / 2 + 48, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    return element?.style.left && element?.style.top;
+  });
+  const afterDrag = await launcher.boundingBox();
+  assert.ok(afterDrag && Math.abs(afterDrag.x - beforeDrag.x) >= 30 && Math.abs(afterDrag.y - beforeDrag.y) >= 20,
+    'assistant launcher must respond to drag immediately without first tapping it');
+
+  // Android WebView emits both touch PointerEvents and TouchEvents. Keep the
+  // touch stream authoritative for touch input so pointercancel cannot strand
+  // the drag with mismatched pointer IDs.
+  const beforeTouchDrag = await launcher.boundingBox();
+  await page.evaluate(({ x, y }) => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    const touch = (clientX, clientY) => ({ clientX, clientY });
+    const dispatchTouch = (type, changedTouch) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'changedTouches', { value: [changedTouch] });
+      element.dispatchEvent(event);
+    };
+    element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerId: 17, pointerType: 'touch', isPrimary: true,
+      button: 0, clientX: x, clientY: y,
+    }));
+    dispatchTouch('touchstart', touch(x, y));
+    dispatchTouch('touchmove', touch(x + 54, y + 36));
+    dispatchTouch('touchend', touch(x + 54, y + 36));
+    // Consume the click synthesized by a completed touch drag; it must not open the dialog.
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }, {
+    x: beforeTouchDrag.x + beforeTouchDrag.width / 2,
+    y: beforeTouchDrag.y + beforeTouchDrag.height / 2,
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector('.globalAssistantLauncher');
+    return element?.style.left && element?.style.top;
+  });
+  const afterTouchDrag = await launcher.boundingBox();
+  assert.ok(afterTouchDrag
+    && Math.abs(afterTouchDrag.x - beforeTouchDrag.x) >= 25
+    && Math.abs(afterTouchDrag.y - beforeTouchDrag.y) >= 15,
+  'assistant launcher must remain draggable when Android emits both pointer and touch events');
+
   await launcher.click();
   let dialog = page.getByRole('dialog', { name: 'دستیار راهنمای مسیر ۲۸' });
   await dialog.waitFor({ state: 'visible' });
@@ -154,7 +205,7 @@ try {
   await angerPromptDialog.locator('[data-prompt-option]').first().click();
   await dialog.getByRole('button', { name: 'ارسال' }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.globalAssistantDialog .assistantMessage')]
-    .some((node) => /در روز 1|در روز ۱/u.test(node.innerText)
+    .some((node) => /روز 1|روز ۱/u.test(node.innerText)
       && !/آره عزیزم|موضوع: خشم|دستیار هوشمند مسیر ۲۸|جمع‌بندی امروز/u.test(node.innerText)));
   assert.equal(await page.locator('#ownerApprovalPending').count(), 0,
     'the app must not display an internal specialist-approval status');

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SmartSelect from '../../shared/components/SmartSelect.jsx';
 import AppIcon from '../../shared/components/AppIcon.jsx';
+import { cleanDailyCopy, contextualDailyAction } from '../content/dailyContentPresentation.js';
 import { preserveDailyGuidanceSourceIdentity } from '../assistant/dailyGuidanceSourceIdentity.js';
 import { buttonLabel } from '../../shared/buttonLabel.jsx';
 import { getJourneyProgressCounts } from './progress.js';
 import { copyTextToClipboard, fa, formatDate, normalizeDigits } from '../../shared/utils.js';
-import { burdenScoreFromAnswers, evaluatePqhtEligibility, getTrustedNowMs, safeText, validDailyAnswer, validName, validPathDuration, validPersianText, validPhone } from './journeyStore.js';
+import { burdenScoreFromAnswers, evaluatePqhtEligibility, getTrustedNowMs, nextCalendarMidnightMs, safeText, validDailyAnswer, validName, validPathDuration, validPersianText, validPhone } from './journeyStore.js';
 import { exportArchivesZip, triggerBlobDownload } from './archiveExport.js';
 import { selectCanonicalDailyRecord, selectDailyContentCategory } from '../content/dailyContentSelector.js';
 import { getCanonicalTopicIdForCategory } from './relationshipSafetyGate.js';
@@ -198,23 +199,6 @@ function fillProblem(text, problem) {
   return String(text).replaceAll('«موضوع»', `«${problem || 'موضوع انتخاب‌شده'}»`);
 }
 
-function cleanDailyCopy(value, categoryName = '') {
-  let text = String(value || '');
-  if (categoryName) text = text.replace(/\{\s*(?:cat|category|problem)\s*\}/gi, categoryName);
-  // Internal authoring/program labels must never be visible in the daily exercise.
-  text = text
-    .replace(/نسخه\s+(?:سبک|سبک‌تر|کم‌فشار|کم فشار)(?:\s+و\s+کم‌فشار)?\s+برای\s+[^\s،؛.]+/giu, '')
-    .replace(/تمرکز\s+امروز\s*:\s*[^\n؛.]+/giu, '')
-    .replace(/اقدام\s+اختصاصی\s+امروز\s*:\s*/giu, '')
-    .replace(/روش\s+اختصاصی\s+این\s+مسئله\s*:\s*[^\n]+/giu, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/\s+([،؛.!؟])/g, '$1')
-    .replace(/([،؛.!؟])(?=\S)/g, '$1 ')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-  return text;
-}
-
 export function splitDayContent(d, problem, previousRecord, history = {}) {
   const categoryName = String(problem || '').trim() || 'موضوع انتخاب‌شده';
   const dayNo = Math.min(28, Math.max(1, Number(d?.day) || 1));
@@ -235,24 +219,20 @@ export function splitDayContent(d, problem, previousRecord, history = {}) {
   const previousDifficult = Boolean(previousRecord && (previousRecord.feedback === 'worse' || previousRecord.feedback === 'hard' || Number(previousRecord.score) >= 8));
   const sustainedImprovement = positiveStreak >= 2;
   let exercise = cleanDailyCopy(exerciseSource, categoryName);
-  const contextualAction = (value) => {
-    const text = cleanDailyCopy(String(value || ''), categoryName);
-    return text && !text.includes(categoryName) ? `برای مسئله «${categoryName}»، ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
-  };
-  let action = contextualAction(d?.actionText);
+  let action = contextualDailyAction(d?.actionText, categoryName);
   let adaptation = '';
   if (difficultStreak >= 2 || worseningStreak >= 2) {
     exercise = cleanDailyCopy(d.restExerciseText || d.lightExerciseText || exercise, categoryName);
-    action = contextualAction(d.restActionText || d.lightActionText || action);
+    action = contextualDailyAction(d.restActionText || d.lightActionText || action, categoryName);
     adaptation = 'در چند روز اخیر انجام تمرین دشوار بوده یا وضعیت سخت‌تر شده است؛ امروز فقط همین گام سبک را انجام بده. لازم نیست وارد موقعیت دشوار شوی. اگر همین گام هم فشار زیادی ایجاد می‌کند، متوقف شو و از حمایت مناسب کمک بگیر.';
   } else if (previousDifficult) {
     exercise = cleanDailyCopy(d.lightExerciseText || exercise, categoryName);
-    action = contextualAction(d.lightActionText || action);
+    action = contextualDailyAction(d.lightActionText || action, categoryName);
     adaptation = 'با توجه به نتیجه روز گذشته، امروز فقط بخش ساده‌تر را انجام بده. لازم نیست موقعیت دشوار را تجربه کنی؛ اگر فشار بیشتر شد، مکث کن یا تمرین را متوقف کن.';
   } else if (sustainedImprovement) {
     // Keep the day-specific exercise unchanged; progression belongs in the
     // dedicated action field so the displayed exercise remains source-faithful.
-    action = contextualAction(d.progressActionText || action);
+    action = contextualDailyAction(d.progressActionText || action, categoryName);
     adaptation = 'بهبود در چند روز اخیر دیده می‌شود؛ گام بعدی کمی متفاوت است، اما انجام آن اختیاری است و باید در محدوده امن و قابل‌تحمل بماند.';
   } else if (previousRecord?.feedback === 'same') {
     adaptation = 'تغییر محسوسی ثبت نشده است؛ امروز فشار را افزایش نده. به‌جای تکرار، یک مانع مشخص را بررسی کن.';
@@ -531,7 +511,8 @@ export function Archive({ journey, content, onLoadTopic, onDeleteArchive, onBack
       setExportMessage('ساخت یا تحویل فایل آرشیو انجام نشد؛ ممکن است مرورگر از Canvas یا دانلود فایل پشتیبانی نکند. داده‌های اصلی تغییری نکرده‌اند.');
     } finally { setExportBusy(false); }
   }
-  const list = journey.archive || [];
+  // Keep legacy test-only incomplete archive entries untouched but out of the live archive.
+  const list = (journey.archive || []).filter((item) => item?.completed?.length === 28 && Boolean(item?.final));
   const selectedArchive = selected == null ? null : list[selected];
   function confirmDelete(index) {
     // Run the synchronous storage transaction from the confirmation action.
@@ -544,7 +525,7 @@ export function Archive({ journey, content, onLoadTopic, onDeleteArchive, onBack
   }
   return <section className="card" id="archive"><div><span className="badge">آرشیو مسیرها</span><h2>مسیرهای قبلی</h2></div><p className="muted">هر بار که مسیر تازه‌ای شروع شود، پرونده مسیر قبلی اینجا نگهداری می‌شود. حداکثر ۲۰ مسیر نگهداری می‌شود؛ برای ساخت فضای تازه باید آرشیوهای مشخص را خودت انتخاب و جداگانه حذف کنی. هیچ آرشیوی خودکار پاک نمی‌شود.</p>
     {journey.archiveRecoveryRequired !== undefined && journey.archiveRecoveryRequired !== null && <div className="feedback" role="alert"><b>بازیابی آرشیو لازم است</b><p>ساختار یک آرشیو قدیمی قابل‌خواندن نیست. داده خام آن برای جلوگیری از حذف حفظ شده است؛ از بخش پشتیبانی نسخه پشتیبان JSON بگیر و تا بررسی/بازیابی، مسیر تازه نساز.</p></div>}
-    <div id="archiveList" className={selectedArchive ? 'hidden' : ''}><div className="archiveExportControl"><button className="secondary" type="button" disabled={exportBusy || list.length === 0} onClick={handleExportArchives}><AppIcon name="fileText" size={17} /> {exportBusy ? 'در حال ساخت ZIP و PDF…' : 'دریافت خروجی ZIP و PDF آرشیوها'}</button>{list.length === 0 && <p className="muted">هنوز هیچ مسیر بایگانی‌شده‌ای وجود ندارد؛ پس از ثبت حداقل یک مسیر قبلی، دریافت فایل فعال می‌شود. مسیر جاری در این خروجی قرار نمی‌گیرد.</p>}{exportMessage && <p className="contactHelp" role="status" aria-live="polite">{exportMessage}</p>}<p className="muted">هر مسیر آرشیوشده به یک PDF تصویری در فایل ZIP تبدیل می‌شود؛ متن PDF قابل جست‌وجو یا انتخاب مستقیم نیست.</p></div>{!list.length ? <div className="muted">هنوز مسیر قبلی در آرشیو وجود ندارد.</div> : list.map((a, i) => { const p = a.profileData || {}, progress = getJourneyProgressCounts(a); return <div className="answerItem" key={`${a.pathId || 'archive'}-${i}`}><b>مسیر {fa(i + 1)} · {p.problem || 'بدون عنوان'}</b><p>تمرین‌های انجام‌شده: {fa(progress.completedExercises)}/۲۸ · روز ثبت‌شده: {fa(progress.recordedDays)}/۲۸ · بدون اجرا: {fa(progress.skippedDays)} · امتیاز شروع: {a.assessmentData?.score == null ? '-' : `${fa(a.assessmentData.score)}/۱۰`} · امتیاز پایان: {a.final?.score == null ? '-' : `${fa(a.final.score)}/۱۰`}<br/>تاریخ شروع: {formatDate(a.startedAt)}<br/>تاریخ بایگانی: {formatDate(a.archivedAt)}</p><button className="secondary" onClick={() => { setSelected(i); setDeleteCandidate(null); window.scrollTo({ top: 0, behavior: 'auto' }); }}><AppIcon name="eye" size={17} /> مشاهده جزئیات مسیر</button>{deleteCandidate === i ? <div className="feedback" role="group" aria-label={`تأیید حذف آرشیو ${i + 1}`}><b>حذف دائمی این آرشیو؟</b><p className="muted">پاسخ‌ها، ارزیابی‌ها و گزارش این مسیر از ذخیره محلی برنامه حذف می‌شوند. این کار قابل بازگشت نیست.</p><button className="primary" onClick={() => confirmDelete(i)}>بله، حذف شود</button><button className="secondary" onClick={() => setDeleteCandidate(null)}>انصراف</button></div> : <button className="secondary" onClick={() => setDeleteCandidate(i)}><AppIcon name="eraser" size={17} /> حذف این آرشیو</button>}</div>; })}</div><div id="archiveDetail" className={selectedArchive ? '' : 'hidden'}>{selectedArchive && <ArchiveDetail archive={selectedArchive} content={content} onLoadTopic={onLoadTopic} onClose={() => setSelected(null)} />}</div><button className="primary" disabled={journey.archiveRecoveryRequired !== undefined && journey.archiveRecoveryRequired !== null} onClick={onNew}>{buttonLabel('شروع مسیر تازه')}</button><button className="secondary" onClick={onBack}>{buttonLabel('بازگشت')}</button></section>;
+    <div id="archiveList" className={selectedArchive ? 'hidden' : ''}><div className="archiveExportControl"><button className="secondary" type="button" disabled={exportBusy || list.length === 0} onClick={handleExportArchives}><AppIcon name="fileText" size={17} /> {exportBusy ? 'در حال ساخت ZIP و PDF…' : 'دریافت خروجی ZIP و PDF آرشیوها'}</button>{list.length === 0 && <p className="muted">هنوز هیچ مسیر بایگانی‌شده‌ای وجود ندارد؛ پس از ثبت حداقل یک مسیر قبلی، دریافت فایل فعال می‌شود. مسیر جاری در این خروجی قرار نمی‌گیرد.</p>}{exportMessage && <p className="contactHelp" role="status" aria-live="polite">{exportMessage}</p>}<p className="muted">هر مسیر آرشیوشده به یک PDF تصویری در فایل ZIP تبدیل می‌شود؛ متن PDF قابل جست‌وجو یا انتخاب مستقیم نیست.</p></div>{!list.length ? <div className="muted">هنوز مسیر قبلی در آرشیو وجود ندارد.</div> : list.map((a, i) => { const archiveIndex = (journey.archive || []).indexOf(a), p = a.profileData || {}, progress = getJourneyProgressCounts(a); return <div className="answerItem" key={`${a.pathId || 'archive'}-${i}`}><b>مسیر {fa(i + 1)} · {p.problem || 'بدون عنوان'}</b><p>تمرین‌های انجام‌شده: {fa(progress.completedExercises)}/۲۸ · روز ثبت‌شده: {fa(progress.recordedDays)}/۲۸ · بدون اجرا: {fa(progress.skippedDays)} · امتیاز شروع: {a.assessmentData?.score == null ? '-' : `${fa(a.assessmentData.score)}/۱۰`} · امتیاز پایان: {a.final?.score == null ? '-' : `${fa(a.final.score)}/۱۰`}<br/>تاریخ شروع: {formatDate(a.startedAt)}<br/>تاریخ بایگانی: {formatDate(a.archivedAt)}</p><button className="secondary" onClick={() => { setSelected(i); setDeleteCandidate(null); window.scrollTo({ top: 0, behavior: 'auto' }); }}><AppIcon name="eye" size={17} /> مشاهده جزئیات مسیر</button>{deleteCandidate === i ? <div className="feedback" role="group" aria-label={`تأیید حذف آرشیو ${i + 1}`}><b>حذف دائمی این آرشیو؟</b><p className="muted">پاسخ‌ها، ارزیابی‌ها و گزارش این مسیر از ذخیره محلی برنامه حذف می‌شوند. این کار قابل بازگشت نیست.</p><button className="primary" onClick={() => confirmDelete(archiveIndex)}>بله، حذف شود</button><button className="secondary" onClick={() => setDeleteCandidate(null)}>انصراف</button></div> : <button className="secondary" onClick={() => setDeleteCandidate(i)}><AppIcon name="eraser" size={17} /> حذف این آرشیو</button>}</div>; })}</div><div id="archiveDetail" className={selectedArchive ? '' : 'hidden'}>{selectedArchive && <ArchiveDetail archive={selectedArchive} content={content} onLoadTopic={onLoadTopic} onClose={() => setSelected(null)} />}</div><button className="primary" disabled={journey.archiveRecoveryRequired !== undefined && journey.archiveRecoveryRequired !== null} onClick={onNew}>{buttonLabel('شروع مسیر تازه')}</button><button className="secondary" onClick={onBack}>{buttonLabel('بازگشت')}</button></section>;
 }
 
 function ArchiveDetail({ archive, content, onLoadTopic, onClose }) {
@@ -600,39 +581,10 @@ export function Footer() {
 }
 
 export function CopyrightModal({ onAccept }) { return <div className="copyrightModal" id="copyrightModal"><div className="copyrightCard"><div className="copyrightIcon"><AppIcon name="lock" size={24} /></div><h2>احترام به حقوق اثر</h2><p className="muted">محتوای کتاب‌ها، تمرین‌ها و مطالب آموزشی این برنامه متعلق به مرکز هیپنوتراپی شفا و صاحب اثر است و استفاده از آن برای کاربر مجاز برنامه در نظر گرفته شده است.</p><p className="muted">کپی، انتشار، بازنشر، فروش، ارسال برای دیگران یا استفاده تجاری از محتوای کتاب‌ها و مطالب برنامه بدون اجازه صاحب اثر مجاز نیست.</p><p className="muted">طبق قانون جبران و احترام به حقوق صاحب اثر؛ جهت استفاده قانونی از اپلیکیشن مسیر ۲۸، لطفاً از طریق راه‌های ارتباطی مرکز هیپنوتراپی شفا اقدام نمایید.</p><p className="muted">ارسال کد M28 به شماره ۰۹۱۹۰۸۸۹۰۶۲</p><p className="muted">ارسال کد M28 به آدرس تلگرام</p><p className="muted"><a href="http://t.me/Hypnotherapy_admin" target="_blank" rel="noopener noreferrer">http://t.me/Hypnotherapy_admin</a></p><button className="primary" onClick={onAccept}>{buttonLabel('متوجه شدم و ورود به مسیر را ادامه می‌دهم')}</button></div></div>; }
-function nextTehranMidnightMs(nowMs) {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Tehran',
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const partsToValues = (ms) => Object.fromEntries(
-    formatter.formatToParts(new Date(ms)).map(({ type, value }) => [type, Number(value)])
-  );
-  const today = partsToValues(nowMs);
-  const nextUtcMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
-  const targetParts = partsToValues(nextUtcMidnight);
-  const targetAsUtc = Date.UTC(
-    targetParts.year,
-    targetParts.month - 1,
-    targetParts.day,
-    targetParts.hour,
-    targetParts.minute,
-    targetParts.second
-  );
-  const tehranOffsetMs = targetAsUtc - nextUtcMidnight;
-  return nextUtcMidnight - tehranOffsetMs;
-}
-
 function DailyLockCountdown() {
   const [remaining, setRemaining] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let intervalId = null;
@@ -640,7 +592,19 @@ function DailyLockCountdown() {
 
     async function startCountdown() {
       const trustedNowMs = await getTrustedNowMs();
-      if (!active || !Number.isFinite(trustedNowMs)) return;
+      if (!active) return;
+      if (!Number.isFinite(trustedNowMs)) {
+        setUnavailable(true);
+        return;
+      }
+
+      // Capture the next Tehran midnight once. Recomputing the target every
+      // second would silently roll the timer into another 24-hour cycle.
+      const unlockAtMs = nextCalendarMidnightMs(trustedNowMs, 'Asia/Tehran');
+      if (!Number.isFinite(unlockAtMs)) {
+        setUnavailable(true);
+        return;
+      }
 
       const hasMonotonicClock = typeof performance !== 'undefined' && typeof performance.now === 'function';
       const startClock = hasMonotonicClock ? performance.now() : Date.now();
@@ -649,27 +613,28 @@ function DailyLockCountdown() {
         const currentClock = hasMonotonicClock ? performance.now() : Date.now();
         const elapsed = Math.max(0, currentClock - startClock);
         const nowMs = trustedNowMs + elapsed;
-        const remainingMs = nextTehranMidnightMs(nowMs) - nowMs;
-
-        if (remainingMs <= 0) {
-          setRemaining(null);
-          if (intervalId !== null) window.clearInterval(intervalId);
-          return;
-        }
-
+        const remainingMs = Math.max(0, unlockAtMs - nowMs);
         const totalSeconds = Math.ceil(remainingMs / 1000);
+
         setRemaining({
           seconds: totalSeconds % 60,
           minutes: Math.floor(totalSeconds / 60) % 60,
           hours: Math.floor(totalSeconds / 3600),
         });
+
+        if (remainingMs <= 0) {
+          setReady(true);
+          if (intervalId !== null) window.clearInterval(intervalId);
+        }
       };
 
       update();
-      if (active) intervalId = window.setInterval(update, 1000);
+      if (active && unlockAtMs > trustedNowMs) intervalId = window.setInterval(update, 1000);
     }
 
-    startCountdown().catch(() => setRemaining(null));
+    startCountdown().catch(() => {
+      if (active) setUnavailable(true);
+    });
 
     return () => {
       active = false;
@@ -677,11 +642,18 @@ function DailyLockCountdown() {
     };
   }, []);
 
+  if (unavailable) {
+    return (
+      <div className="dailyLockCountdown dailyLockCountdownUnavailable" role="status">
+        ساعت دستگاه برای محاسبه زمان بازشدن قابل تأیید نیست. تنظیم تاریخ و ساعت را بررسی کن.
+      </div>
+    );
+  }
   if (!remaining) return null;
 
   return (
-    <div className="dailyLockCountdown" role="timer" aria-label="زمان باقی‌مانده تا باز شدن مرحله بعدی">
-      <p className="muted dailyLockCountdownTitle">زمان باقی‌مانده تا باز شدن مرحله بعدی</p>
+    <div className={`dailyLockCountdown${ready ? ' isReady' : ''}`} role="timer" aria-live="polite" aria-label="زمان باقی‌مانده تا باز شدن مرحله بعدی">
+      <p className="dailyLockCountdownTitle">{ready ? 'زمان باز شدن مرحله بعدی فرا رسیده است' : 'زمان باقی‌مانده تا باز شدن مرحله بعدی'}</p>
       <div className="dailyLockCountdownValues" dir="ltr">
         <div className="dailyLockCountdownUnit"><span className="dailyLockCountdownValue">{fa(String(remaining.hours).padStart(2, '0'))}</span><small>ساعت</small></div>
         <span className="dailyLockCountdownSeparator" aria-hidden="true">:</span>

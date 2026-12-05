@@ -26,7 +26,23 @@ const TOPICS = Object.freeze([
 const mergedContentPromise = Promise.all([
   readFile(new URL('../public/content/path-content.json', import.meta.url), 'utf8').then(JSON.parse),
   readFile(new URL('../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8').then(JSON.parse),
-]).then(([base, overrides]) => mergeDailyTextOverrides(base, overrides));
+  readFile(new URL('../public/assistant/knowledge/topics.v1.json', import.meta.url), 'utf8').then(JSON.parse),
+  readFile(new URL('../src/features/assistant/sharedDailyAssistantExamples.v1.json', import.meta.url), 'utf8').then(JSON.parse),
+]).then(([base, overrides, registry, catalog]) => {
+  const merged = mergeDailyTextOverrides(base, overrides);
+  const topicNames = new Map((registry.topics || []).map((topic) => [topic.topic_id, topic.name]));
+  const examples = new Map((catalog.records || []).map((record) => [record.topicId + ':' + record.day, record]));
+  for (const [topicId, topicName] of topicNames) {
+    const days = merged.categories?.[topicName]?.days;
+    if (!Array.isArray(days)) continue;
+    merged.categories[topicName].days = days.map((day) => {
+      const record = examples.get(topicId + ':' + day.day);
+      if (!record || record.exerciseSource !== day.exercise || record.actionSource !== day.actionText) return day;
+      return { ...day, exerciseExample: record.exerciseExample, actionExample: record.actionExample };
+    });
+  }
+  return merged;
+});
 
 test('all fourteen topics share one fixed 14-question catalogue and five groups for every day', () => {
   for (const [topicId] of TOPICS) {

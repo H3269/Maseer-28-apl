@@ -14,11 +14,11 @@ function fixture() {
   fs.writeFileSync(path.join(root, 'src/features/journey/journeyStore.js'),
     'export const APP_CONFIG = { TEST_MODE: true, TIME_LOCK_ENABLED: false };\n');
   fs.writeFileSync(path.join(root, 'vite.config.js'),
-    "export default { base: '/Maseer28-V1/' };\n");
+    "const basePath = process.env.VITE_BASE_PATH || './';\nexport default { base: basePath };\n");
   return root;
 }
 
-test('production preparation disables test mode, enables daily lock and sets deployment base', () => {
+test('production preparation disables test mode, enables daily lock and sets portable deployment base', () => {
   const root = fixture();
   try {
     const output = execFileSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
@@ -26,7 +26,7 @@ test('production preparation disables test mode, enables daily lock and sets dep
     const vite = fs.readFileSync(path.join(root, 'vite.config.js'), 'utf8');
     assert.match(journey, /TEST_MODE: false/);
     assert.match(journey, /TIME_LOCK_ENABLED: true/);
-    assert.match(vite, /base: '\/Maseer28\/'/);
+    assert.match(vite, /const basePath = '\.\/'/);
     assert.match(output, /Prepared production build/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

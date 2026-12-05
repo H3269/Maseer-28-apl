@@ -10,8 +10,11 @@ export const COPYRIGHT_KEY = 'maseer28_copyright_v60';
 export const CLOCK_GUARD_KEY = 'maseer28_trusted_clock_guard_v2';
 export const START_GUARD_KEY = 'maseer28_start_guard_v2';
 
-// A short in-memory anchor avoids repeated server-time round trips while a user
-// opens a day and submits its result. Elapsed time uses performance.now(), not device clock.
+// Android APKs use live release rules; browser regression builds retain test behavior.
+const IS_ANDROID_BUILD = import.meta.env?.VITE_ANDROID_BUILD === 'true';
+
+// A short in-memory anchor avoids repeated time-source round trips while a user
+// opens a day and submits its result. Elapsed time uses performance.now().
 const TRUSTED_TIME_CACHE_MS = 120000;
 let trustedTimeAnchor = null;
 
@@ -22,6 +25,58 @@ export const APP_CONFIG = {
   // timezone cannot unlock the next day early.
   TIME_ZONE: 'Asia/Tehran',
 };
+
+// Keep the browser test defaults explicit; Android builds switch to live rules.
+if (IS_ANDROID_BUILD) {
+  APP_CONFIG.TEST_MODE = false;
+  APP_CONFIG.TIME_LOCK_ENABLED = true;
+}
+
+export function resolveAndroidOfflineTimeMs(localNowMs, lastTrustedMs = 0) {
+  const localMs = Number(localNowMs);
+  const lastMs = Number(lastTrustedMs || 0);
+  if (!Number.isFinite(localMs) || localMs <= 0) return null;
+  if (Number.isFinite(lastMs) && lastMs > 0
+    && localMs + SERVER_CLOCK_BACKWARD_TOLERANCE_MS < lastMs) return null;
+  return Math.max(localMs, Number.isFinite(lastMs) && lastMs > 0 ? lastMs : 0);
+}
+
+export function nextCalendarMidnightMs(nowMs, timeZone = APP_CONFIG.TIME_ZONE) {
+  const timestamp = Number(nowMs);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    const partsToValues = (ms) => Object.fromEntries(
+      formatter.formatToParts(new Date(ms)).map(({ type, value }) => [type, Number(value)])
+    );
+    const today = partsToValues(timestamp);
+    const nextUtcMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
+    const targetParts = partsToValues(nextUtcMidnight);
+    const targetAsUtc = Date.UTC(
+      targetParts.year,
+      targetParts.month - 1,
+      targetParts.day,
+      targetParts.hour,
+      targetParts.minute,
+      targetParts.second
+    );
+    const timeZoneOffsetMs = targetAsUtc - nextUtcMidnight;
+    return nextUtcMidnight - timeZoneOffsetMs;
+  } catch {
+    return null;
+  }
+}
 
 export function defaultJourneyState() {
   return {
@@ -723,9 +778,11 @@ async function fetchServerDateMs(method = 'HEAD') {
 }
 
 /**
- * Returns time supplied by the same web server that serves the app.
- * Device Date/Time and timezone are never used as the authority.
- * A new day stays locked if a trusted server time cannot be obtained.
+ * Prefer the web server's Date header. The standalone Android build can fall
+ * back to the device's absolute clock so daily access works without a network.
+ * The stored high-water mark detects rollback, but forward clock tampering
+ * cannot be detected while permanently offline; timezone conversion remains
+ * fixed to Asia/Tehran and never depends on the device's selected timezone.
  */
 export async function getTrustedNowMs() {
   if (APP_CONFIG.TEST_MODE || !APP_CONFIG.TIME_LOCK_ENABLED) return Date.now();
@@ -754,10 +811,19 @@ export async function getTrustedNowMs() {
     try { serverMs = await fetchServerDateMs('GET'); }
     catch { serverMs = null; }
   }
-  if (!Number.isFinite(serverMs)) return null;
-
   const guard = readJsonStorage(CLOCK_GUARD_KEY);
   const lastServerMs = Number(guard?.serverMs || 0);
+  if (!Number.isFinite(serverMs)) {
+    // The standalone Android app must keep its daily schedule usable offline.
+    // In that mode the device clock is the only available source; the persisted
+    // high-water mark detects clock rollback, but cannot detect a clock moved forward.
+    if (!IS_ANDROID_BUILD) return null;
+    serverMs = resolveAndroidOfflineTimeMs(Date.now(), lastServerMs);
+    if (!Number.isFinite(serverMs)) return null;
+    writeJsonStorage(CLOCK_GUARD_KEY, { serverMs });
+    if (typeof performance !== 'undefined') trustedTimeAnchor = { serverMs, performanceMs: performance.now() };
+    return serverMs;
+  }
   if (Number.isFinite(lastServerMs) && lastServerMs > 0) {
     // A server/proxy moving backwards materially is suspicious. Small clock
     // corrections are tolerated while keeping the local trusted clock monotonic.
@@ -768,6 +834,31 @@ export async function getTrustedNowMs() {
   writeJsonStorage(CLOCK_GUARD_KEY, { serverMs });
   if (typeof performance !== 'undefined') trustedTimeAnchor = { serverMs, performanceMs: performance.now() };
   return serverMs;
+}
+
+// First-day access is a narrow onboarding recovery path; all later days still require trusted server time.
+export function canOpenPendingFirstDay(state, day) {
+  return state?.timeLockPendingVerification === true
+    && Number(day) === 1
+    && nextRequiredDay(state) === 1
+    && !(state.completed || []).includes(1);
+}
+
+export function reconcilePendingTimeLock(state, trustedNowMs) {
+  const nowMs = Number(trustedNowMs);
+  if (!state?.timeLockPendingVerification || !state.pathId
+    || !Number.isFinite(nowMs) || nowMs <= 0) return null;
+  const startedAt = new Date(nowMs).toISOString();
+  const daily = { ...(state.daily || {}) };
+  if ((state.completed || []).includes(1) && daily[1]) {
+    daily[1] = { ...daily[1], updatedAt: startedAt };
+  }
+  return {
+    ...state,
+    startedAt,
+    daily,
+    timeLockPendingVerification: false,
+  };
 }
 
 export function recordTrustedStart(pathId, serverMs) {

@@ -8,13 +8,8 @@ import './styles/soft-motion.css';
 import './styles/page-identity-icons.css';
 import './styles/copyright-modal-typography.css';
 import './styles/release-notes-modal.css';
-
-// Apply layout compatibility rules only inside Bale's Android WebView.
-// Telegram and ordinary browsers keep their existing DOM classes and styles.
-if (typeof navigator !== 'undefined' && /bale/i.test(navigator.userAgent || '')) {
-  document.documentElement.classList.add('bale-webview');
-  document.body.classList.add('bale-webview');
-}
+import './styles/access-upgrade.css';
+import './styles/android-review-fixes.css';
 
 const appRoot = document.getElementById('root');
 installPersianDigitDisplay(appRoot);

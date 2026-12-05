@@ -1,0 +1,159 @@
+name: Issue Manual Android Activation Code
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: "Installation ID (64 hexadecimal characters)"
+        required: true
+        type: string
+      content_public_key:
+        description: "Device content public key (Base64URL-encoded RSA-2048 SPKI)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  issue-code:
+    runs-on: ubuntu-latest
+    env:
+      ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
+      PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+    steps:
+      - name: Checkout selected Android work branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+
+      - name: Validate operator inputs
+        id: validate
+        env:
+          TARGET_ID: ${{ inputs.target_id }}
+          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { createPublicKey } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
+
+          const targetId = String(process.env.TARGET_ID || '').trim();
+          const encodedKey = String(process.env.CONTENT_PUBLIC_KEY || '').trim();
+
+          if (!/^[a-fA-F0-9]{64}$/.test(targetId)) {
+            throw new Error('installation_id_must_be_exactly_64_hexadecimal_characters');
+          }
+          if (!/^[A-Za-z0-9_-]{350,450}$/.test(encodedKey)) {
+            throw new Error('device_public_key_must_be_base64url_encoded_spki');
+          }
+
+          let devicePublicKey;
+          try {
+            devicePublicKey = createPublicKey({
+              key: Buffer.from(encodedKey, 'base64url'),
+              format: 'der',
+              type: 'spki',
+            });
+          } catch {
+            throw new Error('device_public_key_is_not_valid_base64url_spki');
+          }
+          if (
+            devicePublicKey.asymmetricKeyType !== 'rsa' ||
+            devicePublicKey.asymmetricKeyDetails?.modulusLength !== 2048
+          ) {
+            throw new Error('device_public_key_must_be_rsa_2048');
+          }
+
+          appendFileSync(process.env.GITHUB_OUTPUT, 'valid=true\n');
+          NODE
+
+      - name: Generate installation-bound permanent activation code
+        if: steps.validate.outputs.valid == 'true'
+        env:
+          TARGET_ID: ${{ inputs.target_id }}
+          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ] || [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
+            echo "Required activation Actions secrets or repository variable are missing."
+            exit 1
+          fi
+
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createPrivateKey, createPublicKey } from 'node:crypto';
+
+          const raw = String(process.env.ACTIVATION_PRIVATE_KEY_PEM || '').trim();
+          const pem = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/^["']|["']$/g, '');
+          let privateKey;
+          try {
+            privateKey = createPrivateKey(pem);
+          } catch {
+            throw new Error('activation_private_key_secret_is_not_valid_pkcs8_pem');
+          }
+          if (privateKey.asymmetricKeyType !== 'ed25519') {
+            throw new Error('activation_private_key_must_be_ed25519');
+          }
+
+          const expectedPublic = String(process.env.VITE_ACTIVATION_PUBLIC_KEY || '').trim();
+          const actualPublic = createPublicKey(privateKey)
+            .export({ format: 'der', type: 'spki' })
+            .subarray(-32)
+            .toString('base64url');
+          if (!expectedPublic || actualPublic !== expectedPublic) {
+            throw new Error('activation_private_key_does_not_match_repository_public_key');
+          }
+
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/activation-private.pem', pem, { mode: 0o600 });
+          NODE
+
+          chmod 600 "$RUNNER_TEMP/activation-private.pem"
+          trap 'rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"' EXIT
+
+          node scripts/issue-activation-code.mjs \
+            --private-key="$RUNNER_TEMP/activation-private.pem" \
+            --target-id="$TARGET_ID" \
+            --content-public-key="$CONTENT_PUBLIC_KEY" \
+            > "$RUNNER_TEMP/activation-code.txt"
+
+          ACTIVATION_CODE="$(cat "$RUNNER_TEMP/activation-code.txt")"
+          if [ -z "$ACTIVATION_CODE" ]; then
+            echo "Activation-code generator returned an empty result."
+            exit 1
+          fi
+          echo "::add-mask::$ACTIVATION_CODE"
+
+          mkdir -p delivery
+          cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
+          printf '%s\n' \
+            'This activation code is permanently bound to the installation ID submitted in the workflow form.' \
+            'The code contains the wrapped offline content key for the submitted device public key.' \
+            'Send the code manually only to the same user after independently confirming payment.' \
+            > delivery/README.txt
+
+          {
+            echo "## Activation code generated"
+            echo ""
+            echo "- Installation ID: validated (not repeated here)"
+            echo "- Device public key: validated as RSA-2048 SPKI"
+            echo "- Access expiry: none (permanent)"
+            echo "- Delivery: download the one-day artifact and send the code manually after payment confirmation"
+            echo ""
+            echo "The activation code is intentionally not printed in workflow logs or this summary."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload short-lived activation code artifact
+        if: steps.validate.outputs.valid == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: path28-activation-code-${{ github.run_id }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 1

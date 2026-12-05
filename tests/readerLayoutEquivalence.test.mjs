@@ -8,6 +8,19 @@ const engineSource = await readSource(new URL('../src/features/library/readerEng
 assert.match(engineSource, /const \{ blockTexts, nextTexts, previousTexts \} = buildNeighbourTextIndex\(blocks\)/);
 
 const bookFiles = [1, 2, 3, 4, 5].map((id) => new URL(`../public/content/books/book${id}.json`, import.meta.url));
+const readerSource = await readSource(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
+const androidReaderCss = await readSource(new URL('../src/styles/android-review-fixes.css', import.meta.url), 'utf8');
+
+test('reader pagination reserves a real-rendering safety gutter and Android enforces page insets', () => {
+  assert.match(readerSource, /viewportWidth - Math\.max\(16, viewportWidth \* 0\.04\)/);
+  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?padding-right: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?padding-left: clamp\(28px, 7vw, 56px\) !important/);
+  assert.match(androidReaderCss, /text-align: right !important;[\s\S]*?text-align-last: right !important;/);
+  assert.match(androidReaderCss, /readerFixedLine\.body\.justifyLine/);
+  assert.match(readerSource, /justifyLine/);
+  assert.match(androidReaderCss, /#bookReader \.readerFixedLine[\s\S]*?overflow: hidden !important/);
+});
+
 
 test('optimized reader neighbours exactly match the former scans across all five canonical books', async () => {
   let pagesChecked = 0;

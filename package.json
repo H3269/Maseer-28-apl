@@ -14,7 +14,12 @@
     "prepare:production": "node scripts/prepare-production-build.mjs",
     "audit:library-assistant": "node scripts/audit-library-assistant-acceptance.mjs",
     "audit:content-template-sample": "node scripts/audit-content-template-sample.mjs",
-    "prebuild": "node scripts/prepare-library-cover-thumbnails.mjs && node scripts/prepare-splash-logo.mjs"
+    "prebuild": "node scripts/prepare-library-cover-thumbnails.mjs && node scripts/prepare-splash-logo.mjs",
+    "activation:generate-key": "node scripts/generate-activation-keypair.mjs",
+    "activation:issue": "node scripts/issue-activation-code.mjs",
+    "audit:build-content": "node scripts/audit-build-protected-content.mjs",
+    "content-api:start": "node server/content-api/src/server.js",
+    "content:build-paid-package": "node scripts/build-paid-content-package.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

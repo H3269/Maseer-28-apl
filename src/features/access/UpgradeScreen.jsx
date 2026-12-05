@@ -1,0 +1,272 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  accessStateReady,
+  activateAccessCode,
+  getAccessSnapshot,
+  getStoredActivationCode,
+  subscribeAccessState,
+} from './accessService.js';
+import { getInstallationIdentity } from './nativeOfflineVault.js';
+import { syncPremiumCatalogOffline } from '../content/contentApi.js';
+import { normalizeActivationCodeInput } from './activationCode.js';
+import AppIcon from '../../shared/components/AppIcon.jsx';
+const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
+const persianDigits=v=>String(v??'').replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
+function formatPaymentDateTime(v){const d=asciiDigits(v).replace(/\D/g,'').slice(0,12);let o=d.slice(0,4);if(d.length>4)o+='/'+d.slice(4,6);if(d.length>6)o+='/'+d.slice(6,8);if(d.length>8)o+=' - '+d.slice(8,10);if(d.length>10)o+=':'+d.slice(10,12);return persianDigits(o);}
+function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\d{4})\/(\d{2})\/(\d{2}) - (\d{2}):(\d{2})$/);if(!m)return false;const[,ys,ms,ds,hs,ns]=m,y=+ys,mo=+ms,d=+ds,h=+hs,n=+ns;if(y<1300||y>1500||mo<1||mo>12||h>23||n>59)return false;const leap=[1,5,9,13,17,22,26,30].includes(y%33);return d>=1&&d<=(mo<=6?31:mo<=11?30:leap?30:29);}
+
+
+// Approved Android-specific upgrade form refinements are kept isolated here.
+const SUPPORT_PHONE = '09190889062';
+const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
+const UPGRADE_PRICE_LABEL = '۲٬۰۰۰٬۰۰۰ تومان';
+
+const ERROR_MESSAGES = {
+  activation_not_configured: 'فعالسازی هنوز برای این نسخه پیکربندی نشده است.',
+  activation_requires_update: 'این کد مربوط به سازوکار قبلی است. برای فعال‌سازی کامل آفلاین، درخواست ارتقا را با شناسه نصب و کلید عمومی جدید دوباره برای پشتیبانی بفرست تا کد جدید صادر شود.',
+  crypto_unavailable: 'این دستگاه امکان بررسی امن کد را ندارد. نسخه WebView باید به‌روزرسانی شود.',
+  invalid_code: 'کد واردشده معتبر نیست.',
+  invalid_code_format: 'ساختار کد صحیح نیست.',
+  invalid_signature: 'امضای کد معتبر نیست؛ کد را از پشتیبانی برنامه دریافت کنید.',
+  wrong_target: 'این کد برای شناسه نصب دیگری صادر شده است.',
+  code_expired: 'اعتبار زمانی کد به پایان رسیده است.',
+  invalid_issued_at: 'زمان صدور کد معتبر نیست.',
+  invalid_expiry: 'تاریخ انقضای کد معتبر نیست.',
+  invalid_public_key: 'کلید عمومی برنامه معتبر نیست.',
+  missing_target_id: 'شناسه نصب در دسترس نیست.',
+  wrong_product_or_entitlement: 'این کد برای محصول یا سطح دسترسی دیگری صادر شده است.',
+  activation_storage_failed: 'ذخیره امن کد انجام نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.',
+};
+
+export default function UpgradeScreen({ onBack, notice = '' }) {
+  const [access, setAccess] = useState(getAccessSnapshot);
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState('در حال بررسی وضعیت دسترسی…');
+  const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null);
+  const [step, setStep] = useState(1);
+  const [stepPhase, setStepPhase] = useState('idle');
+  const [pendingStep, setPendingStep] = useState(null);
+  const autoSyncStartedRef = useRef(false);
+  const changeStep = (next) => {
+    if (next === step || stepPhase === 'exit' || stepPhase === 'enter') return;
+    setPendingStep(next);
+    setStepPhase('exit');
+  };
+  const handleStepAnimationEnd = (event) => {
+    if (event.target !== event.currentTarget) return;
+    if (stepPhase === 'exit' && pendingStep !== null) {
+      setStep(pendingStep);
+      setPendingStep(null);
+      setStepPhase('enter');
+    } else if (stepPhase === 'enter') {
+      setStepPhase('idle');
+    }
+  };
+  const [paidAt, setPaidAt] = useState('');
+  useEffect(() => {
+    if (stepPhase !== 'enter') return;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector('.accessUpgradeStepPanel')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step, stepPhase]);
+
+  const [payerCardLast4, setPayerCardLast4] = useState('');
+  const [trackingCode, setTrackingCode] = useState('');
+  const isAndroidNative = globalThis.Capacitor?.isNativePlatform?.() === true;
+
+  useEffect(() => {
+    const unsubscribe = subscribeAccessState(setAccess);
+    accessStateReady.then(setAccess);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (access.status === 'verified') {
+      setMessage('کد معتبر است؛ بسته رمزنگاری‌شده محتوای کامل داخل برنامه قرار دارد و اکنون روی همین گوشی آماده‌سازی می‌شود.');
+    } else if (access.status === 'unverified') {
+      setMessage(ERROR_MESSAGES[access.reason] || 'کد ذخیره شده اما هنوز قابل بررسی نیست.');
+    } else if (access.status === 'free') {
+      setMessage(access.reason
+        ? (ERROR_MESSAGES[access.reason] || 'کد قبلی معتبر نبود؛ برای فعال‌سازی دوباره با پشتیبانی تماس بگیر.')
+        : 'هنوز کد دسترسی کامل روی این نصب فعال نشده است.');
+    } else if (access.status === 'error') {
+      setMessage('شناسه نصب ساخته یا ذخیره نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید.');
+    }
+  }, [access]);
+
+  const [deviceContentPublicKey, setDeviceContentPublicKey] = useState('');
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    getInstallationIdentity().then((identity) => setDeviceContentPublicKey(identity.contentPublicKey || '')).catch(() => setDeviceContentPublicKey(''));
+  }, [isAndroidNative]);
+
+  const smsBody = useMemo(() => [
+    'درخواست ارتقای مسیر ۲۸',
+    `شناسه نصب: ${access.installationId || 'در دسترس نیست'}`,
+    `کلید عمومی دستگاه: ${deviceContentPublicKey || 'در دسترس نیست'}`,
+    `مبلغ واریزی: ${UPGRADE_PRICE} تومان`,
+    `تاریخ و ساعت واریز: ${paidAt || 'ثبت نشده'}`,
+    `چهار رقم آخر کارت مبدأ: ${payerCardLast4 || 'ثبت نشده'}`,
+    `شماره پیگیری: ${trackingCode.trim() || 'ثبت نشده'}`,
+  ].join('\n'), [access.installationId, deviceContentPublicKey, paidAt, payerCardLast4, trackingCode]);
+
+  const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
+  const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceContentPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
+
+  const activate = async () => {
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    try {
+      const result = await activateAccessCode(code);
+      if (!result.valid) {
+        setMessage(ERROR_MESSAGES[result.reason] || 'کد قابل تأیید نیست.');
+        return;
+      }
+      setMessage('کد معتبر است؛ دسترسی کامل به همه امکانات همین حالا فعال شد. آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه ادامه دارد و می‌توانی هم‌زمان از برنامه استفاده کنی.');
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncOfflineContent = async () => {
+    const currentAccess = getAccessSnapshot();
+    if (syncBusy || currentAccess.status !== 'verified') return;
+    setSyncBusy(true);
+    setSyncProgress({ completed: 0, total: 39, label: 'آماده‌سازی دریافت محتوا', failed: 0 });
+    setMessage('دسترسی کامل فعال است. در حال آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه؛ استفاده از برنامه در این مدت آزاد است.');
+    try {
+      const result = await syncPremiumCatalogOffline({
+        credentials: {
+          installationId: currentAccess.installationId,
+          activationCode: getStoredActivationCode(),
+        },
+        onProgress: setSyncProgress,
+      });
+      setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
+      const readyKey = 'maseer28_offline_catalog_ready_v2:' + currentAccess.installationId;
+      globalThis.localStorage?.setItem(readyKey, '39');
+      if (globalThis.localStorage?.getItem(readyKey) !== '39') {
+        throw new Error('offline_catalog_readiness_persist_failed');
+      }
+      window.dispatchEvent(new Event('path28-offline-catalog-ready'));
+      setMessage('آماده‌سازی آفلاین هر ۳۴ موضوع و پنج کتاب کامل شد. دسترسی کامل از زمان تأیید کد فعال بوده و اکنون همه محتوا نیز برای استفاده آفلاین ذخیره شده است.');
+    } catch (error) {
+      const failed = Array.isArray(error?.failures) ? error.failures : [];
+      setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
+      setMessage(failed.length
+        ? 'دسترسی کامل همچنان فعال است؛ ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. فضای خالی دستگاه را بررسی کن و برای تکمیل ذخیره دوباره تلاش کن.'
+        : 'دسترسی کامل فعال است، اما ذخیره آفلاین کامل نشد. فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAndroidNative || access.status !== 'verified' || autoSyncStartedRef.current) return;
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + access.installationId;
+    try {
+      if (globalThis.localStorage?.getItem(readyKey) === '39') return;
+    } catch { /* attempt the sync rather than treating storage errors as readiness */ }
+    autoSyncStartedRef.current = true;
+    void syncOfflineContent();
+  }, [access.status, access.installationId, isAndroidNative]);
+
+  return (
+    <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
+      <header className="globalAssistantDialogTop accessUpgradeHeader">
+        <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
+        <button type="button" className="iconButton accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
+          <AppIcon name="x" size={18} />
+        </button>
+      </header>
+      {notice && <p className="accessStatus" role="status">{notice}</p>}
+
+      {step === 1 && (
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="امکانات نسخه کامل مسیر ۲۸">
+          <ul>
+            <li>دسترسی به برنامه‌های ۲۸ روزه در ۳۴ موضوع تخصصی.</li>
+            <li>تمرین‌ها و اقدام‌های اختصاصی روزانه برای هر موضوع.</li>
+            <li>گفت‌وگو با دستیار راهنمای مسیر ۲۸ برای دریافت راهنمایی متناسب با موضوع و روز مسیر.</li>
+            <li>پنج کتاب اختصاصی مسیر ۲۸.</li>
+            <li>ثبت تجربه‌ها، پیگیری پیشرفت، ارزیابی آغاز و پایان و آرشیو مسیرهای قبلی.</li>
+            <li>امکان ذخیره رمزنگاری‌شده محتوا روی همین گوشی برای استفاده آفلاین، پس از فعال‌سازی و دریافت کامل محتوا.</li>
+          </ul>
+          <p className="muted">دستیار مسیر ۲۸ ابزار راهنماست و جایگزین روان‌شناس، روان‌پزشک یا خدمات تخصصی درمانی نیست.</p>
+          <p><strong>هزینه ارتقا: {UPGRADE_PRICE_LABEL}</strong></p>
+          <p>کد فعال سازی بدون تاریخ انقضا صادر می‌شود؛ بنابراین دسترسی روی همین گوشی دائمی است. قابلیت استفاده بدون اینترنت از اپلیکیشن بعد از ارتقا فعال می‌گردد.</p>
+          <button type="button" className="primary" onClick={() => changeStep(2)}><AppIcon name="arrow" size={17} className="buttonIcon" /> ارتقای مسیر ۲۸</button>
+        </section>
+      )}
+
+      {step === 2 && (
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="اطلاعات پرداخت و ثبت درخواست">
+          <p>مبلغ ارتقا را به حساب زیر واریز کن. پس از پرداخت، اطلاعات تراکنش را با پیامک برای پشتیبانی بفرست. پشتیبانی پرداخت را با گردش حساب بررسی می‌کند و در صورت تأیید، کد فعال‌سازی همین گوشی را می‌فرستد.</p>
+          <section className="accessInstallation" aria-label="اطلاعات حساب مقصد">
+            <strong>مبلغ قابل پرداخت: {UPGRADE_PRICE_LABEL}</strong>
+            <p>شماره کارت</p>
+            <code dir="ltr">۶۲۱۹ ۸۶۱۰ ۹۰۵۲ ۰۱۳۰</code>
+            <p>شماره شبا</p>
+            <code dir="ltr">IR۱۱۰۵۶۰۲۱۳۷۸۰۰۰۵۱۹۳۵۰۴۰۰۱</code>
+            <p>به نام: حسن عابدی برنجستانکی</p>
+          </section>
+
+          <label htmlFor="upgradePaidAt">تاریخ و ساعت واریز</label>
+          <input id="upgradePaidAt" type="text" inputMode="numeric" value={paidAt} onChange={(event) => setPaidAt(formatPaymentDateTime(event.target.value))} placeholder="۱۴۰۵/۰۹/۱۱ - ۱۴:۳۰" autoComplete="off" maxLength={18} dir="ltr" />
+          <label htmlFor="upgradePayerCard">چهار رقم آخر کارت مبدأ</label>
+          <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(persianDigits(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 4)))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
+          <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
+          <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
+          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" />
+          <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
+            <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
+          </a>
+          <p className="muted">با زدن این گزینه فقط برنامه پیامک و متن آماده باز می‌شود؛ ارسال پیامک با تأیید خودت انجام می‌شود. پیامک به‌تنهایی تأیید پرداخت نیست.</p>
+          <section className="accessInstallation" aria-label="شناسه نصب این گوشی">
+            <strong>شناسه نصب این گوشی</strong>
+            <code dir="ltr">{access.installationId || "در حال دریافت شناسه نصب…"}</code>
+          </section>
+          <button type="button" className="primary" onClick={() => changeStep(3)}><AppIcon name="arrow" size={17} className="buttonIcon" /> رفتن به مرحله فعال‌سازی</button>
+          <button type="button" className="secondary" onClick={() => changeStep(1)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به مرحله قبل</button>
+        </section>
+      )}
+
+      {step === 3 && (
+        <section key={step} className={`accessUpgradeStepPanel ${stepPhase === 'exit' ? 'is-exiting' : stepPhase === 'enter' ? 'is-entering' : ''}`} onAnimationEnd={handleStepAnimationEnd} aria-label="فعال‌سازی دسترسی">
+          <p>پس از آنکه پشتیبانی پرداخت را بررسی کرد، کد فعال‌سازی مخصوص همین گوشی را برایت می‌فرستد. کد را در کادر زیر وارد کن.</p>
+          <label htmlFor="accessActivationCode">کد فعال‌سازی</label>
+          <textarea id="accessActivationCode" value={code} onChange={(event) => setCode(normalizeActivationCodeInput(event.target.value))} rows={3} dir="ltr" autoComplete="off" spellCheck="false" placeholder="p28a3.…" />
+          <button type="button" className="primary" onClick={activate} disabled={!access.installationId || !code.trim() || busy}><AppIcon name="checkCircle" size={17} className="buttonIcon" /> {busy ? 'در حال بررسی…' : 'تأیید و فعال‌سازی کد'}</button>
+          <button type="button" className="secondary" onClick={() => changeStep(2)}><AppIcon name="chevronLeft" size={17} className="buttonIcon" /> بازگشت به اطلاعات پرداخت</button>
+        </section>
+      )}
+
+      <p className="accessStatus" role="status" aria-live="polite">{message}</p>
+
+      {access.status === 'verified' && isAndroidNative && (
+        <section className="accessInstallation" aria-label="وضعیت ذخیره آفلاین محتوای خریداری‌شده">
+          <strong>فعال‌سازی آفلاین محتوای کامل</strong>
+          <p>پس از تأیید کد، دسترسی کامل فوراً فعال می‌شود. بسته رمزنگاری‌شده ۳۴ موضوع و پنج کتاب که همراه برنامه نصب شده است، بدون مسدودکردن استفاده از برنامه در پس‌زمینه روی همین گوشی رمزگشایی و ذخیره می‌شود. اگر برنامه بسته شود، آماده‌سازی در اجرای بعدی ادامه می‌یابد؛ برای این مرحله به اینترنت یا سرور مستقل نیاز نیست.</p>
+          {syncBusy && syncProgress && (
+            <p className="accessStatus" role="status" aria-live="polite">
+              {syncProgress.label}: {syncProgress.completed} از {syncProgress.total}
+              {syncProgress.failed ? '؛ ناموفق: ' + syncProgress.failed : ''}
+            </p>
+          )}
+          {syncProgress?.failed > 0 && (
+            <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
+              <AppIcon name="refresh" size={17} className="buttonIcon" /> {syncBusy ? 'در حال تلاش دوباره…' : 'تلاش دوباره برای تکمیل ذخیره آفلاین'}
+            </button>
+          )}
+        </section>
+      )}
+
+      {access.status === 'verified' && access.entitlement?.expiresAt && <p>اعتبار تا: {new Date(access.entitlement.expiresAt).toLocaleDateString('fa-IR')}</p>}
+      <p className="muted">کد به شناسه همین نصب متصل است. تغییر دستگاه یا پاک‌کردن داده‌های برنامه ممکن است به دریافت کد تازه نیاز داشته باشد.</p>
+    </main>
+  );
+}

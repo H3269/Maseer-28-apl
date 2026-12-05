@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { buildRuntimeContentArtifacts } from '../../scripts/generate-runtime-content-shards.mjs';
+import { mergeDailyTextOverrides } from '../../src/features/content/dailyTextOverrides.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -31,8 +32,9 @@ const runtimeArtifacts = buildRuntimeContentArtifacts({ content: canonical, over
 const runtimeT10Topic = runtimeArtifacts.index.topics.find(item => item.key === topic);
 assert.ok(runtimeT10Topic, 'T10 must exist in the generated runtime index');
 const runtimeT10Base = runtimeArtifacts.topicFiles.get(runtimeT10Topic.basePath);
-const runtimeT10Override = runtimeArtifacts.overrideFiles.get(runtimeT10Topic.overridePath);
-assert.ok(runtimeT10Base && runtimeT10Override, 'T10 runtime shards must be generated');
+assert.ok(runtimeT10Base, 'T10 consolidated runtime topic shard must be generated');
+const fullT10FixtureCategory = mergeDailyTextOverrides(canonical, overrides).categories?.[topic];
+assert.equal(fullT10FixtureCategory?.days?.length, 28, 'T10 full fixture must preserve all 28 authored days');
 
 function normalize(value) {
   return String(value || '').normalize('NFKC')
@@ -98,9 +100,18 @@ async function verifyDay(browser, dayNumber) {
       await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(runtimeT10Base) });
       return;
     }
-    if (url.pathname.endsWith(`/content/runtime-v1/${runtimeT10Topic.overridePath}`)) {
-      runtimeRequests.add('override');
-      await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(runtimeT10Override) });
+    // The test injects an audited T10 draft as a renderer fixture. Keep the
+    // CI-only full-entitlement fetch on that same fixture, not the live corpus.
+    if (url.pathname.includes('/v1/topics/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          topicKey: topic,
+          access: { tier: 'full', freePercent: 10, freeDays: 3 },
+          category: fullT10FixtureCategory,
+        }),
+      });
       return;
     }
     if (url.searchParams.has('_m28_time')) {
@@ -117,8 +128,8 @@ async function verifyDay(browser, dayNumber) {
   await page.locator('#dashboard .heroAction').click();
   await page.locator('#day').waitFor({ state: 'visible' });
 
-  assert.deepEqual([...runtimeRequests].sort(), ['base', 'index', 'override'],
-    'T10 sleep-package browser test must load the production runtime index and both T10 shards');
+  assert.deepEqual([...runtimeRequests].sort(), ['base', 'index'],
+    'T10 sleep-package browser test must load the production runtime index and the consolidated T10 topic shard');
   const badge = normalize(await page.locator('#dayBadge').innerText());
   assert.ok(badge.includes(normalize(topic)), 'daily screen must identify T10');
   assert.ok(badge.includes('روز ' + dayNumber), 'daily screen must identify the selected T10 day');

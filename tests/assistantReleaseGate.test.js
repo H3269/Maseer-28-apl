@@ -11,30 +11,54 @@ const knowledgeGateway = await readFile(new URL('../src/features/assistant/knowl
 const topicRegistry = JSON.parse(await readFile(new URL('../public/assistant/knowledge/topics.v1.json', import.meta.url), 'utf8'));
 const catalogSchema = JSON.parse(await readFile(new URL('../public/assistant/schemas/knowledge-catalog.v1.schema.json', import.meta.url), 'utf8'));
 const knowledgeCatalog = JSON.parse(await readFile(new URL('../public/assistant/knowledge/items.v1.json', import.meta.url), 'utf8'));
-const publishWorkflow = await readFile(new URL('../.github/workflows/publish-tested-version.yml', import.meta.url), 'utf8');
+const browserWorkflow = await readFile(new URL('../.github/workflows/browser-regression.yml', import.meta.url), 'utf8');
+const androidWorkflow = await readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
 
 
 test('global assistant launcher is mounted across navigable screens, including support', async () => {
   const appUi = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
+  const floatingLauncherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
   const readerUi = await readFile(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
   const supportStart = journeyUi.indexOf('export function Support');
   const supportEnd = journeyUi.indexOf('function reflectionValues', supportStart);
   assert.ok(supportStart >= 0 && supportEnd > supportStart, 'support screen source must be identifiable');
   const supportUi = journeyUi.slice(supportStart, supportEnd);
 
-  assert.match(appUi, /const GlobalAssistantLauncher = lazy\(\(\) => import\(['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]\)\)/, 'assistant launcher must remain lazy-loaded');
-  assert.match(appUi, /loadGlobalAssistantLauncher\(\)\.then\(\(\) => \{/);
-  assert.match(appUi, /setAssistantLauncherLoaded\(true\)/);
-  assert.match(appUi, /const assistantVisible = navVisible \|\| \['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'\]\.includes\(screen\)/, 'onboarding pages must expose the page assistant before assessment is complete');
-  assert.match(appUi, /visible=\{assistantVisible\}/);
-  assert.match(appUi, /if \(!content\) return undefined;/, 'assistant chunk may load once core content is ready, before onboarding completes');
-  assert.match(appUi, /\{assistantVisible && assistantLauncherLoaded && <Suspense fallback=\{null\}><GlobalAssistantLauncher/);
-  assert.doesNotMatch(appUi, /onPointerDown=\{\(\) => \{ void loadGlobalAssistantLauncher/);
-  assert.match(appUi, /<GlobalAssistantLauncher/);
-  assert.doesNotMatch(appUi, /className="globalAssistantLauncher"/, 'App must not render a second, non-draggable assistant button');
-  assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef|assistantOpenRequest/);
-  assert.ok(appUi.indexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && assistantLauncherLoaded'), 'the visible draggable launcher must be owned by the assistant component');
+  assert.match(appUi, /import GlobalAssistantLauncher from ['"]\.\/features\/assistant\/GlobalAssistantLauncher\.jsx['"]/);
+  assert.doesNotMatch(appUi, /GlobalAssistantDialog|loadGlobalAssistantLauncher|assistantLauncherLoaded/);
+  assert.match(appUi, /const assistantVisible = navVisible \|\| \['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'\]\.includes\(screen\)/);
+  assert.match(appUi, /\{assistantVisible && <GlobalAssistantLauncher/);
+  assert.match(appUi, /\{onboardingComplete && <GlobalAssistantLauncher/);
+  assert.match(appUi, /if \(screen === 'bookReader' && readerState\)[\s\S]*?<GlobalAssistantLauncher/);
+  assert.match(floatingLauncherUi, /import\('\.\/GlobalAssistantDialog\.jsx'\)/, 'the heavy dialog is imported only after launcher activation');
+  assert.match(floatingLauncherUi, /onClick=\{handleLauncherClick\}/);
+  assert.match(floatingLauncherUi, /initialOpen=\{true\}/, 'the lazily mounted dialog must open on its first mount');
+  assert.doesNotMatch(floatingLauncherUi, /openRequestId/, 'the obsolete request-id handshake must not return');
+  assert.match(floatingLauncherUi, /setAssistantDialog\(\(\) => module\.default\);[\s\S]*?setDialogOpen\(true\)/, 'the first activation must mount and open the lazy dialog');
+  assert.match(floatingLauncherUi, /externalLauncherRef=\{launcherRef\}/);
+  assert.match(floatingLauncherUi, /className=\{\x60globalAssistantLauncher/);
+  assert.match(floatingLauncherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
+  assert.match(floatingLauncherUi, /onPointerDown=\{startLauncherDrag\}/);
+  assert.match(floatingLauncherUi, /onPointerMove=\{moveLauncher\}/);
+  assert.match(floatingLauncherUi, /onTouchStart=\{startLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /onTouchMove=\{moveLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /onTouchEnd=\{finishLauncherTouch\}/);
+  assert.match(floatingLauncherUi, /function beginLauncherDrag\(/);
+  assert.match(floatingLauncherUi, /function updateLauncherDrag\(/);
+  assert.match(floatingLauncherUi, /path28-assistant-launcher-position-v1/);
+  assert.match(floatingLauncherUi, /globalAssistantLauncherPositioned/);
+  assert.match(floatingLauncherUi, /Math\.hypot\(deltaX, deltaY\) < 6/);
+  assert.match(floatingLauncherUi, /drag\.lastPosition = \{ x: Math\.max\(8, x\), y: Math\.max\(8, y\) \}/);
+  assert.match(floatingLauncherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
+  assert.doesNotMatch(launcherUi, /support:\s*'پشتیبانی'/, 'dialog must not reintroduce screen-context helper labels');
+  assert.doesNotMatch(launcherUi, /<textarea/);
+  assert.match(launcherUi, /activePromptGroups\.some/);
+  assert.match(launcherUi, /selectedPreparedQuestion/);
+  assert.match(launcherUi, /هنوز سؤال آماده‌ای برای این بخش ثبت نشده است/);
+  assert.doesNotMatch(launcherUi, /isDailyExercise/, 'dialog must not reference removed daily-context state');
+  assert.doesNotMatch(appUi, /hideLauncher|externalLauncherRef|assistantLauncherButtonRef/);
+  assert.ok(appUi.lastIndexOf('<GlobalAssistantLauncher') > appUi.indexOf('assistantVisible && <GlobalAssistantLauncher'));
   assert.match(appUi, /dailyContext=\{screen === 'day'/);
   assert.match(appUi, /libraryContext=\{screen === 'books'/);
   assert.doesNotMatch(appUi, /DailyExerciseAssistant/);
@@ -42,32 +66,11 @@ test('global assistant launcher is mounted across navigable screens, including s
   assert.doesNotMatch(readerUi, /GlobalAssistantLauncher/);
   assert.match(appUi, /screen === 'bookReader' && readerState/);
   assert.match(appUi, /<Reader book=/, 'reader must remain rendered inside its lazy-loaded Suspense boundary');
-  assert.doesNotMatch(launcherUi, /support:\s*'پشتیبانی'/, 'launcher must not reintroduce screen-context helper labels');
-  assert.doesNotMatch(launcherUi, /<textarea/);
-  assert.match(launcherUi, /activePromptGroups\.some/);
-  assert.match(launcherUi, /selectedPreparedQuestion/);
-  assert.match(launcherUi, /هنوز سؤال آماده‌ای برای این بخش ثبت نشده است/);
-  assert.doesNotMatch(launcherUi, /isDailyExercise/, 'assistant launcher must not reference removed daily-context state');
-  assert.match(launcherUi, /className=\{\`globalAssistantLauncher/);
-  assert.match(launcherUi, /aria-label="باز کردن دستیار مسیر۲۸"/);
-  assert.match(launcherUi, /onPointerDown=\{canMoveLauncher \? startLauncherDrag : undefined\}/);
-  assert.match(launcherUi, /onPointerMove=\{canMoveLauncher \? moveLauncher : undefined\}/);
-  assert.match(launcherUi, /onTouchStart=\{canMoveLauncher \? startLauncherTouch : undefined\}/, 'mobile touch input must have a drag fallback');
-  assert.match(launcherUi, /onTouchMove=\{canMoveLauncher \? moveLauncherTouch : undefined\}/);
-  assert.match(launcherUi, /onTouchEnd=\{canMoveLauncher \? finishLauncherTouch : undefined\}/);
-  assert.match(launcherUi, /function beginLauncherDrag\(/);
-  assert.match(launcherUi, /function updateLauncherDrag\(/);
-  assert.match(launcherUi, /path28-assistant-launcher-position-v1/);
-  assert.match(launcherUi, /globalAssistantLauncherPositioned/);
-  assert.match(launcherUi, /Math\.hypot\(deltaX, deltaY\) < 6/);
-  assert.match(launcherUi, /drag\.lastPosition = \{ x: Math\.max\(8, x\), y: Math\.max\(8, y\) \}/);
-  assert.match(launcherUi, /const canMoveLauncher = screen !== 'bookReader'/, 'dragging must be enabled on every screen where the launcher is rendered');
-  assert.match(launcherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
   assert.doesNotMatch(supportUi, /AssessmentAssistant|حریم خصوصی|بازیابی فایل پشتیبان|دستیار آزمایشی/);
 });
 
 test('eligible page guides include shared page-purpose, action, navigation, and app-feature prompts', async () => {
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   assert.match(launcherUi, /pageGroups \? \[\.\.\.pageGroups, \.\.\.PAGE_ASSISTANT_PROMPT_GROUPS\]/);
   assert.match(launcherUi, /screen === 'day' \? \[\] : \(/);
   assert.match(launcherUi, /if \(!visible \|\| screen === 'bookReader'\) return null/);
@@ -80,15 +83,13 @@ test('assistant runtime does not claim clinical validation or diagnostic capabil
   assert.match(engine, /cloud_processing:\s*false/);
 });
 
-test('production publication does not depend on review metadata', () => {
-  assert.doesNotMatch(publishWorkflow, /assert:production-content/);
-  assert.doesNotMatch(publishWorkflow, /expert approval|specialist approval|reviewer approval/i);
-  assert.doesNotMatch(publishWorkflow, /validate-content\.yml|assert-validation-run\.mjs/);
-  for (const command of ['npm run validate:content', 'npm run validate:assistant-topics', 'npm test', 'npm run build -- --base=/Maseer28-V1/']) {
-    assert.ok(publishWorkflow.includes(command), `release workflow must run its own ${command} gate`);
-  }
-  assert.match(publishWorkflow, /tests\/browser\/\*\.mjs/);
-  assert.match(publishWorkflow, /npm run prepare:production/);
+test('Android CI validates changes without publishing to external destinations', () => {
+  assert.match(browserWorkflow, /npm run validate:content/);
+  assert.match(browserWorkflow, /npm run validate:assistant-topics/);
+  assert.match(browserWorkflow, /npm test/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.match(browserWorkflow, /PATH28_BASE_URL=http:\/\/127\.0\.0\.1:4173\//);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|TELEGRAM_BOT_TOKEN|publish-tested-version/);
 });
 
 test('assistant conversation remains in-memory only in this prototype', () => {
@@ -164,7 +165,7 @@ test('global digit localization is installed at the app root without changing ed
 });
 
 test('global assistant conversation is one right-to-left transcript', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const transcript = await readFile(new URL('../src/features/assistant/AssistantTranscript.jsx', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/styles/original-v72.css', import.meta.url), 'utf8');
   assert.equal((launcher.match(/className="assistantChatShell globalAssistantChat"/g) || []).length, 1);
@@ -181,26 +182,23 @@ test('global assistant conversation is one right-to-left transcript', async () =
   assert.match(css, /\.globalAssistantChat \.assistantMessage,\s*\.globalAssistantChat \.userMessage\s*\{[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*none !important;/);
 });
 
-test('V1 test deployment is main-only, test-mode, and separate from manual Telegram release', async () => {
+test('Android repository keeps pull-request validation separate from all publication', async () => {
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
-  const testDeployWorkflow = await readFile(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-  assert.match(testDeployWorkflow, /on:\s+push:\s+branches: \[main\]/, 'the browser preview deploys automatically only from main');
-  assert.doesNotMatch(testDeployWorkflow, /^\s+pull_request:/m, 'pull requests must not deploy the public test preview');
-  assert.match(testDeployWorkflow, /run: npm test/, 'tests must pass before the preview is built');
-  assert.match(testDeployWorkflow, /npm run build -- --base=\/Maseer28-V1\//, 'the preview uses the repository Pages base path');
-  assert.match(testDeployWorkflow, /TEST_MODE=true|test defaults|TEST_MODE:\\s*true/i, 'the deployment remains a test build');
-  assert.doesNotMatch(testDeployWorkflow, /prepare-production-build|telegram-site|TELEGRAM_BOT_TOKEN|publish-tested-version/, 'the preview workflow must not prepare or publish a production Telegram build');
-  assert.match(publishWorkflow, /on:\s+pull_request:\s+branches: \[main\][\s\S]*?workflow_dispatch:/, 'pull requests may validate but cannot publish');
-  assert.match(publishWorkflow, /github\.event_name == 'workflow_dispatch'[\s\S]*?inputs\.publish == 'publish'[\s\S]*?github\.ref == 'refs\/heads\/main'/, 'Telegram publishing remains manual and main-only');
-  assert.doesNotMatch(publishWorkflow, /^\s+push:/m, 'Telegram publication must never run automatically on push');
+  assert.match(browserWorkflow, /pull_request:/);
+  assert.doesNotMatch(browserWorkflow, /^\s+push:/m, 'pull-request validation must not also run on push and duplicate the same CI checks');
+  assert.doesNotMatch(androidWorkflow, /^\s+push:/m, 'APK validation is triggered by pull-request updates or explicit manual dispatch, without duplicate push runs');
+  assert.match(androidWorkflow, /pull_request:/);
+  assert.match(browserWorkflow, /run: npm test/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version|Telegram publication/i);
   assert.match(journeyStore, /TEST_MODE:\s*true/);
   assert.match(journeyStore, /TIME_LOCK_ENABLED:\s*false/);
+  assert.match(journeyStore, /if \(IS_ANDROID_BUILD\)[\s\S]*?APP_CONFIG\.TEST_MODE = false[\s\S]*?APP_CONFIG\.TIME_LOCK_ENABLED = true/);
 });
-
 
 test('free-form assessment assistant stays disconnected; all three hosts use the prepared-question launcher', async () => {
   const appUi = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const mainEntry = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
   const productionPrep = await readFile(new URL('../scripts/prepare-production-build.mjs', import.meta.url), 'utf8');
 
@@ -218,16 +216,13 @@ test('free-form assessment assistant stays disconnected; all three hosts use the
 
   // Test and production builds share the same assistant UI. Production prep may
   // change journey timing/base-path flags, never assistant visibility or mode.
-  assert.match(publishWorkflow, /npm run build -- --base=\/Maseer28-V1\//);
-  assert.match(publishWorkflow, /npm run prepare:production/);
-  assert.match(publishWorkflow, /npm run build/);
+  assert.match(browserWorkflow, /npm run build/);
+  assert.doesNotMatch(browserWorkflow, /deploy-pages|telegram-site|publish-tested-version/);
   assert.doesNotMatch(productionPrep, /VITE_ENABLE_EXPERIMENTAL_ASSISTANT|assistantVisible|AssessmentAssistant/);
   assert.doesNotMatch(appUi, /VITE_ENABLE_EXPERIMENTAL_ASSISTANT/);
 
-  // Bale's User-Agent branch is presentation-only; it must not select another
-  // assistant component or enable a free-text conversation mode.
-  assert.match(mainEntry, /\/bale\/i\.test\(navigator\.userAgent/);
-  assert.match(mainEntry, /classList\.add\('bale-webview'\)/);
+  // The Android entry point must not select a Mini App host-specific runtime.
+  assert.doesNotMatch(mainEntry, /bale-webview|Telegram\.WebApp|Bale\.WebApp/);
   assert.doesNotMatch(mainEntry, /AssessmentAssistant|GlobalAssistantLauncher|VITE_ENABLE_EXPERIMENTAL_ASSISTANT/);
 });
 
@@ -247,7 +242,7 @@ test('assistant speaker icon stays compact, uses a soft gold sparkle, and reflec
 
 
 test('prepared assistant answers reveal word by word and the gold speaker icon breathes only until reveal completes', async () => {
-  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
   const typewriter = await readFile(new URL('../src/features/assistant/useAssistantTypewriter.js', import.meta.url), 'utf8');
   const transcript = await readFile(new URL('../src/features/assistant/AssistantTranscript.jsx', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/styles/original-v72.css', import.meta.url), 'utf8');
@@ -270,12 +265,12 @@ test('prepared assistant answers reveal word by word and the gold speaker icon b
 });
 
 
-test('v1 keeps every generative assistant runtime fail-closed while prepared questions remain active', async () => {
+test('the app keeps every generative assistant runtime fail-closed while prepared questions remain active', async () => {
   const localModel = await readFile(new URL('../src/features/assistant/localNeuralAssistant.js', import.meta.url), 'utf8');
   const localClient = await readFile(new URL('../src/features/assistant/localNeuralModelClient.js', import.meta.url), 'utf8');
   const worker = await readFile(new URL('../workers/assistant-api/src/index.js', import.meta.url), 'utf8');
   const workerConfig = await readFile(new URL('../workers/assistant-api/wrangler.toml', import.meta.url), 'utf8');
-  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantLauncher.jsx', import.meta.url), 'utf8');
+  const launcherUi = await readFile(new URL('../src/features/assistant/GlobalAssistantDialog.jsx', import.meta.url), 'utf8');
 
   assert.match(localModel, /export function shouldUseLocalNeuralModel\(\)\s*\{\s*return false;/);
   assert.match(localModel, /export function isLocalModelInstallCommand\(\)\s*\{\s*return false;/);

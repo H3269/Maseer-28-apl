@@ -10,6 +10,8 @@ import {
   evaluatePqhtEligibility,
   nextRequiredDay,
   isDayUnlockedAt,
+  nextCalendarMidnightMs,
+  resolveAndroidOfflineTimeMs,
   sanitizeJourneyState,
   migrateUserProfileToV2,
   removeArchivedJourney,
@@ -42,6 +44,30 @@ test('a non-scoring safety or human-review skip can advance immediately, but a p
     APP_CONFIG.TEST_MODE = original.testMode;
     APP_CONFIG.TIME_LOCK_ENABLED = original.timeLock;
   }
+});
+
+test('Android offline time falls back to the device clock but rejects a material clock rollback', () => {
+  assert.equal(resolveAndroidOfflineTimeMs(1_800_000_000_000, 0), 1_800_000_000_000);
+  assert.equal(resolveAndroidOfflineTimeMs(1_800_000_000_000, 1_799_999_900_000), 1_800_000_000_000);
+  assert.equal(resolveAndroidOfflineTimeMs(1_799_000_000_000, 1_800_000_000_000), null);
+  assert.equal(resolveAndroidOfflineTimeMs(0, 0), null);
+});
+
+test('daily unlock countdown targets midnight in Tehran rather than the device timezone', () => {
+  const beforeMidnight = Date.parse('2026-12-02T10:00:00.000Z');
+  assert.equal(
+    nextCalendarMidnightMs(beforeMidnight, 'Asia/Tehran'),
+    Date.parse('2026-12-02T20:30:00.000Z'),
+  );
+  assert.equal(
+    nextCalendarMidnightMs(Date.parse('2026-12-02T20:29:59.000Z'), 'Asia/Tehran'),
+    Date.parse('2026-12-02T20:30:00.000Z'),
+  );
+  assert.equal(
+    nextCalendarMidnightMs(Date.parse('2026-12-02T20:30:01.000Z'), 'Asia/Tehran'),
+    Date.parse('2026-12-03T20:30:00.000Z'),
+  );
+  assert.equal(nextCalendarMidnightMs(NaN, 'Asia/Tehran'), null);
 });
 
 test('validScore accepts integer scores from 0 through 10, including Persian digits', () => {

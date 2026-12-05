@@ -133,7 +133,7 @@ test('daily turn routes prepared anger questions only after source identity and 
     dayData: { id: 'T01-D01', topic_id: 'T01', day: 1, exercise: guide.exercise, actionText: guide.action },
   });
   assert.ok(ok.response.includes('در روز 1'));
-  assert.match(ok.response, /جداکردن رویداد، احساس، میل و رفتار/);
+  assert.match(ok.response, /چه اتفاقی افتاد، چه احساسی داشتی، چه میلی به ذهنت رسید/);
   assert.doesNotMatch(ok.response, /دستیار هوشمند مسیر ۲۸|موضوع: خشم|جمع‌بندی امروز/u);
 
   const adaptedTitle = 'عنوان متناسب‌شده روز اول';

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/Maseer28-V1/';
+const baseURL = process.env.PATH28_BASE_URL || 'http://127.0.0.1:4173/';
 const browser = await chromium.launch({ headless: true });
 
 const makeState = () => {
@@ -98,11 +98,11 @@ try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
       const errors = [];
       const requestedBookContent = [];
-      const expectedBookPath = `/content/books/book${bookId}.json`;
+      const expectedBookPath = `/v1/books/${bookId}`;
       page.on('request', (request) => {
         try {
           const pathname = new URL(request.url()).pathname;
-          if (/\/content\/books\/book\d+\.json$/.test(pathname)) requestedBookContent.push(pathname);
+          if (/\/v1\/books\/[1-5]$/.test(pathname)) requestedBookContent.push(pathname);
         } catch { /* ignore non-URL requests */ }
       });
       page.on('pageerror', (error) => errors.push(String(error)));

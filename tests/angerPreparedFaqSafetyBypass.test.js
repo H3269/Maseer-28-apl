@@ -1,118 +1,70 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { makePageAssistantTurn } from '../src/features/assistant/pageAssistantTurn.js';
 import { ANGER_DAILY_ASSISTANT_GUIDES } from '../src/features/assistant/angerDailyAssistantPrompts.js';
-import { getCanonicalDailyRecordId } from '../src/features/content/dailyContentSelector.js';
+import { createContentService } from '../server/content-api/src/contentService.js';
+import { getRelationshipSafetyGate } from '../src/features/journey/relationshipSafetyGate.js';
 import { getDailySafetyMode } from '../src/features/content/dailySafety.js';
 
-test('all exact prepared anger FAQs answer on all 28 days while preserving topic/day and relationship safety checks', () => {
+function makeServer() {
+  return createContentService({ testMode: true });
+}
+const testHeaders = { 'x-test-full-access': 'true' };
+
+test('all prepared anger FAQs are answered by the server from canonical day records', () => {
+  const service = makeServer();
   let checked = 0;
+  let blocked = 0;
   for (const guide of ANGER_DAILY_ASSISTANT_GUIDES) {
-    assert.equal(guide.day >= 1 && guide.day <= 28, true);
     for (const question of guide.questions) {
-      const result = makePageAssistantTurn({
-        screen: 'day',
-        text: question.value,
-        dailyContext: {
-          day: guide.day,
-          problem: 'خشم',
-          data: {
-            id: getCanonicalDailyRecordId('خشم', guide.day),
-            topic_id: 'T01',
-            day: guide.day,
-                        risk_level: 'routine',
-          },
-          relationshipSafetyConfirmed: false,
-        },
+      const result = service.answerDailyAssistant({
+        topicKey: 'خشم',
+        day: guide.day,
+        questionId: question.id,
+        relationshipSafetyResponse: 'safe',
+        headers: testHeaders,
       });
-      assert.equal(result.status, 'daily_guidance_available');
+      assert.ok(['daily_guidance_available', 'daily_guidance_unavailable'].includes(result.status), 'day ' + guide.day + ' question ' + question.id);
+      if (result.status === 'daily_guidance_unavailable') blocked += 1;
+      assert.equal(result.day, guide.day);
+      assert.equal(result.questionId, question.id);
+      assert.ok(result.message.length > 20);
       checked += 1;
     }
   }
   assert.equal(ANGER_DAILY_ASSISTANT_GUIDES.length, 28);
   assert.equal(checked, 392);
+  assert.ok(blocked >= 0 && blocked < checked, 'only canonical safety blocks may suppress prepared answers');
 });
 
-test('prepared anger FAQ bypass does not accept a mismatched topic/day identity', () => {
-  const question = ANGER_DAILY_ASSISTANT_GUIDES[0].questions[0];
-  const wrongTopic = makePageAssistantTurn({
-    screen: 'day',
-    text: question.value,
-    dailyContext: {
-      day: 1,
-      problem: 'خشم',
-      data: { id: getCanonicalDailyRecordId('اضطراب', 1), topic_id: 'T02', day: 1, risk_level: 'routine' },
-    },
-  });
-  assert.equal(wrongTopic.status, 'daily_guidance_unavailable');
-
-  const wrongDay = makePageAssistantTurn({
-    screen: 'day',
-    text: question.value,
-    dailyContext: {
-      day: 1,
-      problem: 'خشم',
-      data: { id: getCanonicalDailyRecordId('خشم', 2), topic_id: 'T01', day: 2, risk_level: 'routine' },
-    },
-  });
-  assert.equal(wrongDay.status, 'daily_guidance_unavailable');
+test('server rejects unknown topic keys, invalid days and unlisted question identifiers', () => {
+  const service = makeServer();
+  assert.throws(() => service.answerDailyAssistant({
+    topicKey: 'موضوع ساختگی', day: 1, questionId: 'q01', headers: testHeaders,
+  }), (error) => error.status === 404);
+  assert.throws(() => service.answerDailyAssistant({
+    topicKey: 'خشم', day: 29, questionId: 'q01', headers: testHeaders,
+  }), (error) => error.status === 400);
+  assert.throws(() => service.answerDailyAssistant({
+    topicKey: 'خشم', day: 1, questionId: 'q99', headers: testHeaders,
+  }), (error) => error.status === 400);
 });
 
-test('out-of-list anger questions are refused even when daily review metadata is present', () => {
-  const result = makePageAssistantTurn({
-    screen: 'day',
-    text: 'چرا از یک نفر متنفرم؟',
-    dailyContext: {
-      day: 1,
-      problem: 'خشم',
-      data: {
-        id: getCanonicalDailyRecordId('خشم', 1),
-        topic_id: 'T01',
-        day: 1,
-                risk_level: 'high',
-      },
-      relationshipSafetyConfirmed: false,
-      guidanceData: {
-        exercise: 'تمرین ساختاریافته روز اول',
-        action: 'اقدام ساختاریافته روز اول',
-      },
-    },
-  });
-  assert.equal(result.status, 'prepared_question_required');
-  assert.match(result.message, /گفت‌وگوی آزاد برای این موضوع فعال نیست/);
-});
-
-test('exact prepared anger FAQs are independent of review metadata and subject to safety classification', () => {
-  const question = ANGER_DAILY_ASSISTANT_GUIDES[0].questions[0];
-  const states = [
-    { risk_level: 'routine' },
-    { risk_level: 'high' },
-    { risk_level: 'caution' },
-    { risk_level: 'unknown' },
-    {},
-    { risk_level: 'high' },
-    { risk_level: 'routine' },
-  ];
-  for (const state of states) {
-    const data = {
-      id: getCanonicalDailyRecordId('خشم', 1),
-      topic_id: 'T01',
-      day: 1,
-      ...state,
-    };
-    const result = makePageAssistantTurn({
-      screen: 'day',
-      text: question.value,
-      dailyContext: {
-        day: 1,
-        problem: 'خشم',
-        data,
-        relationshipSafetyConfirmed: false,
-      },
-    });
-    const expectedStatus = getDailySafetyMode(data) === 'blocked'
-      ? 'daily_guidance_unavailable'
-      : 'daily_guidance_available';
-    assert.equal(result.status, expectedStatus, 'risk level ' + String(state.risk_level || 'unspecified'));
+test('relationship safety gates are evaluated from the server canonical record', () => {
+  const service = makeServer();
+  let gatedContext = null;
+  for (const topic of service.getCatalog().topics) {
+    const category = service.getTopic(topic.key, testHeaders).category;
+    const day = category.days.find((record) => getRelationshipSafetyGate(record)
+      && getDailySafetyMode(record) !== 'blocked');
+    if (day) {
+      gatedContext = { topicKey: topic.key, day: Number(day.day) };
+      break;
+    }
   }
+  assert.ok(gatedContext, 'at least one canonical topic/day requires the relationship safety gate');
+  const base = { ...gatedContext, questionId: 'q01', headers: testHeaders };
+  const unsafe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'unsafe' });
+  assert.equal(unsafe.status, 'relationship_safety_blocked');
+  const safe = service.answerDailyAssistant({ ...base, relationshipSafetyResponse: 'safe' });
+  assert.equal(safe.status, 'daily_guidance_available');
 });

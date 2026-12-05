@@ -389,7 +389,10 @@ function measureFactory(width, fontPx, family) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const safeCtx = ctx || { font: '', measureText: (value) => ({ width: String(value).length * fontPx * 0.55 }) };
-  const pad = Math.max(18, Math.min(44, width * 0.055));
+  // Preserve the canonical pagination metrics. Reader.jsx already reserves an
+  // additional viewport inset before passing the width to this engine; increasing
+  // this inner gutter as well changes line wraps and page counts across all books.
+  const pad = Math.max(21, Math.min(48, width * 0.06));
   const available = Math.max(130, width - pad * 2 - 2);
   function font(size = fontPx, weight = 450) {
     safeCtx.font = `${weight} ${size}px ${family}`;
@@ -549,6 +552,7 @@ export function buildLegacyReaderLayout({ book, bookId, cover = '', width, fontP
           sentenceStart: Boolean(meta.sentenceStart) && global === 0,
           sentenceEnd: Boolean(meta.sentenceEnd) && global === wrapped.length - 1,
           lineContinue: !(Boolean(meta.paraEnd) && global === wrapped.length - 1),
+          justifyLine: kind === 'body' && !(Boolean(meta.paraEnd) && global === wrapped.length - 1) && String(wrapped[global] || '').trim().split(/\s+/u).length >= 5 && m.ctx.measureText(wrapped[global]).width >= m.available * 0.84,
         });
       }
       cursor += take;
@@ -574,6 +578,7 @@ export function buildLegacyReaderLayout({ book, bookId, cover = '', width, fontP
         sentenceStart: index === 0,
         sentenceEnd: index === whole.length - 1,
         lineContinue: index < whole.length - 1,
+        justifyLine: kind === 'body' && index < whole.length - 1 && line.trim().split(/\s+/u).length >= 5 && m.ctx.measureText(line).width >= m.available * 0.84,
       }));
       return;
     }

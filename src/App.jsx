@@ -1,11 +1,18 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppIcon from './shared/components/AppIcon.jsx';
+import GlobalAssistantLauncher from './features/assistant/GlobalAssistantLauncher.jsx';
+import { accessStateReady, getAccessSnapshot, getStoredActivationCode, subscribeAccessState } from './features/access/accessService.js';
+import { buildFreeAccessPolicy, canAccessResource, getFreeBookPageLimit, isFullAccessEntitlement } from './features/access/accessPolicy.js';
 import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
-import { ensureSeedBookContent, useLibrary } from './features/library/useLibrary.js';
+import { ensureSeedBookContent, purgeLegacySeedBookContent, useLibrary } from './features/library/useLibrary.js';
+import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
+import { libraryRepository } from './features/library/libraryRepository.js';
+import { fetchPremiumBookContent, fetchPremiumTopicContent, syncPremiumCatalogOffline } from './features/content/contentApi.js';
 import {
   APP_CONFIG,
   COPYRIGHT_KEY,
   burdenScoreFromAnswers,
+  canOpenPendingFirstDay,
   cloneForArchive,
   executeArchivedJourneyDeletion,
   MAX_ARCHIVED_JOURNEYS,
@@ -23,6 +30,7 @@ import {
   removeLegacyUserProfileAfterVerifiedMigration,
   nextRequiredDay,
   recordTrustedStart,
+  reconcilePendingTimeLock,
   saveJourneyState,
   saveOnboardingComplete,
   saveUserProfile,
@@ -49,21 +57,26 @@ import {
   Support,
   ValidationModal,
 } from './features/journey/JourneyScreens.jsx';
-import { getRelationshipSafetyGate, isRelationshipSafetyConfirmed } from './features/journey/relationshipSafetyGate.js';
+import { getCanonicalTopicIdForCategory, getRelationshipSafetyGate, isRelationshipSafetyConfirmed } from './features/journey/relationshipSafetyGate.js';
 import { isCompleteDailyContentCategory, selectCanonicalDailyRecord, selectDailyContentCategory } from './features/content/dailyContentSelector.js';
 import { createRuntimeContentRepository } from './features/content/runtimeContentRepository.js';
-import { mergeDailyTextOverrides } from './features/content/dailyTextOverrides.js';
 import { fa } from './shared/utils.js';
 import { buttonLabel } from './shared/buttonLabel.jsx';
+
+const ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS = shouldAllowPreviewReleaseAnnouncements({
+  testMode: APP_CONFIG.TEST_MODE,
+  androidBuild: import.meta.env?.VITE_ANDROID_BUILD === 'true',
+});
+
+// Keep premium book payloads only in volatile memory for cold/warm reader reuse.
+// Never persist server-delivered paid content to IndexedDB, CacheStorage, or localStorage.
+const PREMIUM_BOOK_CONTENT_CACHE = new Map();
 import VersionFooter from './shared/components/VersionFooter.jsx';
 import ReleaseNotesModal from './shared/components/ReleaseNotesModal.jsx';
-import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
-const PATH_CONTENT_CACHE_VERSION = '20261119-path-content-v2';
-const DAILY_TEXT_OVERRIDES_CACHE_VERSION = '20261121-daily-assistant-examples';
-const loadGlobalAssistantLauncher = () => import('./features/assistant/GlobalAssistantLauncher.jsx');
+import { acknowledgeReleaseAnnouncement, canRenderReleaseAnnouncement, shouldAllowPreviewReleaseAnnouncements, shouldShowReleaseAnnouncement } from './shared/releaseAcknowledgement.js';
 const loadLibraryPage = () => import('./features/library/LibraryPage.jsx');
 const loadReader = () => import('./features/library/Reader.jsx');
-const GlobalAssistantLauncher = lazy(() => import('./features/assistant/GlobalAssistantLauncher.jsx'));
+const UpgradeScreen = lazy(() => import('./features/access/UpgradeScreen.jsx'));
 const LibraryPage = lazy(loadLibraryPage);
 const Reader = lazy(loadReader);
 
@@ -121,7 +134,16 @@ function MainApp() {
   }, []);
   const initial = useMemo(initialSnapshot, []);
   const runtimeRepository = useMemo(() => createRuntimeContentRepository({ baseUrl: import.meta.env.BASE_URL }), []);
+  useEffect(() => {
+    // Remove old full built-in seed books left by previous app builds.
+    // User-imported library versions and personal archives are not touched.
+    purgeLegacySeedBookContent().catch(() => {});
+  }, []);
   const [content, setContent] = useState(null);
+  const [accessSnapshot, setAccessSnapshot] = useState(getAccessSnapshot);
+  useEffect(() => { PREMIUM_BOOK_CONTENT_CACHE.clear(); }, [accessSnapshot]);
+  const [upgradeReturnScreen, setUpgradeReturnScreen] = useState('dashboard');
+  const [upgradeMessage, setUpgradeMessage] = useState('');
   const [topicLoadState, setTopicLoadState] = useState({ key: '', status: 'idle', error: '' });
   const [loadError, setLoadError] = useState('');
   const [startupAttempt, setStartupAttempt] = useState(0);
@@ -130,8 +152,11 @@ function MainApp() {
   // on slower WebViews or devices that delay the application bundle.
   const [splashLogoRevealComplete, setSplashLogoRevealComplete] = useState(false);
   const [splashProgressComplete, setSplashProgressComplete] = useState(false);
-  const [assistantLauncherLoaded, setAssistantLauncherLoaded] = useState(false);
+
+
+  const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
+
   const [journey, setJourney] = useState(initial.state);
   const [userProfile, setUserProfileState] = useState(initial.user);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(initial.onboardingComplete);
@@ -156,9 +181,48 @@ function MainApp() {
   const [openingBook, setOpeningBook] = useState(false);
   const libraryNeeded = screen === 'books' || screen === 'bookReader' || screen === 'dailyResult';
   const { books, loading: libraryLoading, error: libraryError, refresh: refreshLibrary } = useLibrary(libraryNeeded);
+  const freeAccessPolicy = useMemo(() => {
+    const registeredTopicKeys = content?.topics?.map((topic) => topic.key).filter(Boolean) || [];
+    const topicKeys = registeredTopicKeys.length ? registeredTopicKeys : Object.keys(content?.categories || {});
+    return buildFreeAccessPolicy({ topicKeys, bookPageLimits: content?.free_book_page_limits });
+  }, [content]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAccessState(setAccessSnapshot);
+    accessStateReady.then(setAccessSnapshot);
+    return unsubscribe;
+  }, []);
+
+  // Recover an interrupted post-activation download automatically on every
+  // Android launch. The content API coalesces this with the upgrade screen's
+  // foreground sync so the same 39 records are never decrypted concurrently.
+  useEffect(() => {
+    if (globalThis.Capacitor?.isNativePlatform?.() !== true
+      || accessSnapshot.status !== 'verified'
+      || !accessSnapshot.installationId) return undefined;
+    const readyKey = 'maseer28_offline_catalog_ready_v2:' + accessSnapshot.installationId;
+    try {
+      if (globalThis.localStorage?.getItem(readyKey) === '39') return undefined;
+    } catch { /* attempt recovery rather than trusting unreadable readiness state */ }
+    void syncPremiumCatalogOffline({
+      credentials: {
+        installationId: accessSnapshot.installationId,
+        activationCode: getStoredActivationCode(),
+      },
+    }).catch((error) => {
+      console.warn('Offline catalogue recovery did not complete', error);
+    });
+    return undefined;
+  }, [accessSnapshot.status, accessSnapshot.installationId]);
+
+  useEffect(() => {
+    const handleOfflineCatalogReady = () => setOfflineCatalogRevision((revision) => revision + 1);
+    window.addEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
+    return () => window.removeEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
+  }, []);
 
   // Production metadata is written only by the explicit Publish action.
-  // V1 test builds may preview their own notes; production builds accept production metadata only.
+  // Preview builds may show their own release notes; production builds accept production metadata only.
   useEffect(() => {
     let cancelled = false;
     const url = `${import.meta.env.BASE_URL}version.json?refresh=${Date.now()}`;
@@ -170,45 +234,27 @@ function MainApp() {
       .then((metadata) => {
         // Test deployments on V1 main must show their own release-notes preview
         // automatically. Production builds still accept only channel=production.
-        const allowPreview = APP_CONFIG.TEST_MODE;
+        const allowPreview = ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS;
         if (!cancelled && shouldShowReleaseAnnouncement(metadata, globalThis.localStorage, { allowPreview })) setReleaseNotice(metadata);
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
-  // Do not expose the assistant launcher until the app's core content and
-  // onboarding state are ready. Load its UI chunk immediately at that point,
-  // then reveal the launcher only after the import has resolved.
   useEffect(() => {
     if (!content) return undefined;
-    let cancelled = false;
-    const warmLazyScreens = async () => {
-      try {
-        if ('serviceWorker' in navigator) {
-          await Promise.race([
-            navigator.serviceWorker.ready,
-            new Promise((resolve) => setTimeout(resolve, 3000)),
-          ]);
-        }
-      } catch {
-        // The app remains usable online if service-worker readiness is unavailable.
-      }
-      if (cancelled) return;
-      // Preserve the established assistant loading lifecycle, but start it
-      // after worker activation when possible so its chunk is cached too.
-      loadGlobalAssistantLauncher().then(() => {
-        if (!cancelled) setAssistantLauncherLoaded(true);
-      }).catch(() => {
-        if (!cancelled) setAssistantLauncherLoaded(false);
-      });
-      await Promise.allSettled([loadLibraryPage(), loadReader()]);
-    };
-    warmLazyScreens();
-    return () => { cancelled = true; };
+    void Promise.allSettled([loadLibraryPage(), loadReader()]);
+    return undefined;
   }, [content]);
 
   useEffect(() => {
+    // The APK carries its web shell and public free content inside the local bundle.
+    // This status does not include protected paid books or remote premium content.
+    // The local free-content cache is independent from activation and entitlement state.
+    if (window.Capacitor?.isNativePlatform?.()) {
+      setOfflineStatus('ready');
+      return undefined;
+    }
     if (!('serviceWorker' in navigator)) return undefined;
     const handleOfflineStatus = (event) => {
       if (event.data?.type === 'PATH28_OFFLINE_STATUS'
@@ -259,55 +305,15 @@ function MainApp() {
     let cancelled = false;
     setLoadError('');
 
-    const fetchJsonWithTimeout = async (url, options = {}) => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(url, { ...options, signal: controller.signal });
-        const data = response.ok ? await response.json() : null;
-        return { response, data };
-      } finally {
-        clearTimeout(timeout);
-      }
-    };
-
-    // Startup downloads only the compact topic index. The selected topic is
-    // fetched separately after the profile/path is known.
+    // Startup downloads only the compact free-preview index. Full source files
+    // are never used as a fallback because they must not be part of the app bundle.
     runtimeRepository.loadContentIndex()
       .then((index) => {
         if (cancelled) return;
-        setContent({ ...(index.metadata || {}), categories: {}, topics: index.topics });
+        setContent({ ...(index.metadata || {}), categories: {}, topics: index.topics, free_book_page_limits: index.free_book_page_limits });
       })
-      .catch(async () => {
-        // Compatibility fallback: if the generated runtime index is unavailable,
-        // retain the canonical full-content path rather than blocking the app.
-        try {
-          const pathUrl = `${import.meta.env.BASE_URL}content/path-content.json?v=${PATH_CONTENT_CACHE_VERSION}`;
-          let data = null;
-          for (let attempt = 0; attempt <= 2; attempt += 1) {
-            try {
-              const { response, data: responseData } = await fetchJsonWithTimeout(pathUrl, { cache: attempt === 0 ? 'no-cache' : 'reload', priority: 'high' });
-              if (!response.ok) {
-                if (response.status >= 500 && attempt < 2) continue;
-                throw new Error(response.status === 404
-                  ? 'فایل محتوای مسیر در نشانی انتشار پیدا نشد.'
-                  : `دریافت محتوای مسیر ناموفق بود (کد ${response.status}).`);
-              }
-              data = responseData;
-              if (!data?.categories || !Object.keys(data.categories).length) throw new Error('فایل محتوای مسیر ناقص است.');
-              break;
-            } catch (error) {
-              if (attempt >= 2 || error instanceof SyntaxError) throw error;
-            }
-          }
-          const overrides = await fetchJsonWithTimeout(`${import.meta.env.BASE_URL}content/daily-text-overrides.v1.json?v=${DAILY_TEXT_OVERRIDES_CACHE_VERSION}`, { cache: 'no-cache', priority: 'low' })
-            .then(({ response, data: overridesData }) => response.ok ? overridesData : null)
-            .catch(() => null);
-          if (cancelled) return;
-          setContent(overrides ? mergeDailyTextOverrides(data, overrides) : data);
-        } catch (error) {
-          if (!cancelled) setLoadError(error?.message || 'خطا در بارگذاری برنامه');
-        }
+      .catch((error) => {
+        if (!cancelled) setLoadError(error?.message || 'فهرست محتوای رایگان بارگذاری نشد.');
       });
 
     return () => { cancelled = true; };
@@ -363,13 +369,28 @@ function MainApp() {
 
   const problemKey = journey.profileData?.problem;
   const loadTopicForScreen = useCallback(async (topicKey) => {
-    const loadedCategory = await runtimeRepository.loadTopicContent(topicKey);
+    const freePreview = await runtimeRepository.loadTopicContent(topicKey);
     setContent((previous) => previous ? {
       ...previous,
-      categories: { ...(previous.categories || {}), [topicKey]: loadedCategory },
+      categories: { ...(previous.categories || {}), [topicKey]: freePreview },
     } : previous);
-    return loadedCategory;
-  }, [runtimeRepository]);
+    if (!hasFullCatalogAccess()) return freePreview;
+
+    const remote = await fetchPremiumTopicContent(topicKey, {
+      installationId: accessSnapshot.installationId,
+      activationCode: getStoredActivationCode(),
+    }, {
+      testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
+    });
+    if (!remote?.category || remote.topicKey !== topicKey) {
+      throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
+    }
+    setContent((previous) => previous ? {
+      ...previous,
+      categories: { ...(previous.categories || {}), [topicKey]: remote.category },
+    } : previous);
+    return remote.category;
+  }, [runtimeRepository, accessSnapshot]);
 
   // Treat the online event as a retry signal only; the content request itself
   // must succeed before the app is considered recovered.
@@ -380,7 +401,10 @@ function MainApp() {
         setStartupAttempt((attempt) => attempt + 1);
         return;
       }
-      if (problemKey && !content.categories?.[problemKey]) {
+      const existingCategory = content.categories?.[problemKey];
+      const needsProtectedReload = hasFullCatalogAccess()
+        && existingCategory?.days?.slice(3).some((day) => day?.locked === true);
+      if (problemKey && (!existingCategory || needsProtectedReload)) {
         setTopicLoadState({ key: problemKey, status: 'loading', error: '' });
         loadTopicForScreen(problemKey)
           .then(() => setTopicLoadState({ key: problemKey, status: 'loaded', error: '' }))
@@ -392,14 +416,20 @@ function MainApp() {
   }, [content, loadError, problemKey, loadTopicForScreen]);
 
   useEffect(() => {
-    if (!content || !problemKey || content.categories?.[problemKey]) return undefined;
+    if (!content || !problemKey) return undefined;
+    const existing = content.categories?.[problemKey];
+    const hasPaidDayPlaceholders = Array.isArray(existing?.days)
+      && existing.days.slice(3).some((day) => day?.locked === true);
+    const needsAccessRefresh = existing
+      && (hasFullCatalogAccess() ? hasPaidDayPlaceholders : !hasPaidDayPlaceholders);
+    if (existing && !needsAccessRefresh) return undefined;
     let cancelled = false;
     setTopicLoadState({ key: problemKey, status: 'loading', error: '' });
     loadTopicForScreen(problemKey)
       .then(() => { if (!cancelled) setTopicLoadState({ key: problemKey, status: 'loaded', error: '' }); })
       .catch((error) => { if (!cancelled) setTopicLoadState({ key: problemKey, status: 'error', error: error?.message || 'بارگذاری محتوای موضوع انجام نشد.' }); });
     return () => { cancelled = true; };
-  }, [content, problemKey, loadTopicForScreen]);
+  }, [content, problemKey, loadTopicForScreen, accessSnapshot]);
 
   const categoryCandidate = selectDailyContentCategory(content?.categories, problemKey);
   const category = categoryCandidate && isCompleteDailyContentCategory(content?.categories, problemKey) ? categoryCandidate : null;
@@ -410,6 +440,126 @@ function MainApp() {
   const resultNumber = Number(resultDay || currentDay);
   const resultData = selectCanonicalDailyRecord(category, resultNumber);
   const headerDay = screen === 'day' ? currentDay : screen === 'dailyResult' ? (resultDay || journey.completed.length) : journey.completed.length;
+
+  function hasResourceAccess(resource) {
+    // CI-only override keeps legacy full-catalog browser regressions meaningful.
+    // The production APK build does not set this Vite flag.
+    if (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') return true;
+    const entitlement = hasFullCatalogAccess() ? accessSnapshot.entitlement : null;
+    return canAccessResource({ policy: freeAccessPolicy, entitlement, resource }).allowed;
+  }
+
+  // A verified, installation-bound entitlement unlocks the complete catalogue
+  // immediately. Offline preparation is independent and continues record by record.
+  function hasFullCatalogAccess() {
+    return isFullAccessEntitlement(accessSnapshot.entitlement)
+      || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true');
+  }
+
+  function getAccessibleBookVersion(version, bookId = null) {
+    if (!version?.content || !Array.isArray(version.content.pages)) return version;
+    if (version.content.access?.tier === 'free-preview' || hasFullCatalogAccess()) return version;
+    const totalPages = Number(version.content.access?.totalPages) || version.content.pages.length;
+    const freePageLimit = getFreeBookPageLimit(totalPages, freeAccessPolicy.freePercent, bookId, freeAccessPolicy.free.bookPageLimits);
+    return {
+      ...version,
+      content: {
+        ...version.content,
+        pages: version.content.pages.slice(0, freePageLimit),
+        access: {
+          ...version.content.access,
+          tier: 'free-preview',
+          totalPages,
+          accessiblePages: freePageLimit,
+        },
+      },
+    };
+  }
+
+  function isBookPageFree(bookId, version, pageNumber) {
+    const pageCount = Number(version?.content?.access?.totalPages) || version?.content?.pages?.length || 0;
+    return canAccessResource({
+      policy: freeAccessPolicy,
+      entitlement: hasFullCatalogAccess() ? accessSnapshot.entitlement : null,
+      resource: { type: 'book-page', bookId: Number(bookId), pageNumber: Number(pageNumber), pageCount },
+    }).allowed;
+  }
+
+  async function loadBookContent(book) {
+    const legacyId = Number(book?.legacyId);
+    const isBuiltInBook = Number.isInteger(legacyId) && legacyId >= 1 && legacyId <= 5;
+    if (!isBuiltInBook) {
+      const localVersion = book?.activeVersionId
+        ? await libraryRepository.getVersion(book.activeVersionId)
+        : null;
+      if (!localVersion?.content) throw new Error('نسخه محلی این کتاب پیدا نشد.');
+      return { book, version: localVersion };
+    }
+    if (!hasResourceAccess({ type: 'book', bookId: legacyId })) {
+      throw new Error('این کتاب در سهمیه رایگان قرار ندارد.');
+    }
+    if (!hasFullCatalogAccess()) return ensureSeedBookContent(book);
+
+    const premiumCacheKey = `${accessSnapshot.installationId || 'installation'}:${legacyId}`;
+    const cachedPremiumBook = PREMIUM_BOOK_CONTENT_CACHE.get(premiumCacheKey);
+    if (cachedPremiumBook?.version?.content?.pages?.length) {
+      PREMIUM_BOOK_CONTENT_CACHE.delete(premiumCacheKey);
+      PREMIUM_BOOK_CONTENT_CACHE.set(premiumCacheKey, cachedPremiumBook);
+      return cachedPremiumBook;
+    }
+
+    const response = await fetchPremiumBookContent(legacyId, {
+      installationId: accessSnapshot.installationId,
+      activationCode: getStoredActivationCode(),
+    }, {
+      testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
+    });
+    if (Number(response?.bookId) !== legacyId || !response?.content?.pages?.length
+      || response?.access?.tier !== 'full') {
+      throw new Error('سرویس امن، نسخه کامل کتاب را تأیید نکرد.');
+    }
+    const normalized = normalizeBookContent(response.content, book.title);
+    const version = createVersionRecord({
+      bookId: book.id,
+      versionLabel: normalized.version || '1.0',
+      filename: `book${legacyId}.json`,
+      mimeType: 'application/json',
+      content: normalized,
+      source: 'remote',
+    });
+    const loadedPremiumBook = { book, version };
+    PREMIUM_BOOK_CONTENT_CACHE.set(premiumCacheKey, loadedPremiumBook);
+    while (PREMIUM_BOOK_CONTENT_CACHE.size > 2) {
+      PREMIUM_BOOK_CONTENT_CACHE.delete(PREMIUM_BOOK_CONTENT_CACHE.keys().next().value);
+    }
+    return loadedPremiumBook;
+  }
+
+  // If activation finishes while a free preview is already open, replace that
+  // reader's clipped seed version with the decrypted full book immediately.
+  useEffect(() => {
+    const current = readerState;
+    const legacyId = Number(current?.book?.legacyId);
+    if (!current || legacyId < 1 || legacyId > 5
+      || current.version?.content?.access?.tier !== 'free-preview'
+      || !hasFullCatalogAccess()) return undefined;
+    let active = true;
+    loadBookContent(current.book).then(({ book: readyBook, version }) => {
+      if (!active || version?.content?.access?.tier !== 'full') return;
+      setReaderState((previous) => previous?.book?.id === current.book.id
+        ? { ...previous, book: readyBook, version }
+        : previous);
+    }).catch((error) => {
+      console.error('Full offline book could not replace its free preview', error);
+    });
+    return () => { active = false; };
+  }, [readerState, offlineCatalogRevision, accessSnapshot]);
+
+  function requestUpgrade() {
+    setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
+    setUpgradeMessage('در حال حاضر از نسخه رایگان استفاده می‌کنی. برای دسترسی به تمامی امکانات اپلیکیشن، درخواست ارتقا ثبت کن.');
+    navigate('upgrade');
+  }
 
   function showValidation(items, title = 'چند بخش هنوز نیاز به تکمیل دارد') {
     setValidation({ title, items: Array.isArray(items) ? items : [items] });
@@ -526,20 +676,20 @@ function navigate(next) {
       return showValidation(['ابتدا موضوع مسیر را انتخاب و ثبت کن.'], 'مرحله انتخاب موضوع هنوز معتبر نیست');
     }
     const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
-      return showValidation(
-        ['فعلاً امکان شروع مسیر وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
-        'امکان شروع مسیر نیست'
-      );
-    }
+    // The local APK may not have a reachable HTTP Date header on first launch.
+    // Let the user finish onboarding and begin day 1, but keep the time lock
+    // pending: day 2+ stays locked until a trusted server time can be established.
+    const timeLockPendingVerification = trustedNow == null;
+    const effectiveStartTime = trustedNow ?? Date.now();
 
     const score = burdenScoreFromAnswers(answers);
     const pathId = journey.pathId || createPathId();
-    const startedAt = journey.startedAt || new Date(trustedNow).toISOString();
-    if (!journey.startedAt) recordTrustedStart(pathId, trustedNow);
+    const startedAt = journey.startedAt || new Date(effectiveStartTime).toISOString();
+    if (!journey.startedAt && !timeLockPendingVerification) recordTrustedStart(pathId, effectiveStartTime);
 
     const nextJourney = {
       ...journey,
+      timeLockPendingVerification,
       assessment: true,
       assessmentData: { ...(journey.assessmentData || {}), answers, total: answers.slice(0, 4).reduce((a, b) => a + b, 0), score, motivation: answers[4], scaleMax: 4, version: 2 },
       pathId,
@@ -571,14 +721,34 @@ function navigate(next) {
     const day = Number(value), required = nextRequiredDay(journey);
     const allowed = !journey.completed.includes(day) && day === required;
     if (!allowed) return showValidation([journey.completed.includes(day) ? 'این روز قبلاً ثبت نهایی شده و امکان ویرایش آن وجود ندارد.' : `روز ${fa(required)} هنوز باید تکمیل شود.`], 'این روز در دسترس نیست');
-    const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
+    if (!hasResourceAccess({ type: 'topic-day', topicKey: journey.profileData?.problem, day })) {
+      requestUpgrade('تمرین‌های این روز');
+      return;
+    }
+    let trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
+    let effectiveJourney = journey;
+    const pendingFirstDay = trustedNow == null && canOpenPendingFirstDay(journey, day);
+    if (trustedNow != null && journey.timeLockPendingVerification) {
+      effectiveJourney = reconcilePendingTimeLock(journey, trustedNow) || journey;
+      try {
+        saveJourneyState(effectiveJourney);
+        recordTrustedStart(effectiveJourney.pathId, trustedNow);
+        setJourney(effectiveJourney);
+      } catch {
+        return showValidation(['زمان معتبر مسیر ذخیره نشد.', 'لطفاً دوباره تلاش کن.'], 'بررسی زمان مسیر ناموفق بود');
+      }
+    }
+    if (trustedNow == null && !pendingFirstDay) {
       return showValidation(
-        ['فعلاً امکان بررسی این مرحله وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
+        ['فعلاً امکان بررسی این مرحله وجود ندارد.', 'برای ادامه روزهای بعد باید اتصال و زمان معتبر سرور در دسترس باشد.'],
         'امکان ادامه مسیر نیست'
       );
     }
-    if (!isDayUnlockedAt(journey, day, trustedNow)) {
+    const selectedDayRecord = selectCanonicalDailyRecord(category, day);
+    if (!selectedDayRecord || selectedDayRecord.locked) {
+      return showValidation(['محتوای کامل این روز از سرویس امن دریافت نشده است. اتصال را بررسی کن و دوباره تلاش کن.'], 'محتوای روز هنوز در دسترس نیست');
+    }
+    if (!pendingFirstDay && !isDayUnlockedAt(effectiveJourney, day, trustedNow)) {
       return showValidation(
         ['هر روز فقط یک مرحله از مسیر باز می‌شود.', 'فردا دوباره برگرد و مسیرت را ادامه بده.'],
         'این روز هنوز فعال نشده است'
@@ -598,10 +768,16 @@ function navigate(next) {
     const usedKeys = new Set();
     const usedParagraphs = new Set();
     const availableBooks = books.length ? books : await refreshLibrary();
-    const versions = await Promise.all(availableBooks.map(async (book) => {
+    const eligibleBooks = availableBooks.filter((book) => hasResourceAccess({
+      type: 'book', bookId: Number(book.legacyId),
+    }));
+    if (!eligibleBooks.length) return null;
+    const versions = await Promise.all(eligibleBooks.map(async (book) => {
       try {
-        const { version } = await ensureSeedBookContent(book);
-        return version;
+        const { version } = hasFullCatalogAccess()
+          ? await loadBookContent(book)
+          : await ensureSeedBookContent(book);
+        return getAccessibleBookVersion(version, book.legacyId);
       } catch { return null; }
     }));
     const normalizeParagraph = (value) => normalizeSearchText(value).replace(/\s+/g, ' ').trim();
@@ -611,8 +787,9 @@ function navigate(next) {
       const bookId = Number(recommendation.bookId), pageNo = Number(recommendation.page);
       if (!Number.isInteger(bookId) || bookId < 1 || bookId > 5 || !Number.isInteger(pageNo) || pageNo < 1) return;
       usedKeys.add(`${bookId}:${pageNo}`);
-      const bookIndex = availableBooks.findIndex((item) => Number(item.legacyId) === bookId);
-      const version = versions[bookIndex >= 0 ? bookIndex : bookId - 1];
+      const bookIndex = eligibleBooks.findIndex((item) => Number(item.legacyId) === bookId);
+      if (bookIndex < 0) return;
+      const version = versions[bookIndex];
       const page = version?.content?.pages?.find((row) => Number(row.sourcePage || row.page) === pageNo);
       if (!page) return;
       const rawParts = [page.title, page.text, ...(page.blocks || []).map((block) => block.text || ''), ...(page.blocks || []).flatMap((block) => block.rows || []).flat()];
@@ -653,8 +830,8 @@ function navigate(next) {
     const candidates = [];
     // Build this once, not once per page: the old placement multiplied work by every book page.
     const priorParagraphs = [...usedParagraphs];
-    for (let bookIndex = 0; bookIndex < availableBooks.length; bookIndex += 1) {
-      const book = availableBooks[bookIndex];
+    for (let bookIndex = 0; bookIndex < eligibleBooks.length; bookIndex += 1) {
+      const book = eligibleBooks[bookIndex];
       try {
         const version = versions[bookIndex];
         const pages = version?.content?.pages || [];
@@ -697,20 +874,36 @@ function navigate(next) {
   }
 
   async function completeDay({ answer, score, feedback }) {
+    if (!hasResourceAccess({ type: 'topic-day', topicKey: journey.profileData?.problem, day: currentDay })) {
+      requestUpgrade('ثبت و تکمیل تمرین این روز');
+      return;
+    }
     const alreadyCompleted = (journey.completed || []).includes(currentDay);
     if (alreadyCompleted) return showValidation(['نتیجه این روز قبلاً ثبت نهایی شده و قابل ویرایش نیست.'], 'این روز قبلاً تکمیل شده است');
     if (currentDay !== nextRequiredDay(journey)) {
       return showValidation(['روزهای مسیر باید به ترتیب تکمیل شوند.'], 'ثبت روز مجاز نیست');
     }
 
-    const trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
-    if (trustedNow == null) {
+    let trustedNow = APP_CONFIG.TIME_LOCK_ENABLED ? await getTrustedNowMs() : Date.now();
+    let effectiveJourney = journey;
+    const pendingFirstDay = trustedNow == null && canOpenPendingFirstDay(journey, currentDay);
+    if (trustedNow != null && journey.timeLockPendingVerification) {
+      effectiveJourney = reconcilePendingTimeLock(journey, trustedNow) || journey;
+      try {
+        saveJourneyState(effectiveJourney);
+        recordTrustedStart(effectiveJourney.pathId, trustedNow);
+        setJourney(effectiveJourney);
+      } catch {
+        return showValidation(['زمان معتبر مسیر ذخیره نشد.', 'لطفاً دوباره تلاش کن.'], 'بررسی زمان مسیر ناموفق بود');
+      }
+    }
+    if (trustedNow == null && !pendingFirstDay) {
       return showValidation(
-        ['فعلاً امکان ثبت این مرحله وجود ندارد.', 'لطفاً چند لحظه دیگر دوباره تلاش کن.'],
+        ['فعلاً امکان ثبت این مرحله وجود ندارد.', 'برای ادامه روزهای بعد باید اتصال و زمان معتبر سرور در دسترس باشد.'],
         'امکان ثبت مرحله نیست'
       );
     }
-    if (!isDayUnlockedAt(journey, currentDay, trustedNow)) {
+    if (!pendingFirstDay && !isDayUnlockedAt(effectiveJourney, currentDay, trustedNow)) {
       return showValidation(
         ['هر روز فقط یک مرحله از مسیر قابل انجام است.', 'فردا دوباره برگرد و مسیرت را ادامه بده.'],
         'این مرحله هنوز فعال نشده است'
@@ -718,25 +911,31 @@ function navigate(next) {
     }
 
     const chosen = activeDay;
+    if (!chosen || chosen.locked) {
+      return showValidation(['محتوای کامل روز جاری دریافت نشده است.'], 'ثبت تمرین ممکن نیست');
+    }
     const completedDay = currentDay;
     const activePathId = journey.pathId;
     // Persist the user's result and open it immediately. Book-page matching is
     // expensive, so it runs after the result screen is painted.
-    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: true, updatedAt: new Date(trustedNow).toISOString() };
+    const hasFreeReadingRecommendation = hasResourceAccess({ type: 'reading-recommendation-day', topicKey: journey.profileData?.problem, day: completedDay });
+    const record = { score: Number(score), feedback, feedbackText: makeFeedback(feedback, score, chosen, category?.name, completedDay), exerciseId: chosen?.id || '', bookRecPending: hasFreeReadingRecommendation, updatedAt: new Date(trustedNow ?? Date.now()).toISOString() };
     patchJourney((previous) => ({ ...previous, completed: [...new Set([...(previous.completed || []), completedDay])].sort((a, b) => a - b), answers: { ...(previous.answers || {}), [completedDay]: answer }, daily: { ...(previous.daily || {}), [completedDay]: record } }));
     setResultDay(completedDay);
     navigate('dailyResult');
-    setTimeout(() => {
-      findRelevantBook(chosen, answer, feedback, Number(score))
-        .then((bookRec) => patchJourney((previous) => {
-          if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
-          return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRec: bookRec || undefined, bookRecPending: false } } };
-        }))
-        .catch(() => patchJourney((previous) => {
-          if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
-          return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRecPending: false } } };
-        }));
-    }, 0);
+    if (hasFreeReadingRecommendation) {
+      setTimeout(() => {
+        findRelevantBook(chosen, answer, feedback, Number(score))
+          .then((bookRec) => patchJourney((previous) => {
+            if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
+            return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRec: bookRec || undefined, bookRecPending: false } } };
+          }))
+          .catch(() => patchJourney((previous) => {
+            if (previous.pathId !== activePathId || !previous.daily?.[completedDay]) return previous;
+            return { ...previous, daily: { ...previous.daily, [completedDay]: { ...previous.daily[completedDay], bookRecPending: false } } };
+          }));
+      }, 0);
+    }
   }
 
 
@@ -758,19 +957,32 @@ function navigate(next) {
   }
 
   async function openBook(book, sourcePage = null, target = null) {
+    const legacyBookId = Number(book?.legacyId);
+    const isBuiltInBook = Number.isInteger(legacyBookId) && legacyBookId >= 1 && legacyBookId <= 5;
+    if (isBuiltInBook && !hasResourceAccess({ type: 'book', bookId: legacyBookId })) {
+      requestUpgrade('این کتاب و کتاب‌خوان آن');
+      return;
+    }
     setOpeningBook(true);
     try {
       // Start the reader chunk while the selected book is being prepared.
       // The same dynamic import is cached by React.lazy, so Reader can mount
       // without waiting for a second network round trip.
       const [{ book: readyBook, version }] = await Promise.all([
-        ensureSeedBookContent(book),
+        loadBookContent(book),
         loadReader(),
       ]);
       if (!version?.content) throw new Error('متن کتاب آماده نشد.');
-      // The reader branch replaces the app screen, so the launcher is
-      // unmounted automatically while the reader is active.
-      setReaderState({ book: readyBook, version, sourcePage, target });
+      const accessibleVersion = getAccessibleBookVersion(version, readyBook.legacyId);
+      const requestedPage = Number(target?.sourcePage || sourcePage || 1);
+      if (!hasFullCatalogAccess()
+        && requestedPage > 1 && !isBookPageFree(readyBook.legacyId, version, requestedPage)) {
+        requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
+        return;
+      }
+      // Free readers receive only the first 10% of source pages from each book.
+      // This also clamps restored reader progress to the free preview boundary.
+      setReaderState({ book: readyBook, version: accessibleVersion, sourcePage, target });
       navigate('bookReader');
     } catch (error) {
       console.error('Book content failed to load', error);
@@ -782,19 +994,33 @@ function navigate(next) {
 
   async function openRecommendedBook(day, recommendation) {
     if (!recommendation?.bookId) return;
+    if (!hasResourceAccess({ type: 'book', bookId: Number(recommendation.bookId) })) {
+      requestUpgrade('کتاب پیشنهادی و پیش‌نمایش آن');
+      return;
+    }
     setOpeningBook(true);
     try {
       const availableBooks = books.length ? books : await refreshLibrary();
       const book = availableBooks.find((item) => Number(item.legacyId) === Number(recommendation.bookId)) || availableBooks[Number(recommendation.bookId) - 1];
       if (!book) throw new Error('book missing');
       const [{ book: readyBook, version }, { previewPageText }] = await Promise.all([
-        ensureSeedBookContent(book),
+        loadBookContent(book),
         import('./features/library/readerEngine.js'),
       ]);
       if (!version?.content) throw new Error('book missing');
       const sourcePage = Number(recommendation.page) || 1;
-      const page = version.content.pages?.find((row) => Number(row.sourcePage || row.page) === sourcePage) || version.content.pages?.[0];
-      const sourceTitle = legacySourceLabel(readyBook, version.content);
+      if (!hasFullCatalogAccess()
+        && !isBookPageFree(readyBook.legacyId, version, sourcePage)) {
+        requestUpgrade('این پیشنهاد مطالعه در بخش پولی کتاب قرار دارد');
+        return;
+      }
+      const accessibleVersion = getAccessibleBookVersion(version, readyBook.legacyId);
+      const page = accessibleVersion.content.pages?.find((row) => Number(row.sourcePage || row.page) === sourcePage);
+      if (!page) {
+        requestUpgrade('این بخش از کتاب در پیش‌نمایش رایگان نیست');
+        return;
+      }
+      const sourceTitle = legacySourceLabel(readyBook, accessibleVersion.content);
       setPreview({
         day,
         book: readyBook,
@@ -916,7 +1142,7 @@ function navigate(next) {
   }
 
   function acceptReleaseNotice() {
-    const allowPreview = APP_CONFIG.TEST_MODE;
+    const allowPreview = ALLOW_PREVIEW_RELEASE_ANNOUNCEMENTS;
     const saved = acknowledgeReleaseAnnouncement(releaseNotice, globalThis.localStorage, { allowPreview });
     setReleaseNotice(null);
     if (!saved) {
@@ -957,10 +1183,19 @@ function navigate(next) {
   );
 
   const onboardingComplete = Boolean(userProfile && hasCompletedOnboarding);
-
   if (screen === 'bookReader' && readerState) {
-    // The immersive reader is the only app screen without the global bottom navigation.
-    return <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>;
+    // The immersive reader hides only the bottom navigation; the global assistant stays present.
+    return <>
+      <Suspense fallback={<div className="app appLoading" role="status">در حال آماده‌سازی صفحه مطالعه…</div>}><Reader book={readerState.book} initialVersion={readerState.version} initialSourcePage={readerState.sourcePage} initialPage={readerState.initialPage} target={readerState.target} accessLimited={Number(readerState.book?.legacyId) >= 1 && Number(readerState.book?.legacyId) <= 5 && (!hasFullCatalogAccess() || readerState.version?.content?.access?.tier === 'free-preview')} onAccessDenied={() => requestUpgrade('ادامه مطالعه این کتاب خارج از پیش‌نمایش رایگان است')} returnTo={libraryReturn} onClose={() => { setReaderState(null); navigate('books'); }} /></Suspense>
+      {onboardingComplete && <GlobalAssistantLauncher
+        screen={screen}
+        visible={onboardingComplete}
+        accessAllowed={hasFullCatalogAccess()}
+        accessCredentials={{ installationId: accessSnapshot.installationId, activationCode: getStoredActivationCode() }}
+        testFullAccess={APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true'}
+        onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
+      />}
+    </>;
   }
 
   // Navigation becomes available only after the first profile and baseline
@@ -968,6 +1203,12 @@ function navigate(next) {
   const navVisible = onboardingComplete;
   // Keep the existing day/library behavior; expose page help during onboarding only.
   const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
+  const assistantAccessAllowed = (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
+    || (screen === 'day'
+      ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
+      : screen === 'books'
+        ? hasResourceAccess({ type: 'book', bookId: 1 })
+        : false);
   const archiveEntries = journey.archive || [];
   const currentPathAlreadyArchived = Boolean(journey.pathId) && archiveEntries.some((item) => item.pathId === journey.pathId);
   const resultBookRec = journey.daily?.[resultDay || currentDay]?.bookRec || null;
@@ -976,9 +1217,7 @@ function navigate(next) {
   return (
     <div className="app">
       <Header activeDay={headerDay} />
-      <div role="status" aria-live="polite" style={{ textAlign: 'center', fontSize: '12px', padding: '4px 8px', color: offlineStatus === 'ready' ? '#176b43' : 'var(--muted, #666)' }}>
-        {offlineStatus === 'ready' ? 'نسخه آفلاین آماده استفاده است.' : offlineStatus === 'downloading' ? 'در حال ذخیره بخش‌های برنامه برای استفاده آفلاین…' : 'آمادگی آفلاین هنوز تأیید نشده است.'}
-      </div>
+      {offlineStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">محتوای پایه نصب‌شده برای استفاده آفلاین آماده است.</div>}
       {screen === 'home' && <Home onStart={start} onHow={() => navigate('howWorks')} onAbout={() => navigate('about')} />}
       {screen === 'howWorks' && <HowWorks onBack={() => navigate('home')} />}
       {screen === 'about' && <AboutProgram onBack={() => navigate('home')} />}
@@ -990,30 +1229,45 @@ function navigate(next) {
         <DayScreen day={currentDay} problem={journey.profileData?.problem || ''} data={activeDay} record={journey.daily?.[currentDay]} savedAnswer={journey.answers?.[currentDay] || ''} previousRecord={journey.daily?.[currentDay - 1]} previousAnswer={journey.answers?.[currentDay - 1] || ''} history={journey.daily || {}} onDashboard={() => navigate('dashboard')} onPrevious={() => currentDay <= 1 ? navigate('dashboard') : openDay(currentDay - 1)} onComplete={completeDay} onNext={() => openDay(currentDay + 1)} completed={journey.completed.includes(currentDay)} onValidation={showValidation} />
       </> : topicLoadState.key === problemKey && topicLoadState.status === 'loading' ? <section className="card dayCard" role="status"><p>در حال دریافت محتوای موضوع انتخاب‌شده…</p></section> : <section className="card dayCard" role="alert"><h2>محتوای دقیق این روز در دسترس نیست</h2><p>{topicLoadState.error || 'موضوع یا شماره روز با داده اصلی تطبیق قطعی ندارد؛ برای جلوگیری از نمایش تمرین اشتباه، راهنمایی این روز متوقف شده است.'}</p><button className="secondary" onClick={() => navigate('dashboard')}>{buttonLabel('بازگشت')}</button>{topicLoadState.status === 'error' && <button className="secondary" onClick={() => { setTopicLoadState({ key: problemKey, status: 'loading', error: '' }); loadTopicForScreen(problemKey).then(() => setTopicLoadState({ key: problemKey, status: 'loaded', error: '' })).catch((error) => setTopicLoadState({ key: problemKey, status: 'error', error: error?.message || 'بارگذاری محتوا انجام نشد.' })); }}>تلاش دوباره</button>}</section>)}
       {screen === 'dailyResult' && <DailyResult day={resultDay || journey.completed.length || currentDay} journey={journey} data={resultData} problem={category?.name} sourceLabel={recommendationSource} onDashboard={() => navigate('dashboard')} onNext={openDay} onFinal={() => navigate('final')} onBook={(rec) => openRecommendedBook(resultDay || currentDay, rec)} />}
-      {screen === 'books' && <Suspense fallback={<section className="card libraryShell"><p className="muted">در حال آماده‌سازی کتابخانه…</p></section>}><LibraryPage books={books} loading={libraryLoading} error={libraryError} onOpenBook={(book) => openBook(book)} onBack={() => navigate(libraryReturn)} /></Suspense>}
+      {screen === 'books' && <Suspense fallback={<section className="card libraryShell"><p className="muted">در حال آماده‌سازی کتابخانه…</p></section>}><LibraryPage books={books} loading={libraryLoading} error={libraryError} isBookAccessible={(book) => {
+          const legacyId = Number(book?.legacyId);
+          return !Number.isInteger(legacyId) || legacyId < 1 || legacyId > 5
+            || hasResourceAccess({ type: 'book', bookId: legacyId });
+        }} onUpgrade={() => requestUpgrade('کتابخانه کامل')} onOpenBook={(book) => openBook(book)} onBack={() => navigate(libraryReturn)} /></Suspense>}
       {screen === 'support' && <Support content={content} onBack={() => navigate(supportReturn)} />}
       {screen === 'final' && <FinalAssessment initial={journey.final} onSave={finishFinal} onValidation={showValidation} />}
       {screen === 'done' && <Done journey={journey} onReport={() => navigate('report')} onBooks={() => openBooks('done')} onSupport={() => openSupport('done')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} />}
       {screen === 'report' && (category ? <Report journey={journey} userProfile={userProfile} content={content} onBooks={() => openBooks('report')} onSupport={() => openSupport('report')} onDashboard={() => navigate('dashboard')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} /> : <section className="card" role="status"><h2>در حال آماده‌سازی گزارش</h2><p>{topicLoadState.error || 'عنوان روزهای مسیر در حال دریافت است…'}</p></section>)}
       {screen === 'archive' && <Archive journey={journey} content={content} onLoadTopic={loadTopicForScreen} onDeleteArchive={deleteSingleArchive} onBack={() => navigate('dashboard')} onNew={startNewPathFromArchive} />}
+      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen notice={upgradeMessage} onBack={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} /></Suspense>}
       <div className="appBottomDock" aria-label="پایین صفحه برنامه">
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
       </div>
-      {assistantVisible && assistantLauncherLoaded && <Suspense fallback={null}><GlobalAssistantLauncher
+      {assistantVisible && <GlobalAssistantLauncher
         screen={screen}
         visible={assistantVisible}
+        accessAllowed={assistantAccessAllowed}
+        accessCredentials={{ installationId: accessSnapshot.installationId, activationCode: getStoredActivationCode() }}
+        testFullAccess={APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true'}
+        onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
         dailyContext={screen === 'day' && activeDay ? {
           day: currentDay,
           problem: journey.profileData?.problem || '',
-          data: activeDay,
+          // Attach the canonical topic identity from the selected profile key.
+          // Some legacy daily records predate topic_id; safety classification must
+          // not silently fall back to routine when their topic key is known.
+          data: { ...activeDay, topic_id: getCanonicalTopicIdForCategory(journey.profileData?.problem || '') || activeDay.topic_id },
           relationshipSafetyConfirmed,
           relationshipSafetyResponse,
           guidanceData: splitDayContent(activeDay, journey.profileData?.problem || '', journey.daily?.[currentDay - 1], journey.daily || {}),
         } : null}
-        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), loadBooks: refreshLibrary } : null}
+        libraryContext={screen === 'books' ? { titles: books.map((book) => book.title).filter(Boolean), freeBookIds: hasFullCatalogAccess() || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true') ? [1, 2, 3, 4, 5] : freeAccessPolicy.free.bookIds, freeBookPercent: freeAccessPolicy.freePercent, freeBookPageLimits: freeAccessPolicy.free.bookPageLimits, fullAccess: hasFullCatalogAccess(), loadBooks: refreshLibrary, loadBookContent: async (book) => {
+          const { book: readyBook, version } = await loadBookContent(book);
+          return version?.content ? { title: readyBook.title, legacyId: readyBook.legacyId, content: version.content } : null;
+        } } : null}
         onRelationshipSafetyResponse={(response) => setRelationshipSafetyState({ dayKey: relationshipSafetyDayKey, response })}
-      /></Suspense>}
+      />}
       {openingBook && <div className="validationModal" role="status" aria-live="polite"><div className="validationCard"><h2>در حال آماده‌سازی کتاب</h2><p className="muted">متن این کتاب در حال دریافت و آماده‌سازی است…</p></div></div>}
       {preview && <BookPreviewModal preview={preview} onClose={() => setPreview(null)} onOpen={() => { const item = preview; setPreview(null); openBook(item.book, item.sourcePage, { day: item.day, sourcePage: item.sourcePage, reason: item.reason, sourceTitle: item.sourceTitle }); }} />}
       {copyrightOpen && <CopyrightModal onAccept={acceptCopyright} />}
