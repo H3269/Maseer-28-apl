@@ -470,7 +470,9 @@ export function syncPremiumCatalogOffline(options = {}) {
   state.promise = (async () => {
     if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw new Error('android_offline_vault_required');
     if (getAccessSnapshot().status !== 'verified') throw new Error('verified_full_access_required');
-    if (typeof getAccessSnapshot().entitlement?.wrappedContentKey !== 'string') {
+    const entitlement = getAccessSnapshot().entitlement;
+    if (!(typeof entitlement?.wrappedContentKey === 'string' && entitlement.wrappedContentKey)
+      && !entitlement?.contentKeyEnvelope) {
       throw new Error('activation_code_requires_reissue_with_device_content_key');
     }
     const manifest = await loadPaidBundleManifest(fetchImpl);

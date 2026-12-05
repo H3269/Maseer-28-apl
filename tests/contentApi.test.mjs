@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   fetchPremiumBookContent,
   fetchPremiumTopicContent,
+  syncPremiumCatalogOffline,
 } from '../src/features/content/contentApi.js';
 
 const credentials = {
@@ -279,6 +280,118 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
       storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
       cryptoProvider: webcrypto,
       publicKey: publicKeyBase64Url,
+    });
+  }
+});
+
+test('Android compact p28a4 activation envelope can prepare the complete offline catalog', async () => {
+  const { generateKeyPairSync, sign, webcrypto, createECDH } = await import('node:crypto');
+  const { encodeActivationCodeV4 } = await import('../src/features/access/activationCode.js');
+  const { wrapContentKeyForDeviceV4 } = await import('../scripts/device-content-key-envelope.mjs');
+  const { refreshAccessState } = await import('../src/features/access/accessService.js');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const publicDer = publicKey.export({ type: 'spki', format: 'der' });
+  const activationPublicKey = publicDer.subarray(publicDer.length - 32).toString('base64url');
+  const installationId = 'b'.repeat(64);
+  const agreement = createECDH('prime256v1');
+  agreement.generateKeys();
+  const contentAgreementPublicKey = agreement.getPublicKey(undefined, 'compressed').toString('base64url');
+  const payload = wrapContentKeyForDeviceV4({
+    targetId: installationId,
+    contentAgreementPublicKey,
+    contentKey: Buffer.alloc(32, 7),
+    issuedAt: new Date(),
+  });
+  const activationCode = encodeActivationCodeV4(payload, sign(null, payload, privateKey));
+  const values = new Map([['maseer28_signed_activation_v1', activationCode]]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  const stored = new Map();
+  const calls = [];
+  const previousCapacitor = globalThis.Capacitor;
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = storage;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      Path28OfflineVault: {
+        async getInstallationIdentity() {
+          return {
+            installationId,
+            publicKey: 'installation-signing-public-key',
+            contentPublicKey: 'legacy-rsa-public-key',
+            contentAgreementPublicKey,
+            secureHardware: true,
+          };
+        },
+        async getDecryptedRecord({ contentId }) {
+          if (!stored.has(contentId)) throw new Error('offline_record_unavailable');
+          return stored.get(contentId);
+        },
+        async decryptAndStoreEncryptedRecord(input) {
+          calls.push(input);
+          stored.set(input.contentId, {
+            contentId: input.contentId,
+            revision: input.revision,
+            plaintext: JSON.stringify({ access: { tier: 'full' }, contentId: input.contentId }),
+          });
+          return { stored: true };
+        },
+      },
+    },
+  };
+  try {
+    const state = await refreshAccessState({
+      storage, cryptoProvider: webcrypto, publicKey: activationPublicKey,
+    });
+    assert.equal(state.status, 'verified');
+    assert.equal(typeof state.entitlement.contentKeyEnvelope, 'object');
+    assert.equal(state.entitlement.wrappedContentKey, null);
+    const records = [
+      ...Array.from({ length: 34 }, (_, index) => ({
+        type: 'topic',
+        contentId: 'topic:T' + String(index + 1).padStart(2, '0'),
+        revision: String(index + 1).padStart(64, '0'),
+        file: 'topics/T' + String(index + 1).padStart(2, '0') + '.json.enc',
+      })),
+      ...Array.from({ length: 5 }, (_, index) => ({
+        type: 'book',
+        contentId: 'book:' + (index + 1),
+        revision: String(index + 50).padStart(64, '0'),
+        file: 'books/book' + (index + 1) + '.json.enc',
+      })),
+    ];
+    const result = await syncPremiumCatalogOffline({
+      fetchImpl: async (url) => {
+        if (String(url).endsWith('/manifest.json')) {
+          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', records }) };
+        }
+        const item = records.find((record) => String(url).endsWith('/' + record.file));
+        assert.ok(item, 'only manifest-listed encrypted records may be fetched');
+        return { ok: true, json: async () => ({
+          schema: 1, contentId: item.contentId, revision: item.revision,
+          iv: 'a'.repeat(16), ciphertext: 'b'.repeat(32),
+        }) };
+      },
+    });
+    assert.deepEqual(result, { completed: 39, total: 39 });
+    assert.equal(calls.length, 39);
+    assert.ok(calls.every((call) => call.wrappedContentKey === null
+      && call.contentKeyEnvelope?.ephemeralPublicKey
+      && call.contentKeyEnvelope?.ciphertext));
+    assert.equal(values.get('maseer28_offline_catalog_ready_v2:' + installationId), '39');
+  } finally {
+    if (previousCapacitor === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previousCapacitor;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+    await refreshAccessState({
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      cryptoProvider: webcrypto,
+      publicKey: activationPublicKey,
     });
   }
 });
