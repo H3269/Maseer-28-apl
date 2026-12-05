@@ -60,13 +60,21 @@ export async function refreshAccessState({
     try { storage.removeItem(ACTIVATION_STORAGE_KEY); } catch { /* fail closed */ }
     return publish({ status: 'free', installationId, contentAgreementPublicKey, entitlement: null, reason: result.reason });
   } catch (error) {
-    const knownReason = ['android_installation_identity_timeout', 'android_installation_identity_invalid', 'android_keystore_plugin_unavailable'].includes(error?.message);
+    const message = typeof error?.message === 'string' ? error.message : '';
+    const knownReason = [
+      'android_installation_identity_timeout',
+      'android_installation_identity_invalid',
+      'android_keystore_plugin_unavailable',
+    ].includes(message);
+    const nativeStageFailure = /^android_installation_identity_(installation_key|legacy_content_key|content_agreement_key)_[A-Za-z0-9]+$/u.test(message);
     return publish({
       status: 'error',
       installationId,
       contentAgreementPublicKey: '',
       entitlement: null,
-      reason: knownReason ? error.message : 'installation_identity_unavailable',
+      // Preserve the native stage and exception class so a device-specific
+      // Keystore failure is diagnosable instead of being hidden by a generic label.
+      reason: knownReason || nativeStageFailure ? message : 'installation_identity_unavailable',
     });
   }
 }
