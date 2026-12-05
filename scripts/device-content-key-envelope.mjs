@@ -76,7 +76,7 @@ export function wrapContentKeyForDeviceV4({
     throw new TypeError('invalid_activation_issue_time');
   }
 
-  const targetHash = createHash('sha256').update(targetId, 'utf8').digest().subarray(0, 12);
+  const targetHash = createHash('sha256').update(targetId.toLowerCase(), 'utf8').digest().subarray(0, 12);
   const codeId = randomBytesImpl(8);
   if (!Buffer.isBuffer(codeId) || codeId.length !== 8) throw new TypeError('invalid_random_code_id');
   const ephemeral = createECDH('prime256v1');
