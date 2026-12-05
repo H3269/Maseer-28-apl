@@ -7,7 +7,7 @@ import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, purgeLegacySeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
 import { libraryRepository } from './features/library/libraryRepository.js';
-import { fetchPremiumBookContent, fetchPremiumTopicContent, syncPremiumCatalogOffline } from './features/content/contentApi.js';
+import { fetchFreeBookPreviewContent, fetchFreeTopicPreviewContent, fetchPremiumBookContent, fetchPremiumTopicContent, syncPremiumCatalogOffline } from './features/content/contentApi.js';
 import {
   APP_CONFIG,
   COPYRIGHT_KEY,
@@ -156,6 +156,7 @@ function MainApp() {
 
   const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
+  const [offlineContentWarning, setOfflineContentWarning] = useState('');
 
   const [journey, setJourney] = useState(initial.state);
   const [userProfile, setUserProfileState] = useState(initial.user);
@@ -377,18 +378,31 @@ function MainApp() {
     // directly from the APK. Do not make paid/offline access depend on first
     // loading the separate free-preview runtime file.
     if (useBundledPaidContent) {
-      const paid = await fetchPremiumTopicContent(topicKey, {
-        installationId: accessSnapshot.installationId,
-        activationCode: getStoredActivationCode(),
-      });
-      if (!paid?.category || paid.topicKey !== topicKey || paid.access?.tier !== 'full') {
-        throw new Error('محتوای کامل آفلاین موضوع معتبر یا کامل نیست.');
+      try {
+        const paid = await fetchPremiumTopicContent(topicKey, {
+          installationId: accessSnapshot.installationId,
+          activationCode: getStoredActivationCode(),
+        });
+        if (!paid?.category || paid.topicKey !== topicKey || paid.access?.tier !== 'full') {
+          throw new Error('محتوای کامل آفلاین موضوع معتبر یا کامل نیست.');
+        }
+        setOfflineContentWarning('');
+        setContent((previous) => previous ? {
+          ...previous,
+          categories: { ...(previous.categories || {}), [topicKey]: paid.category },
+        } : previous);
+        return paid.category;
+      } catch (paidError) {
+        // A paid-catalog import failure must not take the separately bundled
+        // free preview away from an already-upgraded user.
+        const preview = await fetchFreeTopicPreviewContent(topicKey);
+        setOfflineContentWarning('مجوز کامل تأیید شده است، اما محتوای کامل این موضوع هنوز از مخزن امن بازیابی نشده؛ فعلاً سه روز پیش‌نمایش رایگان در دسترس است.');
+        setContent((previous) => previous ? {
+          ...previous,
+          categories: { ...(previous.categories || {}), [topicKey]: preview.category },
+        } : previous);
+        return preview.category;
       }
-      setContent((previous) => previous ? {
-        ...previous,
-        categories: { ...(previous.categories || {}), [topicKey]: paid.category },
-      } : previous);
-      return paid.category;
     }
 
     const freePreview = await runtimeRepository.loadTopicContent(topicKey);
@@ -529,15 +543,36 @@ function MainApp() {
       return cachedPremiumBook;
     }
 
-    const response = await fetchPremiumBookContent(legacyId, {
-      installationId: accessSnapshot.installationId,
-      activationCode: getStoredActivationCode(),
-    }, {
-      testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
-    });
-    if (Number(response?.bookId) !== legacyId || !response?.content?.pages?.length
-      || response?.access?.tier !== 'full') {
-      throw new Error('سرویس امن، نسخه کامل کتاب را تأیید نکرد.');
+    let response;
+    try {
+      response = await fetchPremiumBookContent(legacyId, {
+        installationId: accessSnapshot.installationId,
+        activationCode: getStoredActivationCode(),
+      }, {
+        testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
+      });
+      if (Number(response?.bookId) !== legacyId || !response?.content?.pages?.length
+        || response?.access?.tier !== 'full') {
+        throw new Error('سرویس امن، نسخه کامل کتاب را تأیید نکرد.');
+      }
+      setOfflineContentWarning('');
+    } catch (paidError) {
+      if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw paidError;
+      const preview = await fetchFreeBookPreviewContent(legacyId);
+      if (!Array.isArray(preview?.content?.pages) || preview.content.access?.tier !== 'free-preview') {
+        throw new Error('نسخه کامل و پیش‌نمایش رایگان این کتاب قابل بازیابی نیست.');
+      }
+      setOfflineContentWarning('مجوز کامل تأیید شده است، اما متن کامل این کتاب هنوز از مخزن امن بازیابی نشده؛ فعلاً پیش‌نمایش رایگان کتاب در دسترس است.');
+      const previewContent = normalizeBookContent(preview.content, book.title);
+      const previewVersion = createVersionRecord({
+        bookId: book.id,
+        versionLabel: previewContent.version || '1.0',
+        filename: `book${legacyId}-free-preview.json`,
+        mimeType: 'application/json',
+        content: previewContent,
+        source: 'free-preview',
+      });
+      return { book, version: previewVersion };
     }
     const normalized = normalizeBookContent(response.content, book.title);
     const version = createVersionRecord({
@@ -1239,6 +1274,7 @@ function navigate(next) {
     <div className="app">
       <Header activeDay={headerDay} />
       {offlineStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">محتوای پایه نصب‌شده برای استفاده آفلاین آماده است.</div>}
+      {offlineContentWarning && <div role="status" aria-live="polite" className="feedback offlineContentWarning">{offlineContentWarning}</div>}
       {screen === 'home' && <Home onStart={start} onHow={() => navigate('howWorks')} onAbout={() => navigate('about')} />}
       {screen === 'howWorks' && <HowWorks onBack={() => navigate('home')} />}
       {screen === 'about' && <AboutProgram onBack={() => navigate('home')} />}
