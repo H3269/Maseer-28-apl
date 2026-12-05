@@ -9,21 +9,21 @@ import { inflateSync } from 'node:zlib';
 test('Android native splash uses a valid transparent drawable, never the launcher fallback icon', async () => {
   const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
   const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
-  assert.match(workflow, /ic_launcher_art\\.png/);
-  assert.match(workflow, /public\\/assets\\/splash-logo\\.webp/);
-  assert.match(workflow, /neutralize-android-system-splash\\.py/);
-  assert.doesNotMatch(workflow, /prepare-native-splash\\.mjs|public\\/Label\\.png/);
+  assert.match(workflow, /ic_launcher_art\.png/);
+  assert.match(workflow, /public\/assets\/splash-logo\.webp/);
+  assert.match(workflow, /neutralize-android-system-splash\.py/);
+  assert.doesNotMatch(workflow, /prepare-native-splash\.mjs|public\/Label\.png/);
   assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
   assert.match(nativeScript, /path28_transparent_splash_icon/);
   assert.match(nativeScript, /windowSplashScreenIconBackgroundColor/);
   assert.match(nativeScript, /windowSplashScreenBrandingImage/);
-  assert.match(nativeScript, /Theme\\.SplashScreen/);
+  assert.match(nativeScript, /Theme\.SplashScreen/);
   assert.match(nativeScript, /postSplashScreenTheme/);
-  assert.doesNotMatch(nativeScript, /windowSplashScreenAnimatedIcon[^\\n]*@null/);
-  assert.match(nativeScript, /@android:color\\/transparent/);
-  assert.match(nativeScript, /path28_splash\\*\\.png/);
+  assert.doesNotMatch(nativeScript, /windowSplashScreenAnimatedIcon[^\n]*@null/);
+  assert.match(nativeScript, /@android:color\/transparent/);
+  assert.match(nativeScript, /path28_splash\*\.png/);
   assert.match(nativeScript, /def transparent_png/);
-  assert.match(nativeScript, /asset\\.write_bytes\\(transparent_png\\(\\)\\)/);
+  assert.match(nativeScript, /asset\.write_bytes\(transparent_png\(\)\)/);
 });
 
 test('the generated Android splash bitmap and system icon drawable are fully transparent', () => {
@@ -72,14 +72,14 @@ test('the generated Android splash bitmap and system icon drawable are fully tra
     assert.deepEqual({ width, height, bitDepth, colorType }, { width: 1, height: 1, bitDepth: 8, colorType: 6 });
     assert.deepEqual([...inflateSync(Buffer.concat(imageData))], [0, 0, 0, 0, 0]);
     const styles = fs.readFileSync(path.join(resources, 'values-v31', 'styles.xml'), 'utf8');
-    assert.match(styles, /parent="Theme\\.SplashScreen"/);
-    assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\\/path28_transparent_splash_icon/);
-    assert.match(styles, /windowSplashScreenBackground">@android:color\\/transparent/);
-    assert.match(styles, /windowSplashScreenIconBackgroundColor">@android:color\\/transparent/);
-    assert.match(styles, /windowSplashScreenBrandingImage">@drawable\\/path28_transparent_splash_icon/);
-    assert.match(styles, /postSplashScreenTheme">@style\\/AppTheme\\.NoActionBar/);
-    assert.doesNotMatch(styles, /@mipmap\\/ic_launcher/);
-    assert.match(styles, /windowBackground">@android:color\\/transparent/);
+    assert.match(styles, /parent="Theme\.SplashScreen"/);
+    assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
+    assert.match(styles, /windowSplashScreenBackground">@android:color\/transparent/);
+    assert.match(styles, /windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.match(styles, /windowSplashScreenBrandingImage">@drawable\/path28_transparent_splash_icon/);
+    assert.match(styles, /postSplashScreenTheme">@style\/AppTheme\.NoActionBar/);
+    assert.doesNotMatch(styles, /@mipmap\/ic_launcher/);
+    assert.match(styles, /windowBackground">@android:color\/transparent/);
     const iconDrawable = fs.readFileSync(path.join(resources, 'drawable', 'path28_transparent_splash_icon.xml'), 'utf8');
     assert.match(iconDrawable, /#00000000/);
     assert.equal(fs.readFileSync(path.join(resources, 'drawable', 'ic_launcher_art.png'), 'utf8'), 'launcher artwork');
@@ -92,9 +92,9 @@ test('the generated Android splash bitmap and system icon drawable are fully tra
 test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /path28-preboot-splash|path28PrebootLogoBloom|path28PrebootProgress|PATH28_SPLASH_DURATION_MS/);
-  assert.doesNotMatch(html, /assets\\/splash-logo\\.webp/);
-  assert.match(html, /<div id="root"><\\/div>/);
-  assert.match(html, /<script type="module" src="\\/src\\/main\\.jsx"><\\/script>/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
+  assert.match(html, /<div id="root"><\/div>/);
+  assert.match(html, /<script type="module" src="\/src\/main\.jsx"><\/script>/);
   assert.match(html, /path28-boot-recovery/,
     'startup recovery must remain available when the React entry module fails');
 });
