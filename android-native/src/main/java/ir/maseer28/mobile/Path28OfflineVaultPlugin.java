@@ -529,6 +529,24 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return new JSONObject(output.toString(StandardCharsets.UTF_8.name()));
     }
 
+    private String safeFailureDetails(Throwable failure) {
+        StringBuilder details = new StringBuilder();
+        Throwable current = failure;
+        int depth = 0;
+        while (current != null && depth < 3) {
+            if (details.length() > 0) details.append("_caused_by_");
+            details.append(current.getClass().getSimpleName());
+            String message = current.getMessage();
+            if (message != null && !message.trim().isEmpty()) {
+                details.append("_").append(message.replaceAll("[^A-Za-z0-9]+", "_"));
+            }
+            current = current.getCause();
+            depth++;
+        }
+        String value = details.toString();
+        return value.length() > 180 ? value.substring(0, 180) : value;
+    }
+
     @PluginMethod
     public void getInstallationIdentity(PluginCall call) {
         String stage = "installation_key";
@@ -563,7 +581,8 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             result.put("secureHardware", hardwareBacked);
             call.resolve(result);
         } catch (Exception error) {
-            String detail = "android_installation_identity_" + stage + "_" + error.getClass().getSimpleName();
+            String detail = "android_installation_identity_" + stage + "_"
+                    + safeFailureDetails(error);
             android.util.Log.e("Path28OfflineVault", detail, error);
             call.reject(detail, error);
         }
