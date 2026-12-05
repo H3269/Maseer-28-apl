@@ -221,7 +221,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(persianDigits(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 4)))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
           <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
           <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
-          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" maxLength={24} />
+          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(asciiDigits(event.target.value).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" maxLength={24} />
           <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
             <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
           </a>

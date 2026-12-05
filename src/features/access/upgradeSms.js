@@ -36,7 +36,7 @@ export function buildUpgradeSmsBody({
   const dateDigits = asciiDigits(paidAt).replace(/\D/g, '');
   const cardDigits = asciiDigits(payerCardLast4).replace(/\D/g, '');
   if (!/^\d{7}$/.test(amountDigits) || !/^\d{12}$/.test(dateDigits) || !/^\d{4}$/.test(cardDigits)) return '';
-  const tracking = String(trackingCode).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+  const tracking = asciiDigits(trackingCode).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
   const message = ['P28R1', installationId.toLowerCase(), contentAgreementPublicKey, amountDigits, dateDigits, cardDigits, tracking].join(':');
   if (countSmsSegments(message) > 2) throw new RangeError('upgrade_sms_exceeds_two_parts');
   return message;
