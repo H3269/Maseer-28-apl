@@ -20,6 +20,13 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.AlgorithmParameters;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.ECPublicKeySpec;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.math.BigInteger;
 import java.security.KeyFactory;
 import java.security.KeyStore;
 import java.security.MessageDigest;
@@ -32,6 +39,9 @@ import javax.crypto.spec.PSource;
 import java.util.Locale;
 
 import javax.crypto.Cipher;
+import javax.crypto.KeyAgreement;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -41,6 +51,9 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     private static final String IDENTITY_ALIAS = "path28_install_sign_v1";
     private static final String CONTENT_WRAP_ALIAS = "path28_content_wrap_rsa_v1";
     private static final String CONTENT_ALIAS = "path28_content_aes_v1";
+    private static final String AGREEMENT_STORAGE_ALIAS = "path28_content_agreement_store_v1";
+    private static final String AGREEMENT_KEY_FILE = "path28_content_agreement_v1.json";
+    private static final byte[] COMPACT_ENVELOPE_INFO = "path28-activation-v4-content-key".getBytes(StandardCharsets.UTF_8);
     private static final String FILE_PREFIX = "path28_vault_";
     private static final String PRODUCT_ID = "maseer28";
     private static final int GCM_TAG_BITS = 128;
@@ -125,6 +138,178 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return generator.generateKey();
     }
 
+
+    private SecretKey agreementStorageKey() throws Exception {
+        KeyStore store = keyStore();
+        if (store.containsAlias(AGREEMENT_STORAGE_ALIAS)) {
+            return (SecretKey) store.getKey(AGREEMENT_STORAGE_ALIAS, null);
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(
+                AGREEMENT_STORAGE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setUserAuthenticationRequired(false)
+                .build());
+        return generator.generateKey();
+    }
+
+    private byte[] compressedP256PublicKey(ECPublicKey publicKey) {
+        byte[] raw = new byte[33];
+        raw[0] = (byte) (publicKey.getW().getAffineY().testBit(0) ? 3 : 2);
+        byte[] x = publicKey.getW().getAffineX().toByteArray();
+        int sourceOffset = x.length > 32 ? x.length - 32 : 0;
+        int copyLength = Math.min(32, x.length);
+        System.arraycopy(x, sourceOffset, raw, 33 - copyLength, copyLength);
+        return raw;
+    }
+
+    private JSONObject ensureContentAgreementKey() throws Exception {
+        File target = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
+        if (target.isFile()) {
+            JSONObject stored = new JSONObject(readSmallFile(target));
+            if (stored.getInt("schema") == 1
+                    && Base64.decode(stored.getString("publicKey"), Base64.URL_SAFE | Base64.NO_WRAP).length == 33) {
+                return stored;
+            }
+        }
+
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pair = generator.generateKeyPair();
+        byte[] privateBytes = pair.getPrivate().getEncoded();
+        byte[] iv = new byte[GCM_IV_BYTES];
+        new java.security.SecureRandom().nextBytes(iv);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, agreementStorageKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        cipher.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
+        byte[] encryptedPrivate = cipher.doFinal(privateBytes);
+
+        JSONObject record = new JSONObject();
+        record.put("schema", 1);
+        record.put("publicKey", Base64.encodeToString(compressedP256PublicKey((ECPublicKey) pair.getPublic()),
+                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+        record.put("iv", Base64.encodeToString(iv, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+        record.put("privateKey", Base64.encodeToString(encryptedPrivate,
+                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+        File temporary = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(temporary, false)) {
+            output.write(record.toString().getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+        if (!temporary.renameTo(target)) throw new IllegalStateException("agreement_key_commit_failed");
+        java.util.Arrays.fill(privateBytes, (byte) 0);
+        return record;
+    }
+
+    private String contentAgreementPublicKey() throws Exception {
+        return ensureContentAgreementKey().getString("publicKey");
+    }
+
+    private PrivateKey contentAgreementPrivateKey() throws Exception {
+        JSONObject record = ensureContentAgreementKey();
+        byte[] iv = Base64.decode(record.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+        byte[] encrypted = Base64.decode(record.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, agreementStorageKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        cipher.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
+        byte[] encoded = cipher.doFinal(encrypted);
+        try {
+            return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(encoded));
+        } finally {
+            java.util.Arrays.fill(encoded, (byte) 0);
+        }
+    }
+
+    private String readSmallFile(File file) throws Exception {
+        if (file.length() > 8192) throw new IllegalArgumentException("agreement_key_file_too_large");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        }
+        return output.toString(StandardCharsets.UTF_8.name());
+    }
+
+    private ECPublicKey decodeCompressedP256(byte[] encoded) throws Exception {
+        if (encoded == null || encoded.length != 33 || (encoded[0] != 2 && encoded[0] != 3)) {
+            throw new IllegalArgumentException("invalid_compact_ephemeral_public_key");
+        }
+        AlgorithmParameters parameters = AlgorithmParameters.getInstance("EC");
+        parameters.init(new ECGenParameterSpec("secp256r1"));
+        ECParameterSpec spec = parameters.getParameterSpec(ECParameterSpec.class);
+        BigInteger p = ((java.security.spec.ECFieldFp) spec.getCurve().getField()).getP();
+        BigInteger x = new BigInteger(1, java.util.Arrays.copyOfRange(encoded, 1, 33));
+        if (x.compareTo(p) >= 0) throw new IllegalArgumentException("invalid_compact_ephemeral_point");
+        BigInteger b = new BigInteger("5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B", 16);
+        BigInteger rhs = x.modPow(BigInteger.valueOf(3), p)
+                .subtract(x.multiply(BigInteger.valueOf(3))).add(b).mod(p);
+        BigInteger y = rhs.modPow(p.add(BigInteger.ONE).shiftRight(2), p);
+        if (!y.multiply(y).mod(p).equals(rhs)) throw new IllegalArgumentException("invalid_compact_ephemeral_point");
+        if (y.testBit(0) != (encoded[0] == 3)) y = p.subtract(y);
+        return (ECPublicKey) KeyFactory.getInstance("EC")
+                .generatePublic(new ECPublicKeySpec(new ECPoint(x, y), spec));
+    }
+
+    private byte[] hmacSha256(byte[] key, byte[] value) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(key, "HmacSHA256"));
+        return mac.doFinal(value);
+    }
+
+    private byte[] decryptCompactContentKey(JSObject envelope) throws Exception {
+        String ephemeralText = envelope.getString("ephemeralPublicKey");
+        String ivText = envelope.getString("iv");
+        String ciphertextText = envelope.getString("ciphertext");
+        String targetHashText = envelope.getString("targetHash");
+        String aadText = envelope.getString("aad");
+        byte[] ephemeralBytes = Base64.decode(ephemeralText, Base64.URL_SAFE | Base64.NO_WRAP);
+        byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
+        byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
+        byte[] targetHash = Base64.decode(targetHashText, Base64.URL_SAFE | Base64.NO_WRAP);
+        byte[] aad = Base64.decode(aadText, Base64.URL_SAFE | Base64.NO_WRAP);
+        if (ephemeralBytes.length != 33 || iv.length != 12 || encrypted.length != 48
+                || targetHash.length != 12 || aad.length != 58) {
+            throw new IllegalArgumentException("invalid_compact_content_key_envelope");
+        }
+        byte[] expectedHash = MessageDigest.getInstance("SHA-256")
+                .digest(installationId().getBytes(StandardCharsets.UTF_8));
+        if (!MessageDigest.isEqual(targetHash, java.util.Arrays.copyOf(expectedHash, 12))
+                || aad[0] != 4
+                || !MessageDigest.isEqual(targetHash, java.util.Arrays.copyOfRange(aad, 1, 13))
+                || !MessageDigest.isEqual(ephemeralBytes, java.util.Arrays.copyOfRange(aad, 25, 58))) {
+            throw new IllegalArgumentException("compact_content_key_wrong_installation");
+        }
+        KeyAgreement agreement = KeyAgreement.getInstance("ECDH");
+        agreement.init(contentAgreementPrivateKey());
+        agreement.doPhase(decodeCompressedP256(ephemeralBytes), true);
+        byte[] shared = agreement.generateSecret();
+        byte[] prk = hmacSha256(targetHash, shared);
+        byte[] info = java.util.Arrays.copyOf(COMPACT_ENVELOPE_INFO, COMPACT_ENVELOPE_INFO.length + 1);
+        info[info.length - 1] = 1;
+        byte[] derived = hmacSha256(prk, info);
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(derived, "AES"),
+                    new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(aad);
+            byte[] raw = cipher.doFinal(encrypted);
+            if (raw.length != 32) {
+                java.util.Arrays.fill(raw, (byte) 0);
+                throw new IllegalArgumentException("invalid_content_key_size");
+            }
+            return raw;
+        } finally {
+            java.util.Arrays.fill(shared, (byte) 0);
+            java.util.Arrays.fill(prk, (byte) 0);
+            java.util.Arrays.fill(derived, (byte) 0);
+        }
+    }
+
     private String canonicalAad(String contentId, String revision, String installationId) {
         return PRODUCT_ID + "|1|" + contentId + "|" + revision + "|" + installationId;
     }
@@ -166,6 +351,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                     pair.getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
             result.put("contentPublicKey", Base64.encodeToString(
                     contentWrappingKeyPair().getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+            result.put("contentAgreementPublicKey", contentAgreementPublicKey());
             result.put("secureHardware", signingKeyInsideSecureHardware());
             call.resolve(result);
         } catch (Exception error) {
@@ -246,32 +432,41 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             String contentId = call.getString("contentId");
             String revision = call.getString("revision");
             String wrappedContentKey = call.getString("wrappedContentKey");
+            JSObject compactEnvelope = call.getObject("contentKeyEnvelope");
             String ivText = call.getString("iv");
             String ciphertextText = call.getString("ciphertext");
             validateRecordInput(contentId, revision);
-            if (wrappedContentKey == null || wrappedContentKey.length() != 342
-                    || ivText == null || ivText.length() != 16
-                    || ciphertextText == null
-                    || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)
-                    || revision == null || !revision.matches("[a-f0-9]{64}")) {
+            if (revision == null || !revision.matches("[a-f0-9]{64}")) {
                 call.reject("invalid_encrypted_bundle_record");
                 return;
             }
-            byte[] wrappedKey = Base64.decode(wrappedContentKey, Base64.URL_SAFE | Base64.NO_WRAP);
-            byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
-            byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
-            if (wrappedKey.length != 256 || iv.length != GCM_IV_BYTES
-                    || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_ENCRYPTED_BYTES) {
-                call.reject("invalid_encrypted_bundle_record");
-                return;
+            byte[] rawContentKey;
+            if (compactEnvelope != null) {
+                if (wrappedContentKey != null) throw new IllegalArgumentException("ambiguous_content_key_envelope");
+                rawContentKey = decryptCompactContentKey(compactEnvelope);
+            } else {
+                if (wrappedContentKey == null || wrappedContentKey.length() != 342
+                        || ivText == null || ivText.length() != 16
+                        || ciphertextText == null
+                        || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)) {
+                    call.reject("invalid_encrypted_bundle_record");
+                    return;
+                }
+                byte[] wrappedKey = Base64.decode(wrappedContentKey, Base64.URL_SAFE | Base64.NO_WRAP);
+                byte[] iv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
+                byte[] encrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
+                if (wrappedKey.length != 256 || iv.length != GCM_IV_BYTES
+                        || encrypted.length < GCM_TAG_BITS / 8 || encrypted.length > MAX_ENCRYPTED_BYTES) {
+                    call.reject("invalid_encrypted_bundle_record");
+                    return;
+                }
+                Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPPadding");
+                rsa.init(Cipher.DECRYPT_MODE, contentWrappingKeyPair().getPrivate(),
+                        new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1,
+                                PSource.PSpecified.DEFAULT));
+                rawContentKey = rsa.doFinal(wrappedKey);
+                if (rawContentKey.length != 32) throw new IllegalArgumentException("invalid_content_key_size");
             }
-
-            Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPPadding");
-            rsa.init(Cipher.DECRYPT_MODE, contentWrappingKeyPair().getPrivate(),
-                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1,
-                            PSource.PSpecified.DEFAULT));
-            byte[] rawContentKey = rsa.doFinal(wrappedKey);
-            if (rawContentKey.length != 32) throw new IllegalArgumentException("invalid_content_key_size");
 
             Cipher bundleCipher = Cipher.getInstance("AES/GCM/NoPadding");
             SecretKey bundleKey = new javax.crypto.spec.SecretKeySpec(rawContentKey, "AES");
@@ -387,6 +582,11 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             if (store.containsAlias(CONTENT_ALIAS)) store.deleteEntry(CONTENT_ALIAS);
             if (store.containsAlias(IDENTITY_ALIAS)) store.deleteEntry(IDENTITY_ALIAS);
             if (store.containsAlias(CONTENT_WRAP_ALIAS)) store.deleteEntry(CONTENT_WRAP_ALIAS);
+            if (store.containsAlias(AGREEMENT_STORAGE_ALIAS)) store.deleteEntry(AGREEMENT_STORAGE_ALIAS);
+            File agreementFile = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
+            File agreementTemp = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE + ".tmp");
+            if (agreementFile.exists() && !agreementFile.delete()) throw new IllegalStateException("agreement_key_delete_failed");
+            if (agreementTemp.exists() && !agreementTemp.delete()) throw new IllegalStateException("agreement_key_temp_delete_failed");
             JSObject result = new JSObject();
             result.put("cleared", true);
             call.resolve(result);
