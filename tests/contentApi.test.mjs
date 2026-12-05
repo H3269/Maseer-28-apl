@@ -241,7 +241,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
         bundleFetches.push(String(url));
         if (String(url).endsWith('/manifest.json')) {
           return { ok: true, json: async () => ({
-            schema: 1, productId: 'maseer28', records,
+            schema: 1, productId: 'maseer28', contentKeyFingerprint: '0'.repeat(64), records,
           }) };
         }
         return { ok: true, json: async () => ({
@@ -255,7 +255,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
       fetchImpl: async (url) => {
         bundleFetches.push(String(url));
         if (String(url).endsWith('/manifest.json')) {
-          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', records }) };
+          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', contentKeyFingerprint: '0'.repeat(64), records }) };
         }
         return { ok: true, json: async () => ({
           schema: 1, contentId: 'topic:T01', revision: 'a'.repeat(64),
@@ -326,6 +326,10 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
             contentAgreementPublicKey,
             secureHardware: true,
           };
+        },
+        async validateContentKeyEnvelope({ expectedContentKeyFingerprint }) {
+          assert.match(expectedContentKeyFingerprint, /^[a-f0-9]{64}$/);
+          return { valid: true };
         },
         async getDecryptedRecord({ contentId }) {
           if (!stored.has(contentId)) throw new Error('offline_record_unavailable');
