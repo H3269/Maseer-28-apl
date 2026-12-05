@@ -25,25 +25,45 @@ const hasCommit = (sha) => {
 if (!hasCommit(comparisonCommit)) throw new Error('current_preview_comparison_commit_is_not_available_in_checkout');
 let previousComparison = previousMetadata?.comparisonCommit;
 if (!validCommit(previousComparison)) previousComparison = previousMetadata?.sourceCommit;
-// Older PR merge commits may no longer be fetched by GitHub Actions. Keep the
-// prior version number, but fall back to the current PR base for this one diff.
-if (!hasCommit(previousComparison)) previousComparison = process.env.GITHUB_BASE_SHA;
-if (!hasCommit(previousComparison)) {
-  previousComparison = execFileSync('git', ['-C', sourceRoot, 'rev-parse', `${comparisonCommit}^`], { encoding: 'utf8' }).trim();
-}
-if (!hasCommit(previousComparison)) throw new Error('could_not_resolve_available_previous_preview_commit');
 
 let changedFiles = [];
 let commitSubjects = [];
 const sameSource = previousMetadata?.comparisonCommit === comparisonCommit
   || (!previousMetadata?.comparisonCommit && previousMetadata?.sourceCommit === sourceCommit);
-if (!sameSource) {
+let comparedRemotely = false;
+if (!sameSource && !hasCommit(previousComparison)
+  && validCommit(previousComparison)
+  && process.env.GITHUB_REPOSITORY
+  && process.env.GH_TOKEN) {
+  // A prior PR merge commit can be absent from local refs while remaining
+  // available on GitHub. Compare it remotely to preserve the true prior-APK baseline.
+  const endpoint = `repos/${process.env.GITHUB_REPOSITORY}/compare/${previousComparison}...${comparisonCommit}`;
+  const comparison = JSON.parse(execFileSync('gh', ['api', endpoint], { encoding: 'utf8' }));
+  if (Array.isArray(comparison.files) && Array.isArray(comparison.commits)) {
+    const statuses = { added: 'A', modified: 'M', removed: 'D', renamed: 'R' };
+    changedFiles = comparison.files.map((file) => ({
+      status: statuses[file.status] || 'M',
+      path: file.filename || file.previous_filename || '',
+    }));
+    commitSubjects = comparison.commits
+      .map((commit) => String(commit.commit?.message || '').split(/\r?\n/)[0])
+      .filter(Boolean);
+    comparedRemotely = true;
+  }
+}
+if (!sameSource && !comparedRemotely) {
+  if (!hasCommit(previousComparison)) previousComparison = process.env.GITHUB_BASE_SHA;
+  if (!hasCommit(previousComparison)) {
+    previousComparison = execFileSync('git', ['-C', sourceRoot, 'rev-parse', `${comparisonCommit}^`], { encoding: 'utf8' }).trim();
+  }
+  if (!hasCommit(previousComparison)) throw new Error('could_not_resolve_available_previous_preview_commit');
   const diff = execFileSync('git', ['-C', sourceRoot, 'diff', '--name-status', '--find-renames', `${previousComparison}...${comparisonCommit}`], { encoding: 'utf8' });
   changedFiles = diff.split(/\r?\n/).filter(Boolean).map((line) => {
     const [status, ...paths] = line.split('\t');
     return { status, path: paths.at(-1) || '' };
   });
-  commitSubjects = execFileSync('git', ['-C', sourceRoot, 'log', '--format=%s', `${previousComparison}..${comparisonCommit}`], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+  commitSubjects = execFileSync('git', ['-C', sourceRoot, 'log', '--format=%s', `${previousComparison}..${comparisonCommit}`], { encoding: 'utf8' })
+    .split(/\r?\n/).filter(Boolean);
 }
 const metadata = createPreviewReleaseMetadata({
   packageVersion: packageJson.version,
