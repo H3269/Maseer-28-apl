@@ -90,6 +90,7 @@ test('Android refuses legacy signed codes without the device-wrapped offline con
             installationId: 'a'.repeat(64),
             publicKey: 'device-signing-key',
             contentPublicKey: 'device-content-key',
+            contentAgreementPublicKey: 'A'.repeat(44),
             secureHardware: true,
           };
         },
