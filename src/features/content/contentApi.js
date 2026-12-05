@@ -531,7 +531,8 @@ export function syncPremiumCatalogOffline(options = {}) {
     try { globalThis.dispatchEvent?.(new Event('path28-offline-catalog-ready')); } catch { /* UI refresh is best effort */ }
     return { completed, total: manifest.records.length };
   })().catch((error) => {
-    try { globalThis.localStorage?.setItem(retryKey, String(Date.now() + 15 * 60 * 1000)); } catch { /* retry throttling is best effort */ }
+    const failedRetryKey = OFFLINE_SYNC_RETRY_KEY_PREFIX + (getAccessSnapshot().installationId || 'unknown');
+    try { globalThis.localStorage?.setItem(failedRetryKey, String(Date.now() + 15 * 60 * 1000)); } catch { /* retry throttling is best effort */ }
     throw error;
   }).finally(() => {
     state.listeners.clear();
