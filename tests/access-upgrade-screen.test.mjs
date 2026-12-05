@@ -25,7 +25,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /encodeURIComponent\(smsBody\)/);
   assert.match(screen, /ارسال پیامک با تأیید خودت انجام می‌شود/);
   assert.match(screen, /buildUpgradeSmsBody/);
-  assert.match(smsHelper, /P28R1/);
+  assert.match(smsHelper, /P28R2/);
   assert.match(smsHelper, /countSmsSegments/);
   assert.doesNotMatch(screen, /deviceContentPublicKey/);
   assert.doesNotMatch(screen, /کپی شناسه|copyId|aria-label="شناسه نصب"/);
