@@ -209,7 +209,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
             plaintext: JSON.stringify({
               topicKey: 'خشم',
               access: { tier: 'full' },
-              category: { days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'روز ' + (index + 1) })) },
+              category: { topic_id: 'T01', days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'روز ' + (index + 1) })) },
             }),
           };
           return { stored: true };
@@ -342,7 +342,7 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
             ? {
               topicKey: input.contentId,
               access: { tier: 'full' },
-              category: { days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'تمرین ' + (index + 1) })) },
+              category: { topic_id: input.contentId.slice(6), days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'تمرین ' + (index + 1) })) },
             }
             : {
               bookId: Number(input.contentId.slice(5)),
@@ -369,6 +369,7 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
     const records = [
       ...Array.from({ length: 34 }, (_, index) => ({
         type: 'topic',
+        key: 'topic:T' + String(index + 1).padStart(2, '0'),
         contentId: 'topic:T' + String(index + 1).padStart(2, '0'),
         revision: String(index + 1).padStart(64, '0'),
         file: 'topics/T' + String(index + 1).padStart(2, '0') + '.json.enc',
