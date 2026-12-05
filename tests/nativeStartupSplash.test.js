@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+
 test('Android native splash handoff is blank and transparent while launcher identity remains separate', async () => {
   const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
   const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
@@ -13,17 +14,6 @@ test('Android native splash handoff is blank and transparent while launcher iden
   assert.match(nativeScript, /@android:color\/transparent/);
   assert.match(nativeScript, /path28_splash\*\.png/);
   assert.match(nativeScript, /splash\.png/);
-});
-
-test('Android native splash handoff remains blank while Path 28 launcher identity stays separate', async () => {
-  const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
-  const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
-  assert.doesNotMatch(workflow, /test -s public\/Label\.png|path28_splash_icon\.png/);
-  assert.match(workflow, /ic_launcher_art\.png/);
-  assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
-  assert.match(nativeScript, /@null/);
-  assert.match(nativeScript, /@android:color\/transparent/);
-  assert.match(nativeScript, /path28_splash\*\.png/);
 });
 
 test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
