@@ -97,25 +97,25 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     }
   }, [access]);
 
-  const [deviceContentPublicKey, setDeviceContentPublicKey] = useState('');
+  const [deviceAgreementPublicKey, setDeviceAgreementPublicKey] = useState('');
 
   useEffect(() => {
     if (!isAndroidNative) return;
-    getInstallationIdentity().then((identity) => setDeviceContentPublicKey(identity.contentPublicKey || '')).catch(() => setDeviceContentPublicKey(''));
+    getInstallationIdentity().then((identity) => setDeviceAgreementPublicKey(identity.contentAgreementPublicKey || '')).catch(() => setDeviceAgreementPublicKey(''));
   }, [isAndroidNative]);
 
   const smsBody = useMemo(() => [
-    'درخواست ارتقای مسیر ۲۸',
-    `شناسه نصب: ${access.installationId || 'در دسترس نیست'}`,
-    `کلید عمومی دستگاه: ${deviceContentPublicKey || 'در دسترس نیست'}`,
-    `مبلغ واریزی: ${UPGRADE_PRICE} تومان`,
-    `تاریخ و ساعت واریز: ${paidAt || 'ثبت نشده'}`,
-    `چهار رقم آخر کارت مبدأ: ${payerCardLast4 || 'ثبت نشده'}`,
-    `شماره پیگیری: ${trackingCode.trim() || 'ثبت نشده'}`,
-  ].join('\n'), [access.installationId, deviceContentPublicKey, paidAt, payerCardLast4, trackingCode]);
+    'P28R1',
+    access.installationId || '',
+    deviceAgreementPublicKey || '',
+    String(UPGRADE_PRICE),
+    asciiDigits(paidAt).replace(/\D/g, ''),
+    asciiDigits(payerCardLast4),
+    trackingCode.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24),
+  ].join(':'), [access.installationId, deviceAgreementPublicKey, paidAt, payerCardLast4, trackingCode]);
 
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
-  const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceContentPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
+  const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceAgreementPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
 
   const activate = async () => {
     if (!code.trim() || busy) return;
@@ -221,7 +221,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(persianDigits(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 4)))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
           <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
           <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
-          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" />
+          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" maxLength={24} />
           <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
             <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
           </a>

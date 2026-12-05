@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constants, createHash, generateKeyPairSync, privateDecrypt, sign, randomUUID, webcrypto } from 'node:crypto';
+import { constants, createDecipheriv, createECDH, createHash, generateKeyPairSync, privateDecrypt, sign, randomUUID, webcrypto, hkdfSync } from 'node:crypto';
 import {
   createActivationPayload,
   serializeActivationPayload,
@@ -8,9 +8,10 @@ import {
   normalizeActivationCodeInput,
   encodeActivationCodeV2,
   encodeActivationCodeV3,
+  encodeActivationCodeV4,
   getOrCreateInstallationId,
 } from '../src/features/access/activationCode.js';
-import { wrapContentKeyForDevice } from '../scripts/device-content-key-envelope.mjs';
+import { wrapContentKeyForDevice, wrapContentKeyForDeviceV4 } from '../scripts/device-content-key-envelope.mjs';
 import {
   canAccessResource,
   validateAccessPolicy,
@@ -203,3 +204,44 @@ test('p28a3 rejects missing or malformed wrapped content keys', async () => {
     targetId, codeId: randomUUID(), issuedAt: new Date().toISOString(), wrappedContentKey: 'short',
   }), /invalid_wrapped_content_key/u);
 });
+
+test('p28a4 compact P-256 activation code fits two GSM-7 SMS parts and decrypts only for its device', async () => {
+  const targetId = 'a'.repeat(64);
+  const device = createECDH('prime256v1');
+  device.generateKeys();
+  const rawContentKey = Buffer.alloc(32, 91);
+  const issuedAt = new Date();
+  const payload = wrapContentKeyForDeviceV4({
+    targetId,
+    contentAgreementPublicKey: device.getPublicKey(undefined, 'compressed').toString('base64url'),
+    contentKey: rawContentKey,
+    issuedAt,
+  });
+  const code = encodeActivationCodeV4(payload, sign(null, payload, privateKey));
+  assert.equal(payload.length, 118);
+  assert.ok(code.length <= 306, 'compact activation code must fit within two concatenated GSM-7 SMS parts');
+  assert.match(code, /^p28a4\\.[A-Z2-7]+\\.[A-Z2-7]+$/u);
+  const result = await verifyActivationCode(code.toLowerCase(), publicKeyBase64Url, {
+    targetId, cryptoProvider: webcrypto,
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.entitlement.contentKeyEnvelope.codeId.length, 16);
+
+  const envelope = result.entitlement.contentKeyEnvelope;
+  const shared = device.computeSecret(Buffer.from(envelope.ephemeralPublicKey, 'base64url'));
+  const derived = Buffer.from(hkdfSync('sha256', shared, Buffer.from(envelope.targetHash, 'base64url'),
+    Buffer.from('path28-activation-v4-content-key'), 32));
+  const decipher = createDecipheriv('aes-256-gcm', derived, Buffer.from(envelope.iv, 'base64url'));
+  decipher.setAAD(Buffer.from(envelope.aad, 'base64url'));
+  const encrypted = Buffer.from(envelope.ciphertext, 'base64url');
+  decipher.setAuthTag(encrypted.subarray(-16));
+  const decrypted = Buffer.concat([decipher.update(encrypted.subarray(0, -16)), decipher.final()]);
+  assert.deepEqual(decrypted, rawContentKey);
+
+  const wrongTarget = await verifyActivationCode(code, publicKeyBase64Url, {
+    targetId: 'b'.repeat(64), cryptoProvider: webcrypto,
+  });
+  assert.equal(wrongTarget.valid, false);
+  assert.equal(wrongTarget.reason, 'wrong_target');
+});
+

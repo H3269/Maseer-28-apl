@@ -20,6 +20,7 @@ test('native Android identity comes from the registered Keystore plugin', async 
             installationId: 'a'.repeat(64),
             publicKey: 'encoded-public-key',
             contentPublicKey: 'encoded-rsa-content-public-key',
+            contentAgreementPublicKey: 'A'.repeat(44),
             secureHardware: false,
           };
         },
@@ -31,6 +32,7 @@ test('native Android identity comes from the registered Keystore plugin', async 
   assert.equal(identity.publicKey, 'encoded-public-key');
   assert.equal(identity.contentPublicKey, 'encoded-rsa-content-public-key');
   assert.equal(identity.contentPublicKey, 'encoded-rsa-content-public-key');
+  assert.equal(identity.contentAgreementPublicKey, 'A'.repeat(44));
   assert.equal(identity.secureHardware, false);
 });
 
@@ -100,12 +102,14 @@ test('native vault bridge imports device-wrapped encrypted bundle records', asyn
   const result = await storeEncryptedBundleRecord({
     contentId: 'topic:T02',
     revision: 'a'.repeat(64),
-    wrappedContentKey: 'wrapped-key',
+    wrappedContentKey: null,
+    contentKeyEnvelope: { ephemeralPublicKey: 'eph', iv: 'iv', ciphertext: 'ct', targetHash: 'hash', aad: 'aad' },
     iv: 'initialization-vector',
     ciphertext: 'encrypted-payload',
   });
   assert.equal(result.stored, true);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].wrappedContentKey, 'wrapped-key');
+  assert.equal(calls[0].wrappedContentKey, null);
+  assert.equal(calls[0].contentKeyEnvelope.ephemeralPublicKey, 'eph');
 });
 
