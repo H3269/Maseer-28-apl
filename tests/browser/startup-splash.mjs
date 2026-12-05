@@ -15,7 +15,7 @@ try {
   // is not rendered. React's own animated loading screen must take over.
   let releaseModule;
   const moduleGate = new Promise((resolve) => { releaseModule = resolve; });
-  await page.route('**/*.js', async (route) => {
+  await page.route('**/src/main.jsx', async (route) => {
     await moduleGate;
     await route.continue();
   });
@@ -35,7 +35,7 @@ try {
     'React loading screen must retain the Path 28 logo');
   assert.ok(await reactSplash.getByRole('progressbar').isVisible(),
     'React loading screen must retain its animated progress bar');
-  assert.match(await reactSplash.locator('img').getAttribute('src'), /assets\\/splash-logo\\.webp$/);
+  assert.match(await reactSplash.locator('img').getAttribute('src'), /assets\/splash-logo\.webp$/);
   await page.locator('#copyrightModal').waitFor({ state: 'visible', timeout: 45000 });
   assert.ok(await page.locator('#root .app').count() > 0,
     'React must take over and reach the copyright modal');
