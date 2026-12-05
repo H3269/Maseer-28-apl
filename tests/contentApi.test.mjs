@@ -519,3 +519,37 @@ test('Android free topic and book previews stay inside the APK without a runtime
     else globalThis.Capacitor = previous;
   }
 });
+
+
+test('Android free-preview recovery loaders remain usable independently of paid entitlement state', async () => {
+  const previous = globalThis.Capacitor;
+  const previousDocument = globalThis.document;
+  globalThis.Capacitor = { isNativePlatform: () => true };
+  globalThis.document = { baseURI: 'http://localhost/' };
+  const { fetchFreeBookPreviewContent } = await import('../src/features/content/contentApi.js');
+  try {
+    const preview = await fetchFreeBookPreviewContent(1, {
+      fetchImpl: async (url) => {
+        assert.match(String(url), /content\/free-preview\/books\/book1\.json$/u);
+        return {
+          ok: true,
+          json: async () => ({
+            access: { tier: 'free-preview', totalPages: 100, accessiblePages: 10 },
+            pages: Array.from({ length: 10 }, (_, index) => ({ page: index + 1 })),
+          }),
+        };
+      },
+    });
+    assert.equal(preview.access.tier, 'free-preview');
+    assert.equal(preview.content.pages.length, 10);
+    await assert.rejects(
+      fetchFreeBookPreviewContent(6, { fetchImpl: async () => { throw new Error('must_not_fetch'); } }),
+      /invalid_book_id/u,
+    );
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor;
+    else globalThis.Capacitor = previous;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
