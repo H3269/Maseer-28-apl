@@ -203,32 +203,55 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return generator.generateKeyPair();
     }
 
+    private ECParameterSpec p256Parameters() {
+        java.math.BigInteger p = new java.math.BigInteger(
+                "FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF", 16);
+        java.math.BigInteger a = new java.math.BigInteger(
+                "FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFC", 16);
+        java.math.BigInteger b = new java.math.BigInteger(
+                "5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B", 16);
+        java.math.BigInteger gx = new java.math.BigInteger(
+                "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296", 16);
+        java.math.BigInteger gy = new java.math.BigInteger(
+                "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5", 16);
+        java.math.BigInteger n = new java.math.BigInteger(
+                "FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16);
+        java.security.spec.EllipticCurve curve = new java.security.spec.EllipticCurve(
+                new java.security.spec.ECFieldFp(p), a, b);
+        return new ECParameterSpec(curve, new ECPoint(gx, gy), n, 1);
+    }
+
+    private Cipher agreementPrivateKeyCipher(int mode) throws Exception {
+        Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        OAEPParameterSpec parameters = new OAEPParameterSpec(
+                "SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
+        KeyPair wrappingPair = contentWrappingKeyPair();
+        rsa.init(mode,
+                mode == Cipher.ENCRYPT_MODE ? wrappingPair.getPublic() : wrappingPair.getPrivate(),
+                parameters);
+        return rsa;
+    }
+
     private KeyPair generateSoftwareP256KeyPair() throws Exception {
         Exception lastFailure = null;
-        // Do not let provider ordering accidentally select AndroidKeyStore here:
-        // pre-Android 12 devices use an exportable software EC key, encrypted at
-        // rest by the Android Keystore AES key below.
+        // Explicit curve parameters avoid OEM/provider-specific named-curve aliases.
+        // Never select AndroidKeyStore: this fallback needs an exportable PKCS#8 private key.
         for (java.security.Provider provider : java.security.Security.getProviders()) {
             if ("AndroidKeyStore".equalsIgnoreCase(provider.getName())
-                    || provider.getService("KeyPairGenerator", "EC") == null) {
-                continue;
-            }
-            for (String curve : new String[] { "secp256r1", "prime256v1" }) {
-                try {
-                    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", provider);
-                    generator.initialize(new ECGenParameterSpec(curve));
-                    KeyPair pair = generator.generateKeyPair();
-                    if (!(pair.getPublic() instanceof ECPublicKey)
-                            || pair.getPrivate().getEncoded() == null) {
-                        throw new IllegalStateException("software_ec_provider_returned_non_exportable_key");
-                    }
-                    return pair;
-                } catch (Exception failure) {
-                    lastFailure = failure;
-                    android.util.Log.w("Path28OfflineVault",
-                            "Software EC provider " + provider.getName()
-                                    + " rejected curve " + curve, failure);
+                    || provider.getService("KeyPairGenerator", "EC") == null) continue;
+            try {
+                KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", provider);
+                generator.initialize(p256Parameters(), new java.security.SecureRandom());
+                KeyPair pair = generator.generateKeyPair();
+                if (!(pair.getPublic() instanceof ECPublicKey)
+                        || pair.getPrivate().getEncoded() == null) {
+                    throw new IllegalStateException("software_ec_provider_returned_non_exportable_key");
                 }
+                return pair;
+            } catch (Exception failure) {
+                lastFailure = failure;
+                android.util.Log.w("Path28OfflineVault",
+                        "Software P-256 generation failed with provider " + provider.getName(), failure);
             }
         }
         if (lastFailure != null) throw lastFailure;
@@ -245,8 +268,13 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 byte[] iv = Base64.decode(stored.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
                 byte[] encryptedPrivate = Base64.decode(
                         stored.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
-                if (stored.getInt("schema") == 1 && publicKey.length == 33
-                        && iv.length == GCM_IV_BYTES && encryptedPrivate.length > GCM_TAG_BITS / 8) {
+                int schema = stored.getInt("schema");
+                if (publicKey.length == 33 && (
+                        (schema == 1 && iv.length == GCM_IV_BYTES
+                                && encryptedPrivate.length > GCM_TAG_BITS / 8)
+                        || (schema == 2 && "rsa-oaep-sha256-mgf1-sha1".equals(
+                                stored.optString("storageMode"))
+                                && encryptedPrivate.length == 256))) {
                     return stored;
                 }
             } catch (Exception corruptRecord) {
@@ -261,18 +289,25 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
         KeyPair pair = generateSoftwareP256KeyPair();
         byte[] privateBytes = pair.getPrivate().getEncoded();
-        byte[] iv = new byte[GCM_IV_BYTES];
-        new java.security.SecureRandom().nextBytes(iv);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, agreementStorageKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
-        cipher.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
-        byte[] encryptedPrivate = cipher.doFinal(privateBytes);
+        // P-256 PKCS#8 fits comfortably in RSA-2048 OAEP/SHA-256 (190-byte limit).
+        // Reuse the already-required device RSA Keystore key, avoiding a second
+        // AES KeyGenParameterSpec path that fails on some OEM Keymaster builds.
+        if (privateBytes.length > 190) {
+            java.util.Arrays.fill(privateBytes, (byte) 0);
+            throw new IllegalStateException("p256_private_key_exceeds_rsa_oaep_limit");
+        }
+        byte[] encryptedPrivate;
+        try {
+            encryptedPrivate = agreementPrivateKeyCipher(Cipher.ENCRYPT_MODE).doFinal(privateBytes);
+        } finally {
+            java.util.Arrays.fill(privateBytes, (byte) 0);
+        }
 
         JSONObject record = new JSONObject();
-        record.put("schema", 1);
+        record.put("schema", 2);
+        record.put("storageMode", "rsa-oaep-sha256-mgf1-sha1");
         record.put("publicKey", Base64.encodeToString(compressedP256PublicKey((ECPublicKey) pair.getPublic()),
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
-        record.put("iv", Base64.encodeToString(iv, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
         record.put("privateKey", Base64.encodeToString(encryptedPrivate,
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
         File temporary = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE + ".tmp");
@@ -314,12 +349,18 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             }
         }
         JSONObject record = ensureContentAgreementKey();
-        byte[] iv = Base64.decode(record.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
         byte[] encrypted = Base64.decode(record.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, agreementStorageKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
-        cipher.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
-        byte[] encoded = cipher.doFinal(encrypted);
+        byte[] encoded;
+        if (record.getInt("schema") == 2
+                && "rsa-oaep-sha256-mgf1-sha1".equals(record.optString("storageMode"))) {
+            encoded = agreementPrivateKeyCipher(Cipher.DECRYPT_MODE).doFinal(encrypted);
+        } else {
+            byte[] iv = Base64.decode(record.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, agreementStorageKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
+            encoded = cipher.doFinal(encrypted);
+        }
         try {
             return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(encoded));
         } finally {
