@@ -144,19 +144,37 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     private SecretKey agreementStorageKey() throws Exception {
         KeyStore store = keyStore();
         if (store.containsAlias(AGREEMENT_STORAGE_ALIAS)) {
-            return (SecretKey) store.getKey(AGREEMENT_STORAGE_ALIAS, null);
+            SecretKey existing = (SecretKey) store.getKey(AGREEMENT_STORAGE_ALIAS, null);
+            if (existing != null) return existing;
+            store.deleteEntry(AGREEMENT_STORAGE_ALIAS);
         }
-        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(
-                AGREEMENT_STORAGE_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .setUserAuthenticationRequired(false)
-                .build());
-        return generator.generateKey();
+
+        // Some OEM Keymaster implementations reject AES-256 even though AES-GCM
+        // itself is available. AES-128 remains cryptographically strong and is
+        // used only to encrypt this device's locally stored ECDH private key.
+        Exception lastFailure = null;
+        for (int keySize : new int[] { 256, 128 }) {
+            try {
+                KeyGenerator generator = KeyGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                generator.init(new KeyGenParameterSpec.Builder(
+                        AGREEMENT_STORAGE_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setKeySize(keySize)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setRandomizedEncryptionRequired(true)
+                        .setUserAuthenticationRequired(false)
+                        .build());
+                return generator.generateKey();
+            } catch (Exception failure) {
+                lastFailure = failure;
+                android.util.Log.w("Path28OfflineVault",
+                        "Agreement storage AES-" + keySize + " initialization failed", failure);
+            }
+        }
+        if (lastFailure != null) throw lastFailure;
+        throw new IllegalStateException("agreement_storage_key_unavailable");
     }
 
     private byte[] compressedP256PublicKey(ECPublicKey publicKey) {
@@ -185,19 +203,63 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return generator.generateKeyPair();
     }
 
+    private KeyPair generateSoftwareP256KeyPair() throws Exception {
+        Exception lastFailure = null;
+        // Do not let provider ordering accidentally select AndroidKeyStore here:
+        // pre-Android 12 devices use an exportable software EC key, encrypted at
+        // rest by the Android Keystore AES key below.
+        for (java.security.Provider provider : java.security.Security.getProviders()) {
+            if ("AndroidKeyStore".equalsIgnoreCase(provider.getName())
+                    || provider.getService("KeyPairGenerator", "EC") == null) {
+                continue;
+            }
+            for (String curve : new String[] { "secp256r1", "prime256v1" }) {
+                try {
+                    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", provider);
+                    generator.initialize(new ECGenParameterSpec(curve));
+                    KeyPair pair = generator.generateKeyPair();
+                    if (!(pair.getPublic() instanceof ECPublicKey)
+                            || pair.getPrivate().getEncoded() == null) {
+                        throw new IllegalStateException("software_ec_provider_returned_non_exportable_key");
+                    }
+                    return pair;
+                } catch (Exception failure) {
+                    lastFailure = failure;
+                    android.util.Log.w("Path28OfflineVault",
+                            "Software EC provider " + provider.getName()
+                                    + " rejected curve " + curve, failure);
+                }
+            }
+        }
+        if (lastFailure != null) throw lastFailure;
+        throw new IllegalStateException("software_p256_provider_unavailable");
+    }
+
     private JSONObject ensureContentAgreementKey() throws Exception {
         File target = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
         if (target.isFile()) {
-            JSONObject stored = new JSONObject(readSmallFile(target));
-            if (stored.getInt("schema") == 1
-                    && Base64.decode(stored.getString("publicKey"), Base64.URL_SAFE | Base64.NO_WRAP).length == 33) {
-                return stored;
+            try {
+                JSONObject stored = new JSONObject(readSmallFile(target));
+                byte[] publicKey = Base64.decode(
+                        stored.getString("publicKey"), Base64.URL_SAFE | Base64.NO_WRAP);
+                byte[] iv = Base64.decode(stored.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+                byte[] encryptedPrivate = Base64.decode(
+                        stored.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
+                if (stored.getInt("schema") == 1 && publicKey.length == 33
+                        && iv.length == GCM_IV_BYTES && encryptedPrivate.length > GCM_TAG_BITS / 8) {
+                    return stored;
+                }
+            } catch (Exception corruptRecord) {
+                android.util.Log.w("Path28OfflineVault",
+                        "Discarding malformed local agreement-key record", corruptRecord);
             }
+            // This record is only a local key cache. A malformed/incomplete
+            // record cannot be used safely; recreate it rather than deadlocking
+            // identity generation on every subsequent launch.
+            if (!target.delete()) throw new IllegalStateException("agreement_key_corrupt_record_delete_failed");
         }
 
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-        generator.initialize(new ECGenParameterSpec("secp256r1"));
-        KeyPair pair = generator.generateKeyPair();
+        KeyPair pair = generateSoftwareP256KeyPair();
         byte[] privateBytes = pair.getPrivate().getEncoded();
         byte[] iv = new byte[GCM_IV_BYTES];
         new java.security.SecureRandom().nextBytes(iv);
@@ -417,6 +479,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             String detail = "android_installation_identity_" + stage + "_" + error.getClass().getSimpleName();
+            android.util.Log.e("Path28OfflineVault", detail, error);
             call.reject(detail, error);
         }
     }
