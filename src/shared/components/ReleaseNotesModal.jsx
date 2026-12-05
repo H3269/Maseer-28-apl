@@ -5,9 +5,7 @@ import { buttonLabel } from '../buttonLabel.jsx';
 export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
   const version = toPersianDigits(metadata.version);
   const isPreview = metadata.channel === 'preview';
-  const publishedDate = !isPreview && metadata.publishedAt
-    ? formatPublishedAtFa(metadata.publishedAt)
-    : '';
+  const displayDate = formatPublishedAtFa(isPreview ? metadata.buildAt : metadata.publishedAt);
   return (
     <div className="validationModal releaseNotesModal" id="releaseNotesModal" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
       <section className="validationCard releaseNotesCard">
@@ -15,8 +13,8 @@ export default function ReleaseNotesModal({ metadata, onAcknowledge }) {
         <h2 id="releaseNotesTitle">تغییرات نسخه جدید مسیر ۲۸</h2>
         <p className="muted">
           {isPreview
-            ? `پیش‌نمایش نسخه ${version}؛ تغییرات این نسخه:`
-            : `نسخه ${version} منتشر شده است${publishedDate ? ` در ${publishedDate}` : ''}. تغییرات این نسخه:`}
+            ? `پیش‌نمایش نسخه ${version}${displayDate ? ` در ${displayDate}` : ''}؛ تغییرات این نسخه:`
+            : `نسخه ${version} منتشر شده است${displayDate ? ` در ${displayDate}` : ''}. تغییرات این نسخه:`}
         </p>
         <ul className="releaseNotesList">
           {metadata.releaseNotes.map((note, index) => <li className="muted" key={`${metadata.sourceCommit}-${index}`}>{note}</li>)}
