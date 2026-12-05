@@ -56,11 +56,27 @@ jobs:
           if (!/^[a-fA-F0-9]{64}$/.test(targetId)) {
             throw new Error('installation_id_must_be_exactly_64_hexadecimal_characters');
           }
-          if (!/^[A-Za-z0-9_-]{350,450}$/.test(encodedKey)) {
-            throw new Error('device_public_key_must_be_base64url_encoded_spki');
+          if (Boolean(encodedKey) === Boolean(agreementKey)) {
+            throw new Error('provide_exactly_one_device_public_key_format');
           }
-
-          if (encodedKey) {
+          if (agreementKey) {
+            if (!/^[A-Za-z0-9_-]{44}$/.test(agreementKey)) {
+              throw new Error('device_agreement_key_must_be_base64url_compressed_p256');
+            }
+            const raw = Buffer.from(agreementKey, 'base64url');
+            if (raw.length !== 33 || ![2, 3].includes(raw[0])) {
+              throw new Error('device_agreement_key_has_invalid_compressed_point');
+            }
+            try {
+              const probe = createECDH('prime256v1');
+              probe.setPublicKey(raw);
+            } catch {
+              throw new Error('device_agreement_key_is_not_a_valid_p256_point');
+            }
+          } else {
+            if (!/^[A-Za-z0-9_-]{350,450}$/.test(encodedKey)) {
+              throw new Error('device_public_key_must_be_base64url_encoded_spki');
+            }
             let devicePublicKey;
             try {
               devicePublicKey = createPublicKey({
@@ -85,6 +101,7 @@ jobs:
         env:
           TARGET_ID: ${{ inputs.target_id }}
           CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
+          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ inputs.content_agreement_public_key }}
         run: |
           set -euo pipefail
           if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ] || [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
