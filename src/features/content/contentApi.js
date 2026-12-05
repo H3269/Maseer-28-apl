@@ -254,7 +254,7 @@ async function loadOfflinePremiumRecordOnce(contentId, {
   });
   const stored = await readEncryptedOfflineRecord({ contentId, revision: item.revision });
   const payload = JSON.parse(stored.plaintext);
-  assertCompletePaidContentPayload(payload, contentId);
+  assertCompletePaidContentPayload(payload, item);
   return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'stored' };
 }
 
