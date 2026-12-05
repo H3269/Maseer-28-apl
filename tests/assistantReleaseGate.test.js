@@ -182,11 +182,11 @@ test('global assistant conversation is one right-to-left transcript', async () =
   assert.match(css, /\.globalAssistantChat \.assistantMessage,\s*\.globalAssistantChat \.userMessage\s*\{[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*none !important;/);
 });
 
-test('Android repository keeps pull-request validation separate from all publication', async () => {
+test('Android repository runs main and pull-request validation without publishing', async () => {
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
   assert.match(browserWorkflow, /pull_request:/);
-  assert.doesNotMatch(browserWorkflow, /^\s+push:/m, 'pull-request validation must not also run on push and duplicate the same CI checks');
-  assert.doesNotMatch(androidWorkflow, /^\s+push:/m, 'APK validation is triggered by pull-request updates or explicit manual dispatch, without duplicate push runs');
+  assert.match(browserWorkflow, /push:\s*\n\s+branches: \[main\]/, 'main updates run browser regression directly');
+  assert.match(androidWorkflow, /push:\s*\n\s+branches: \[main\]/, 'main updates run the installable Android build directly');
   assert.match(androidWorkflow, /pull_request:/);
   assert.match(browserWorkflow, /run: npm test/);
   assert.match(browserWorkflow, /npm run build/);

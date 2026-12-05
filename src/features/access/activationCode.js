@@ -15,12 +15,6 @@ function bytesToBase64Url(bytes) {
 }
 
 
-function bytesToBase64Url(bytes) {
-  let binary='';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g,'').replace(/\\+/g,'-').replace(/\\//g,'_');
-}
-
 function base64UrlToBytes(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) {
     throw new TypeError('invalid_base64url');

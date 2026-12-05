@@ -133,5 +133,5 @@ test('Android offline catalogue sync yields between records and accepts Base64-e
   assert.ok(nativeVault.includes('MAX_ENCRYPTED_BYTES = MAX_PLAINTEXT_BYTES + 16'));
   assert.ok(nativeVault.includes('MAX_RECORD_FILE_BYTES = 3 * 1024 * 1024'));
   assert.ok(nativeVault.includes('file.length() > MAX_RECORD_FILE_BYTES'));
-  assert.ok(nativeVault.includes('encrypted.length > MAX_ENCRYPTED_BYTES'));
+  assert.ok(nativeVault.includes('bundleEncrypted.length > MAX_ENCRYPTED_BYTES'));
 });
