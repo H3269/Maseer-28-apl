@@ -16,7 +16,7 @@ test('Android native splash explicitly overrides AndroidX fallback on every supp
   assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
   assert.match(nativeScript, /path28_transparent_splash_icon/);
   assert.match(nativeScript, /windowSplashScreenIconBackgroundColor/);
-  assert.match(nativeScript, /windowSplashScreenBrandingImage/);
+  assert.match(nativeScript, /android:windowSplashScreenBrandingImage/);
   assert.match(nativeScript, /Theme\.SplashScreen/);
   assert.match(nativeScript, /postSplashScreenTheme/);
   assert.match(nativeScript, /sym_def_app_icon/);
@@ -87,7 +87,7 @@ test('generated Android 11 and older and Android 12+ themes use a transparent ic
     assert.match(baseStyles, /parent="Theme\.SplashScreen"/);
     assert.match(baseStyles, /name="windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
     assert.match(baseStyles, /name="windowSplashScreenBackground">@android:color\/transparent/);
-    assert.match(baseStyles, /name="windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.match(baseStyles, /name="windowSplashScreenIconBackgroundColor">@android:color\/transparent/);\n    assert.doesNotMatch(baseStyles, /name="windowSplashScreenBrandingImage"/);
     assert.match(baseStyles, /name="android:windowBackground">@android:color\/transparent/);
     assert.match(baseStyles, /name="android:background">@android:color\/transparent/);
     assert.match(baseStyles, /postSplashScreenTheme">@style\/AppTheme\.NoActionBar/);
