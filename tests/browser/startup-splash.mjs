@@ -11,8 +11,8 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
 
-  // Hold the React entry module so the first HTML frame can be inspected
-  // before React or any application-level loading screen is mounted.
+  // Hold the React entry module and verify the removed HTML preboot layer
+  // is not rendered. React's own animated loading screen must take over.
   let releaseModule;
   const moduleGate = new Promise((resolve) => { releaseModule = resolve; });
   await page.route('**/*.js', async (route) => {
@@ -21,28 +21,26 @@ try {
   });
 
   await page.goto(baseURL, { waitUntil: 'commit' });
-  const preboot = page.locator('#path28-preboot-splash');
-  await preboot.waitFor({ state: 'visible' });
-  assert.ok(await preboot.locator('img').isVisible(), 'the first visible screen must show the Path 28 logo');
-  assert.ok(await preboot.getByRole('progressbar').isVisible(),
-    'the first visible screen must show the loading progress bar');
-  assert.match(await preboot.locator('img').getAttribute('src'), /assets\/splash-logo\.webp$/);
-  const firstPaintMotion = await preboot.evaluate((element) => ({
-    logo: getComputedStyle(element.querySelector('img')).animationName,
-    progress: getComputedStyle(element.querySelector('.loadingProgressFill')).animationName,
-  }));
-  assert.equal(firstPaintMotion.logo, 'path28PrebootLogoBloom');
-  assert.equal(firstPaintMotion.progress, 'path28PrebootProgress');
-  assert.equal(await page.locator('#root .app').count(), 0,
-    'no app or extra blank screen may precede the branded first screen');
+  assert.equal(await page.locator('#path28-preboot-splash').count(), 0,
+    'the redundant HTML preboot splash must be completely absent');
+  assert.equal(await page.locator('body > .loadingBrand').count(), 0,
+    'HTML must not render a duplicate branded loading layer');
+  assert.equal(await page.locator('#root .appLoading').count(), 0,
+    'React must not mount before its entry module is released');
 
   releaseModule();
-  await page.locator('#root .app').first().waitFor({ state: 'attached', timeout: 15000 });
-  await preboot.waitFor({ state: 'detached', timeout: 10000 });
+  const reactSplash = page.locator('#root .appLoading');
+  await reactSplash.waitFor({ state: 'visible', timeout: 15000 });
+  assert.ok(await reactSplash.locator('img').isVisible(),
+    'React loading screen must retain the Path 28 logo');
+  assert.ok(await reactSplash.getByRole('progressbar').isVisible(),
+    'React loading screen must retain its animated progress bar');
+  assert.match(await reactSplash.locator('img').getAttribute('src'), /assets\\/splash-logo\\.webp$/);
+  await page.locator('#copyrightModal').waitFor({ state: 'visible', timeout: 45000 });
   assert.ok(await page.locator('#root .app').count() > 0,
-    'React must take over after the branded preboot splash is removed');
+    'React must take over and reach the copyright modal');
   assert.deepEqual(errors, [], 'startup splash handoff must not produce browser errors');
-  console.log('PASS: the first visible HTML screen is the animated Path 28 logo and progress bar, then React takes over cleanly');
+  console.log('PASS: the redundant HTML preboot splash is absent; the React logo/progress splash and copyright modal remain');
 } finally {
   await browser.close();
 }
