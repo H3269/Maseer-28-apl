@@ -384,19 +384,40 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
     @PluginMethod
     public void getInstallationIdentity(PluginCall call) {
+        String stage = "installation_key";
         try {
             KeyPair pair = installationKeyPair();
+            String installId = installationId();
+
+            stage = "legacy_content_key";
+            String legacyContentPublicKey = Base64.encodeToString(
+                    contentWrappingKeyPair().getPublic().getEncoded(),
+                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+
+            stage = "content_agreement_key";
+            String agreementPublicKey = contentAgreementPublicKey();
+
+            // Hardware classification is diagnostic only. Some OEM KeyInfo
+            // providers cannot report it even though the signing key works.
+            // Never make installation identity depend on this optional query.
+            boolean hardwareBacked = false;
+            try {
+                hardwareBacked = signingKeyInsideSecureHardware();
+            } catch (Exception ignored) {
+                hardwareBacked = false;
+            }
+
             JSObject result = new JSObject();
-            result.put("installationId", installationId());
+            result.put("installationId", installId);
             result.put("publicKey", Base64.encodeToString(
                     pair.getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
-            result.put("contentPublicKey", Base64.encodeToString(
-                    contentWrappingKeyPair().getPublic().getEncoded(), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
-            result.put("contentAgreementPublicKey", contentAgreementPublicKey());
-            result.put("secureHardware", signingKeyInsideSecureHardware());
+            result.put("contentPublicKey", legacyContentPublicKey);
+            result.put("contentAgreementPublicKey", agreementPublicKey);
+            result.put("secureHardware", hardwareBacked);
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("installation_identity_unavailable", error);
+            String detail = "android_installation_identity_" + stage + "_" + error.getClass().getSimpleName();
+            call.reject(detail, error);
         }
     }
 
