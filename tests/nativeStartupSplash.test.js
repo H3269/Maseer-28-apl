@@ -31,6 +31,7 @@ test('the generated Android splash bitmap is a real 1x1 fully transparent RGBA i
   try {
     fs.mkdirSync(path.join(resources, 'drawable'), { recursive: true });
     fs.mkdirSync(path.join(resources, 'values-v31'), { recursive: true });
+    fs.mkdirSync(path.join(resources, 'values'), { recursive: true });
     fs.writeFileSync(path.join(resources, 'drawable', 'splash.png'), 'old splash artwork');
     fs.writeFileSync(path.join(resources, 'values', 'colors.xml'), '<resources><color name="splashscreen_background">#ffffff</color></resources>');
     execFileSync('python3', [
