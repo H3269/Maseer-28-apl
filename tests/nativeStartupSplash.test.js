@@ -32,9 +32,9 @@ test('Android native splash uses Shafa artwork and keeps Path 28 launcher identi
 test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /path28-preboot-splash|path28PrebootLogoBloom|path28PrebootProgress|PATH28_SPLASH_DURATION_MS/);
-  assert.doesNotMatch(html, /assets\\/splash-logo\\.webp/);
-  assert.match(html, /<div id="root"><\\/div>/);
-  assert.match(html, /<script type="module" src="\\/src\\/main\\.jsx"><\\/script>/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
+  assert.match(html, /<div id="root"><\/div>/);
+  assert.match(html, /<script type="module" src="\/src\/main\.jsx"><\/script>/);
   assert.match(html, /path28-boot-recovery/,
     'startup recovery must remain available when the React entry module fails');
 });
