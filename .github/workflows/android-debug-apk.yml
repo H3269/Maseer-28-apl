@@ -95,7 +95,13 @@ jobs:
           mkdir -p /tmp/path28-previous-release
           cp public/version.json /tmp/path28-previous-release/version.json
           target_branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          previous_runs="$(gh run list --workflow android-debug-apk.yml --branch "$target_branch" --status success --limit 50 --json databaseId --jq '.[].databaseId' || true)"
+          if git log -1 --format=%s "$GITHUB_COMPARISON_SHA" | grep -Fq '[rebuild-bootstrap-release]'; then
+            # One-time correction: rebuild the first incrementally versioned APK
+            # against the last APK produced before incremental metadata existed.
+            previous_runs="47511920448"
+          else
+            previous_runs="$(gh run list --workflow android-debug-apk.yml --branch "$target_branch" --status success --limit 50 --json databaseId --jq '.[].databaseId' || true)"
+          fi
           for run_id in $previous_runs; do
             candidate_dir="/tmp/path28-previous-release/run-$run_id"
             mkdir -p "$candidate_dir"
