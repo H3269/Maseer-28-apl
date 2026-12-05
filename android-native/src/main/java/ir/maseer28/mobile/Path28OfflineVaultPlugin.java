@@ -144,8 +144,13 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     private SecretKey agreementStorageKey() throws Exception {
         KeyStore store = keyStore();
         if (store.containsAlias(AGREEMENT_STORAGE_ALIAS)) {
-            SecretKey existing = (SecretKey) store.getKey(AGREEMENT_STORAGE_ALIAS, null);
-            if (existing != null) return existing;
+            try {
+                SecretKey existing = (SecretKey) store.getKey(AGREEMENT_STORAGE_ALIAS, null);
+                if (existing != null) return existing;
+            } catch (Exception staleAliasFailure) {
+                android.util.Log.w("Path28OfflineVault",
+                        "Discarding unusable agreement-storage alias", staleAliasFailure);
+            }
             store.deleteEntry(AGREEMENT_STORAGE_ALIAS);
         }
 
