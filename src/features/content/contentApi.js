@@ -134,17 +134,26 @@ async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
     throw new Error('paid_bundle_manifest_invalid');
   }
   const ids = new Set();
+  const files = new Set();
   for (const item of manifest.records) {
-    if (!item || typeof item.contentId !== 'string' || ids.has(item.contentId)
+    const topicMatch = typeof item?.contentId === 'string' && /^topic:(T(?:0[1-9]|[12][0-9]|3[0-4]))$/u.exec(item.contentId);
+    const bookMatch = typeof item?.contentId === 'string' && /^book:([1-5])$/u.exec(item.contentId);
+    const expectedFile = topicMatch
+      ? 'topics/' + topicMatch[1] + '.json.enc'
+      : bookMatch ? 'books/book' + bookMatch[1] + '.json.enc' : null;
+    if (!item || !expectedFile || item.file !== expectedFile
       || typeof item.revision !== 'string' || !/^[a-f0-9]{64}$/u.test(item.revision)
-      || typeof item.file !== 'string'
-      || !/^(?:topics\/T(?:0[1-9]|[12][0-9]|3[0-4])\.json\.enc|books\/book[1-5]\.json\.enc)$/u.test(item.file)) {
+      || ids.has(item.contentId) || files.has(item.file)) {
       throw new Error('paid_bundle_manifest_record_invalid');
     }
     ids.add(item.contentId);
+    files.add(item.file);
   }
-  if (manifest.records.filter((item) => item.type === 'topic').length !== 34
-    || manifest.records.filter((item) => item.type === 'book').length !== 5) {
+  const expectedIds = [
+    ...Array.from({ length: 34 }, (_, index) => 'topic:T' + String(index + 1).padStart(2, '0')),
+    ...Array.from({ length: 5 }, (_, index) => 'book:' + (index + 1)),
+  ];
+  if (ids.size !== 39 || expectedIds.some((id) => !ids.has(id))) {
     throw new Error('paid_bundle_manifest_inventory_invalid');
   }
   return manifest;
@@ -164,6 +173,30 @@ async function loadOfflinePremiumRecord(contentId, options = {}) {
   });
   activePremiumRecordLoads.set(key, pending);
   return pending;
+}
+
+function assertCompletePaidContentPayload(payload, contentId) {
+  if (payload?.access?.tier !== 'full') throw new Error('paid_bundle_entitlement_payload_invalid');
+  if (/^topic:T(?:0[1-9]|[12][0-9]|3[0-4])$/u.test(contentId)) {
+    const days = payload?.category?.days;
+    if (!Array.isArray(days) || days.length !== 28
+      || days.some((day, index) => Number(day?.day) !== index + 1 || day?.locked === true)) {
+      throw new Error('paid_topic_record_incomplete:' + contentId);
+    }
+    return;
+  }
+  if (/^book:[1-5]$/u.test(contentId)) {
+    const book = payload?.content;
+    const pages = book?.pages;
+    if (!Array.isArray(pages) || pages.length < 1
+      || book?.access?.tier !== 'full'
+      || Number(book.access.totalPages) !== pages.length
+      || Number(book.access.accessiblePages) !== pages.length) {
+      throw new Error('paid_book_record_incomplete:' + contentId);
+    }
+    return;
+  }
+  throw new Error('paid_bundle_content_id_invalid');
 }
 
 async function loadOfflinePremiumRecordOnce(contentId, {
@@ -191,9 +224,8 @@ async function loadOfflinePremiumRecordOnce(contentId, {
       const existing = await readEncryptedOfflineRecord({ contentId });
       if (existing?.revision === item.revision) {
         const payload = JSON.parse(existing.plaintext);
-        if (payload?.access?.tier === 'full') {
-          return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'available' };
-        }
+        assertCompletePaidContentPayload(payload, contentId);
+        return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'available' };
       }
     } catch { /* missing, stale or corrupt local record is restored from bundled ciphertext */ }
   }
@@ -217,7 +249,7 @@ async function loadOfflinePremiumRecordOnce(contentId, {
   });
   const stored = await readEncryptedOfflineRecord({ contentId, revision: item.revision });
   const payload = JSON.parse(stored.plaintext);
-  if (payload?.access?.tier !== 'full') throw new Error('paid_bundle_entitlement_payload_invalid');
+  assertCompletePaidContentPayload(payload, contentId);
   return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'stored' };
 }
 
