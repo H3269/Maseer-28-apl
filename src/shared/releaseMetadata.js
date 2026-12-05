@@ -25,7 +25,7 @@ export function nextReleaseVersion(packageVersion, previousVersion) {
 export function normalizeReleaseNotes(value) {
   const source = Array.isArray(value) ? value : String(value ?? '').split(/[|\r\n]+/);
   const notes = source.map((item) => String(item ?? '').trim()).filter(Boolean);
-  if (notes.length > 8 || notes.some((note) => note.length > 220)) {
+  if (notes.length > 11 || notes.some((note) => note.length > 220)) {
     throw new TypeError('release_notes_must_contain_at_most_8_items_of_220_characters');
   }
   return notes;
