@@ -1,5 +1,6 @@
 package ir.maseer28.mobile;
 
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
@@ -52,6 +53,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     private static final String CONTENT_WRAP_ALIAS = "path28_content_wrap_rsa_v1";
     private static final String CONTENT_ALIAS = "path28_content_aes_v1";
     private static final String AGREEMENT_STORAGE_ALIAS = "path28_content_agreement_store_v1";
+    private static final String AGREEMENT_KEYSTORE_ALIAS = "path28_content_agreement_ecdh_v1";
     private static final String AGREEMENT_KEY_FILE = "path28_content_agreement_v1.json";
     private static final byte[] COMPACT_ENVELOPE_INFO = "path28-activation-v4-content-key".getBytes(StandardCharsets.UTF_8);
     private static final String FILE_PREFIX = "path28_vault_";
@@ -167,6 +169,22 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return raw;
     }
 
+    private KeyPair contentAgreementKeyPairInKeystore() throws Exception {
+        KeyStore store = keyStore();
+        if (store.containsAlias(AGREEMENT_KEYSTORE_ALIAS)) {
+            return new KeyPair(store.getCertificate(AGREEMENT_KEYSTORE_ALIAS).getPublicKey(),
+                    (PrivateKey) store.getKey(AGREEMENT_KEYSTORE_ALIAS, null));
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+        generator.initialize(new KeyGenParameterSpec.Builder(
+                AGREEMENT_KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_AGREE_KEY)
+                .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setUserAuthenticationRequired(false)
+                .build());
+        return generator.generateKeyPair();
+    }
+
     private JSONObject ensureContentAgreementKey() throws Exception {
         File target = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
         if (target.isFile()) {
@@ -206,10 +224,33 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     }
 
     private String contentAgreementPublicKey() throws Exception {
+        File fallbackFile = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
+        if (fallbackFile.isFile()) return ensureContentAgreementKey().getString("publicKey");
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                return Base64.encodeToString(compressedP256PublicKey(
+                        (ECPublicKey) contentAgreementKeyPairInKeystore().getPublic()),
+                        Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            } catch (Exception keystoreAgreementUnavailable) {
+                KeyStore store = keyStore();
+                if (store.containsAlias(AGREEMENT_KEYSTORE_ALIAS)) store.deleteEntry(AGREEMENT_KEYSTORE_ALIAS);
+                // Older vendor Keystore implementations may not expose ECDH consistently.
+                // Fall back to an EC private key encrypted at rest by an Android Keystore AES key.
+            }
+        }
         return ensureContentAgreementKey().getString("publicKey");
     }
 
     private PrivateKey contentAgreementPrivateKey() throws Exception {
+        File fallbackFile = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
+        if (!fallbackFile.isFile() && Build.VERSION.SDK_INT >= 31) {
+            try {
+                return contentAgreementKeyPairInKeystore().getPrivate();
+            } catch (Exception keystoreAgreementUnavailable) {
+                KeyStore store = keyStore();
+                if (store.containsAlias(AGREEMENT_KEYSTORE_ALIAS)) store.deleteEntry(AGREEMENT_KEYSTORE_ALIAS);
+            }
+        }
         JSONObject record = ensureContentAgreementKey();
         byte[] iv = Base64.decode(record.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
         byte[] encrypted = Base64.decode(record.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
@@ -591,6 +632,7 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             if (store.containsAlias(IDENTITY_ALIAS)) store.deleteEntry(IDENTITY_ALIAS);
             if (store.containsAlias(CONTENT_WRAP_ALIAS)) store.deleteEntry(CONTENT_WRAP_ALIAS);
             if (store.containsAlias(AGREEMENT_STORAGE_ALIAS)) store.deleteEntry(AGREEMENT_STORAGE_ALIAS);
+            if (store.containsAlias(AGREEMENT_KEYSTORE_ALIAS)) store.deleteEntry(AGREEMENT_KEYSTORE_ALIAS);
             File agreementFile = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE);
             File agreementTemp = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE + ".tmp");
             if (agreementFile.exists() && !agreementFile.delete()) throw new IllegalStateException("agreement_key_delete_failed");
