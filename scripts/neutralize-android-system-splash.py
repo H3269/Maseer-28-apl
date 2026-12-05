@@ -26,11 +26,83 @@ def transparent_png() -> bytes:
     )
 
 
+def configure_launch_theme(styles_path: Path, *, platform_api_31: bool) -> None:
+    """Override both AndroidX compatibility and Android 12+ splash attributes."""
+    styles_path.parent.mkdir(parents=True, exist_ok=True)
+    if styles_path.exists():
+        styles = styles_path.read_text(encoding="utf-8")
+    else:
+        styles = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+
+    pattern = re.compile(
+        r'(<style\b(?=[^>]*\bname="AppTheme\.NoActionBarLaunch")[^>]*>)([\s\S]*?)(</style>)'
+    )
+    match = pattern.search(styles)
+    if match:
+        opening, body, closing = match.groups()
+        if not re.search(r'\bparent\s*=', opening):
+            opening = opening[:-1] + ' parent="Theme.SplashScreen">'
+    else:
+        opening = '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">'
+        body = ""
+        closing = "</style>"
+        styles = styles.replace("</resources>", opening + "\n" + closing + "\n</resources>")
+
+    # Remove prior values (including Capacitor's splash bitmap and any launcher
+    # fallback) before inserting one authoritative, transparent configuration.
+    attrs = (
+        "android:background",
+        "android:windowBackground",
+        "windowBackground",
+        "windowSplashScreenBackground",
+        "windowSplashScreenAnimatedIcon",
+        "windowSplashScreenIconBackgroundColor",
+        "windowSplashScreenBrandingImage",
+        "postSplashScreenTheme",
+    )
+    for attr in attrs:
+        body = re.sub(
+            rf'\s*<item\s+name="{re.escape(attr)}">[\s\S]*?</item>',
+            "",
+            body,
+        )
+
+    if platform_api_31:
+        body += """
+        <item name="android:windowSplashScreenBackground">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/path28_transparent_splash_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/path28_transparent_splash_icon</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+"""
+    else:
+        # AndroidX defines these unprefixed attributes for its pre-12
+        # compatibility splash. Its default icon is sym_def_app_icon; override
+        # that fallback explicitly rather than relying on a transparent bitmap.
+        body += """
+        <item name="windowSplashScreenBackground">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/path28_transparent_splash_icon</item>
+        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="windowSplashScreenBrandingImage">@drawable/path28_transparent_splash_icon</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+"""
+    if match:
+        styles = styles[:match.start()] + opening + body + closing + styles[match.end():]
+    else:
+        styles = styles.replace(opening + "\n" + closing, opening + body + closing)
+
+    styles_path.write_text(styles, encoding="utf-8")
+
+
 for asset in resource_root.rglob("path28_splash*.png"):
     asset.unlink()
 
-# A real, valid Drawable is essential. A missing/null icon can cause Android
-# 12+ to substitute the application's launcher icon in the system splash.
+# A real Drawable resource is used instead of @null: AndroidX and Android 12+
+# must never fall back to the application icon or sym_def_app_icon.
 transparent_icon = resource_root / "drawable" / "path28_transparent_splash_icon.xml"
 transparent_icon.parent.mkdir(parents=True, exist_ok=True)
 transparent_icon.write_text("""<?xml version="1.0" encoding="utf-8"?>
@@ -40,62 +112,14 @@ transparent_icon.write_text("""<?xml version="1.0" encoding="utf-8"?>
 </shape>
 """, encoding="utf-8")
 
-# Patch the generated Capacitor theme instead of replacing it: preserve its
-# parent and all unrelated items so the AndroidX/platform splash theme remains
-# active and doesn't fall back to the app launcher icon.
-v31_styles = resource_root / "values-v31" / "styles.xml"
-v31_styles.parent.mkdir(parents=True, exist_ok=True)
-if v31_styles.exists():
-    styles = v31_styles.read_text(encoding="utf-8")
-else:
-    styles = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+# Capacitor's base theme is used by Android 11 and older. AndroidX's
+# Theme.SplashScreen defaults windowSplashScreenAnimatedIcon to
+# @android:drawable/sym_def_app_icon on this path, so override its *unprefixed*
+# compatibility attributes as well as the platform attributes below.
+configure_launch_theme(resource_root / "values" / "styles.xml", platform_api_31=False)
+configure_launch_theme(resource_root / "values-v31" / "styles.xml", platform_api_31=True)
 
-pattern = re.compile(
-    r'(<style\b(?=[^>]*\bname="AppTheme\.NoActionBarLaunch")[^>]*>)([\s\S]*?)(</style>)'
-)
-match = pattern.search(styles)
-if match:
-    opening, body, closing = match.groups()
-    if not re.search(r'\bparent\s*=', opening):
-        opening = opening[:-1] + ' parent="Theme.SplashScreen">'
-else:
-    opening = '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">'
-    body = ""
-    closing = "</style>"
-    styles = styles.replace("</resources>", opening + "\n" + body + closing + "\n</resources>")
-
-# Strip both Android-prefixed and AndroidX-style versions of these properties.
-for attr in (
-    "windowSplashScreenBackground",
-    "windowSplashScreenAnimatedIcon",
-    "windowSplashScreenIconBackgroundColor",
-    "windowSplashScreenBrandingImage",
-    "windowBackground",
-    "postSplashScreenTheme",
-):
-    body = re.sub(
-        rf'\s*<item\s+name="(?:android:)?{re.escape(attr)}">[\s\S]*?</item>',
-        "",
-        body,
-    )
-
-body += """
-        <item name="android:windowSplashScreenBackground">@android:color/transparent</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/path28_transparent_splash_icon</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/path28_transparent_splash_icon</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-"""
-if match:
-    styles = styles[:match.start()] + opening + body + closing + styles[match.end():]
-else:
-    # The style was appended above; replace the empty body with the configured one.
-    styles = styles.replace(opening + "\n" + closing, opening + body + closing)
-
-v31_styles.write_text(styles, encoding="utf-8")
-
-# Pre-Android 12 Capacitor splash themes use this color resource.
+# Pre-Android 12 Capacitor splash themes also reference this background color.
 colors = resource_root / "values" / "colors.xml"
 if colors.exists():
     source = colors.read_text(encoding="utf-8")
@@ -110,4 +134,4 @@ if colors.exists():
 for asset in resource_root.rglob("splash.png"):
     asset.write_bytes(transparent_png())
 
-print("Configured a valid transparent Android-native splash Drawable and preserved the generated theme.")
+print("Configured transparent AndroidX compatibility and Android 12+ splash themes; launcher and web loading assets are untouched.")
