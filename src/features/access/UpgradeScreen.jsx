@@ -170,11 +170,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
       setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
       const reason = String(error?.message || error?.code || 'offline_sync_failed').slice(0, 180);
+      const firstFailures = failed.slice(0, 3).map((item) => String(item?.reason || 'sync_failed')).join(' | ');
+      const diagnostic = firstFailures || reason;
       const keyMismatch = reason.includes('paid_content_key_mismatch');
       setMessage(keyMismatch
         ? 'کد فعال‌سازی معتبر است، اما کلید محتوای آن با بستهٔ رمزنگاری‌شدهٔ همین نسخهٔ برنامه مطابقت ندارد. هیچ‌یک از ۳۹ رکورد وارد نشد. باید APK با همان کلید محتوایی که کد با آن صادر شده ساخته و نصب شود.'
         : failed.length
-          ? 'ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. علت فنی ثبت‌شده: ' + reason + '. دسترسی رایگان و خود برنامه نباید متوقف شود؛ پس از رفع علت، دوباره تلاش کن.'
+          ? 'ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. نمونه خطاهای فنی: ' + diagnostic + '. دسترسی رایگان و خود برنامه نباید متوقف شود؛ پس از رفع علت، دوباره تلاش کن.'
           : 'ذخیره آفلاین کامل نشد. علت فنی ثبت‌شده: ' + reason + '.');
     } finally {
       setSyncBusy(false);
