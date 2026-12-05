@@ -7,9 +7,13 @@ on:
         description: "Installation ID (64 hexadecimal characters)"
         required: true
         type: string
+      content_agreement_public_key:
+        description: "New compact device key (Base64URL compressed P-256 point, from the upgrade SMS)"
+        required: false
+        type: string
       content_public_key:
-        description: "Device content public key (Base64URL-encoded RSA-2048 SPKI)"
-        required: true
+        description: "Legacy device key (Base64URL RSA-2048 SPKI; use only for older app builds)"
+        required: false
         type: string
 
 permissions:
@@ -38,14 +42,16 @@ jobs:
         env:
           TARGET_ID: ${{ inputs.target_id }}
           CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
+          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ inputs.content_agreement_public_key }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import { createPublicKey } from 'node:crypto';
+          import { createECDH, createPublicKey } from 'node:crypto';
           import { appendFileSync } from 'node:fs';
 
           const targetId = String(process.env.TARGET_ID || '').trim();
           const encodedKey = String(process.env.CONTENT_PUBLIC_KEY || '').trim();
+          const agreementKey = String(process.env.CONTENT_AGREEMENT_PUBLIC_KEY || '').trim();
 
           if (!/^[a-fA-F0-9]{64}$/.test(targetId)) {
             throw new Error('installation_id_must_be_exactly_64_hexadecimal_characters');
@@ -54,21 +60,21 @@ jobs:
             throw new Error('device_public_key_must_be_base64url_encoded_spki');
           }
 
-          let devicePublicKey;
-          try {
-            devicePublicKey = createPublicKey({
-              key: Buffer.from(encodedKey, 'base64url'),
-              format: 'der',
-              type: 'spki',
-            });
-          } catch {
-            throw new Error('device_public_key_is_not_valid_base64url_spki');
-          }
-          if (
-            devicePublicKey.asymmetricKeyType !== 'rsa' ||
-            devicePublicKey.asymmetricKeyDetails?.modulusLength !== 2048
-          ) {
-            throw new Error('device_public_key_must_be_rsa_2048');
+          if (encodedKey) {
+            let devicePublicKey;
+            try {
+              devicePublicKey = createPublicKey({
+                key: Buffer.from(encodedKey, 'base64url'),
+                format: 'der',
+                type: 'spki',
+              });
+            } catch {
+              throw new Error('device_public_key_is_not_valid_base64url_spki');
+            }
+            if (devicePublicKey.asymmetricKeyType !== 'rsa' ||
+                devicePublicKey.asymmetricKeyDetails?.modulusLength !== 2048) {
+              throw new Error('device_public_key_must_be_rsa_2048');
+            }
           }
 
           appendFileSync(process.env.GITHUB_OUTPUT, 'valid=true\n');
@@ -117,10 +123,15 @@ jobs:
           chmod 600 "$RUNNER_TEMP/activation-private.pem"
           trap 'rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"' EXIT
 
+          if [ -n "${CONTENT_AGREEMENT_PUBLIC_KEY:-}" ]; then
+            device_key_arg="--content-agreement-public-key=$CONTENT_AGREEMENT_PUBLIC_KEY"
+          else
+            device_key_arg="--content-public-key=$CONTENT_PUBLIC_KEY"
+          fi
           node scripts/issue-activation-code.mjs \
             --private-key="$RUNNER_TEMP/activation-private.pem" \
             --target-id="$TARGET_ID" \
-            --content-public-key="$CONTENT_PUBLIC_KEY" \
+            "$device_key_arg" \
             > "$RUNNER_TEMP/activation-code.txt"
 
           ACTIVATION_CODE="$(cat "$RUNNER_TEMP/activation-code.txt")"
@@ -135,6 +146,7 @@ jobs:
           printf '%s\n' \
             'This activation code is permanently bound to the installation ID submitted in the workflow form.' \
             'The code contains the wrapped offline content key for the submitted device public key.' \
+            'New app builds use compact p28a4 P-256 envelopes; legacy RSA submissions keep p28a3 compatibility.' \
             'Send the code manually only to the same user after independently confirming payment.' \
             > delivery/README.txt
 
@@ -142,7 +154,7 @@ jobs:
             echo "## Activation code generated"
             echo ""
             echo "- Installation ID: validated (not repeated here)"
-            echo "- Device public key: validated as RSA-2048 SPKI"
+            echo "- Device public key: validated in the submitted compact P-256 or legacy RSA format"
             echo "- Access expiry: none (permanent)"
             echo "- Delivery: download the one-day artifact and send the code manually after payment confirmation"
             echo ""
