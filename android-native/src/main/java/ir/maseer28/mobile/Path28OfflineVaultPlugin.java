@@ -122,6 +122,21 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         return hex.toString();
     }
 
+    /**
+     * Android Keystore keys configured with randomized encryption must generate
+     * their own GCM IV. Supplying a caller-created GCMParameterSpec for ENCRYPT_MODE
+     * is rejected by AndroidKeyStore with InvalidAlgorithmParameterException.
+     * Persist this generated IV beside the ciphertext and supply it only for decrypt.
+     */
+    private byte[] initKeystoreGcmEncryption(Cipher cipher, SecretKey key) throws Exception {
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        byte[] iv = cipher.getIV();
+        if (iv == null || iv.length != GCM_IV_BYTES) {
+            throw new IllegalStateException("keystore_generated_invalid_gcm_iv");
+        }
+        return iv;
+    }
+
     private SecretKey contentKey() throws Exception {
         KeyStore store = keyStore();
         if (store.containsAlias(CONTENT_ALIAS)) {
@@ -330,11 +345,8 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 android.util.Log.w("Path28OfflineVault",
                         "RSA-OAEP agreement-key storage failed; trying Android Keystore AES-GCM",
                         rsaStorageFailure);
-                storageIv = new byte[GCM_IV_BYTES];
-                new java.security.SecureRandom().nextBytes(storageIv);
                 Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
-                aes.init(Cipher.ENCRYPT_MODE, agreementStorageKey(),
-                        new GCMParameterSpec(GCM_TAG_BITS, storageIv));
+                storageIv = initKeystoreGcmEncryption(aes, agreementStorageKey());
                 aes.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
                 encryptedPrivate = aes.doFinal(privateBytes);
                 storageMode = "aes-gcm-keystore";
@@ -622,10 +634,8 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 return;
             }
             String installId = installationId();
-            byte[] iv = new byte[GCM_IV_BYTES];
-            new java.security.SecureRandom().nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            byte[] iv = initKeystoreGcmEncryption(cipher, contentKey());
             cipher.updateAAD(canonicalAad(contentId, revision, installId).getBytes(StandardCharsets.UTF_8));
             byte[] encrypted = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
 
@@ -687,11 +697,9 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             // This isolates Keystore/provider failures from bundle/key-envelope failures.
             stage = "initialize_device_vault_key";
             SecretKey localKey = contentKey();
-            byte[] probeIv = new byte[GCM_IV_BYTES];
-            new java.security.SecureRandom().nextBytes(probeIv);
             byte[] probe = "path28-offline-vault-preflight-v1".getBytes(StandardCharsets.UTF_8);
             Cipher encrypt = Cipher.getInstance("AES/GCM/NoPadding");
-            encrypt.init(Cipher.ENCRYPT_MODE, localKey, new GCMParameterSpec(GCM_TAG_BITS, probeIv));
+            byte[] probeIv = initKeystoreGcmEncryption(encrypt, localKey);
             encrypt.updateAAD("path28-vault-preflight-v1".getBytes(StandardCharsets.UTF_8));
             probeCiphertext = encrypt.doFinal(probe);
 
@@ -781,10 +789,8 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
             stage = "initialize_device_vault_key";
             String installId = installationId();
-            byte[] localIv = new byte[GCM_IV_BYTES];
-            new java.security.SecureRandom().nextBytes(localIv);
             Cipher localCipher = Cipher.getInstance("AES/GCM/NoPadding");
-            localCipher.init(Cipher.ENCRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, localIv));
+            byte[] localIv = initKeystoreGcmEncryption(localCipher, contentKey());
             localCipher.updateAAD(canonicalAad(contentId, revision, installId).getBytes(StandardCharsets.UTF_8));
 
             stage = "encrypt_local_record";
