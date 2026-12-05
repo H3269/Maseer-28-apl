@@ -115,7 +115,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
   }), [access.installationId, deviceAgreementPublicKey, paidAt, payerCardLast4, trackingCode]);
 
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
-  const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceAgreementPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
+  const paymentDetailsReady = Boolean(access.installationId && smsBody && (!isAndroidNative || deviceAgreementPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
 
   const activate = async () => {
     if (!code.trim() || busy) return;

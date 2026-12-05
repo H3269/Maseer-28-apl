@@ -156,6 +156,10 @@ jobs:
             echo "Activation-code generator returned an empty result."
             exit 1
           fi
+          if [ -n "${CONTENT_AGREEMENT_PUBLIC_KEY:-}" ] && [ "${#ACTIVATION_CODE}" -gt 306 ]; then
+            echo "Compact activation code exceeds the two-part GSM-7 limit."
+            exit 1
+          fi
           echo "::add-mask::$ACTIVATION_CODE"
 
           mkdir -p delivery
