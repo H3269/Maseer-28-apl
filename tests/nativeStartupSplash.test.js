@@ -29,18 +29,12 @@ test('Android native splash uses Shafa artwork and keeps Path 28 launcher identi
   assert.match(nativeScript, /branded_splash\.stat\(\)\.st_size < 256/);
 });
 
-test('the first HTML paint retains the animated Path 28 logo and progress bar', () => {
+test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('id="path28-preboot-splash"'));
-  assert.ok(html.includes('assets/splash-logo.webp'));
-  assert.ok(html.includes('id="path28-preboot-splash" role="status"'));
-  assert.ok(html.includes("document.getElementById('path28-preboot-splash')?.remove()"));
-  assert.ok(html.includes('path28PrebootProgress'));
-  const splashMarkup = html.indexOf('<div id="path28-preboot-splash"');
-  const moduleScript = html.indexOf('<script type="module" src="/src/main.jsx"></script>');
-  assert.ok(splashMarkup >= 0 && moduleScript > splashMarkup);
-  assert.match(html, /#path28-preboot-splash\s*\{[^}]*position:fixed/s);
-  assert.match(html, /#path28-preboot-splash img\s*\{[^}]*animation:path28PrebootLogoBloom/s);
-  assert.match(html, /#path28-preboot-splash \.loadingProgressFill\s*\{[^}]*animation:path28PrebootProgress/s);
-  assert.match(html, /src="\.\/assets\/splash-logo\.webp"/);
+  assert.doesNotMatch(html, /path28-preboot-splash|path28PrebootLogoBloom|path28PrebootProgress|PATH28_SPLASH_DURATION_MS/);
+  assert.doesNotMatch(html, /assets\\/splash-logo\\.webp/);
+  assert.match(html, /<div id="root"><\\/div>/);
+  assert.match(html, /<script type="module" src="\\/src\\/main\\.jsx"><\\/script>/);
+  assert.match(html, /path28-boot-recovery/,
+    'startup recovery must remain available when the React entry module fails');
 });
