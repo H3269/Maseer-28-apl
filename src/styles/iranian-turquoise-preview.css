@@ -2620,3 +2620,14 @@ html body .app #books .libraryBook button.libraryStartReadingAction svg * {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Keep the document and WebView host surfaces transparent. The React
+   .appLoading element retains its own existing background and artwork. */
+html,
+body,
+#root,
+html:has(#root > .appLoading),
+body:has(#root > .appLoading),
+#root:has(> .appLoading) {
+  background: transparent !important;
+}
