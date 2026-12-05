@@ -33,19 +33,29 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.match(splashFix, /@android:color\/transparent/);
   assert.match(splashFix, /path28_splash\*\.png/);
   assert.match(splashFix, /values-v31/);
+  assert.match(splashFix, /platform_api_31=False/);
+  assert.match(splashFix, /sym_def_app_icon/);
   assert.equal((workflow.match(/android:drawable="@drawable\/ic_launcher_foreground_inset"/g) || []).length, 2);
   assert.doesNotMatch(workflow, /rm -f android\/app\/src\/main\/res\/mipmap-anydpi-v26\/ic_launcher/);
 });
 
-test('native splash neutralizer writes a valid transparent drawable without altering launcher icons or the intended web splash', () => {
+test('native splash neutralizer makes both AndroidX compatibility and Android 12+ themes transparent without altering launcher icons', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'path28-native-splash-'));
   const resources = path.join(root, 'res');
   const drawable = path.join(resources, 'drawable');
   const valuesV31 = path.join(resources, 'values-v31');
   mkdirSync(drawable, { recursive: true });
   mkdirSync(valuesV31, { recursive: true });
+  mkdirSync(path.join(resources, 'values'), { recursive: true });
   writeFileSync(path.join(drawable, 'splash.png'), 'original splash bitmap');
   writeFileSync(path.join(drawable, 'ic_launcher_art.png'), 'launcher artwork');
+  writeFileSync(path.join(resources, 'values', 'styles.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@android:drawable/sym_def_app_icon</item>
+        <item name="android:background">@drawable/splash</item>
+    </style>
+</resources>`);
   writeFileSync(path.join(valuesV31, 'styles.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
@@ -56,12 +66,22 @@ test('native splash neutralizer writes a valid transparent drawable without alte
 </resources>`);
   try {
     execFileSync('python3', [splashFixPath.pathname, resources], { stdio: 'pipe' });
+    const baseStyles = readFileSync(path.join(resources, 'values', 'styles.xml'), 'utf8');
+    assert.match(baseStyles, /windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
+    assert.match(baseStyles, /windowSplashScreenBackground">@android:color\/transparent/);
+    assert.match(baseStyles, /windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.match(baseStyles, /android:windowBackground">@android:color\/transparent/);
+    assert.match(baseStyles, /android:background">@android:color\/transparent/);
+    assert.doesNotMatch(baseStyles, /sym_def_app_icon|@mipmap\/ic_launcher/);
     const styles = readFileSync(path.join(valuesV31, 'styles.xml'), 'utf8');
     assert.match(styles, /parent="Theme\.SplashScreen"/);
-    assert.match(styles, /android:windowSplashScreenAnimatedIcon">\@drawable\/path28_transparent_splash_icon/);
-    assert.match(styles, /android:windowSplashScreenBackground">\@android:color\/transparent/);
-    assert.match(styles, /postSplashScreenTheme">\@style\/AppTheme\.NoActionBar/);
+    assert.match(styles, /android:windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
+    assert.match(styles, /android:windowSplashScreenBackground">@android:color\/transparent/);
+    assert.match(styles, /android:windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.match(styles, /android:windowSplashScreenBrandingImage">@drawable\/path28_transparent_splash_icon/);
+    assert.match(styles, /postSplashScreenTheme">@style\/AppTheme\.NoActionBar/);
     assert.doesNotMatch(styles, /@mipmap\/ic_launcher/);
+    assert.match(styles, /windowBackground">@android:color\/transparent/);
     assert.equal(readFileSync(path.join(drawable, 'ic_launcher_art.png'), 'utf8'), 'launcher artwork');
     const transparentPng = readFileSync(path.join(drawable, 'splash.png'));
     assert.deepEqual(transparentPng.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
