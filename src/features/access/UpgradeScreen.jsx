@@ -108,7 +108,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     'P28R1',
     access.installationId || '',
     deviceAgreementPublicKey || '',
-    String(UPGRADE_PRICE),
+    asciiDigits(UPGRADE_PRICE),
     asciiDigits(paidAt).replace(/\D/g, ''),
     asciiDigits(payerCardLast4),
     trackingCode.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24),

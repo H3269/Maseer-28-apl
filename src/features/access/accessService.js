@@ -75,7 +75,7 @@ export async function activateAccessCode(code, {
       targetId: installationId, cryptoProvider,
     });
     if (!result.valid) return result;
-    if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey) {
+    if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey && !result.entitlement?.contentKeyEnvelope) {
       return { valid: false, reason: 'activation_requires_update', entitlement: null };
     }
     storage.setItem(ACTIVATION_STORAGE_KEY, normalizedCode);
