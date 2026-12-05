@@ -239,19 +239,28 @@ public final class Path28OfflineVaultPlugin extends Plugin {
         for (java.security.Provider provider : java.security.Security.getProviders()) {
             if ("AndroidKeyStore".equalsIgnoreCase(provider.getName())
                     || provider.getService("KeyPairGenerator", "EC") == null) continue;
-            try {
-                KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", provider);
-                generator.initialize(p256Parameters(), new java.security.SecureRandom());
-                KeyPair pair = generator.generateKeyPair();
-                if (!(pair.getPublic() instanceof ECPublicKey)
-                        || pair.getPrivate().getEncoded() == null) {
-                    throw new IllegalStateException("software_ec_provider_returned_non_exportable_key");
+            for (int strategy = 0; strategy < 4; strategy++) {
+                try {
+                    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", provider);
+                    if (strategy == 0) {
+                        generator.initialize(p256Parameters(), new java.security.SecureRandom());
+                    } else {
+                        String curveName = strategy == 1 ? "secp256r1"
+                                : strategy == 2 ? "prime256v1" : "P-256";
+                        generator.initialize(new ECGenParameterSpec(curveName));
+                    }
+                    KeyPair pair = generator.generateKeyPair();
+                    if (!(pair.getPublic() instanceof ECPublicKey)
+                            || pair.getPrivate().getEncoded() == null) {
+                        throw new IllegalStateException("software_ec_provider_returned_non_exportable_key");
+                    }
+                    return pair;
+                } catch (Exception failure) {
+                    lastFailure = failure;
+                    android.util.Log.w("Path28OfflineVault",
+                            "Software P-256 strategy " + strategy + " failed with provider "
+                                    + provider.getName(), failure);
                 }
-                return pair;
-            } catch (Exception failure) {
-                lastFailure = failure;
-                android.util.Log.w("Path28OfflineVault",
-                        "Software P-256 generation failed with provider " + provider.getName(), failure);
             }
         }
         if (lastFailure != null) throw lastFailure;
@@ -277,7 +286,13 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 boolean validRsaRecord = schema == 2
                         && "rsa-oaep-sha256-mgf1-sha1".equals(stored.optString("storageMode"))
                         && encryptedPrivate.length == 256;
-                if (publicKey.length == 33 && (validLegacyRecord || validRsaRecord)) {
+                boolean validAesRecord = false;
+                if (schema == 2 && "aes-gcm-keystore".equals(stored.optString("storageMode"))) {
+                    byte[] iv = Base64.decode(stored.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+                    validAesRecord = iv.length == GCM_IV_BYTES
+                            && encryptedPrivate.length > GCM_TAG_BITS / 8;
+                }
+                if (publicKey.length == 33 && (validLegacyRecord || validRsaRecord || validAesRecord)) {
                     return stored;
                 }
             } catch (Exception corruptRecord) {
@@ -300,17 +315,38 @@ public final class Path28OfflineVaultPlugin extends Plugin {
             throw new IllegalStateException("p256_private_key_exceeds_rsa_oaep_limit");
         }
         byte[] encryptedPrivate;
+        byte[] storageIv = null;
+        String storageMode;
         try {
-            encryptedPrivate = agreementPrivateKeyCipher(Cipher.ENCRYPT_MODE).doFinal(privateBytes);
+            try {
+                encryptedPrivate = agreementPrivateKeyCipher(Cipher.ENCRYPT_MODE).doFinal(privateBytes);
+                storageMode = "rsa-oaep-sha256-mgf1-sha1";
+            } catch (Exception rsaStorageFailure) {
+                android.util.Log.w("Path28OfflineVault",
+                        "RSA-OAEP agreement-key storage failed; trying Android Keystore AES-GCM",
+                        rsaStorageFailure);
+                storageIv = new byte[GCM_IV_BYTES];
+                new java.security.SecureRandom().nextBytes(storageIv);
+                Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
+                aes.init(Cipher.ENCRYPT_MODE, agreementStorageKey(),
+                        new GCMParameterSpec(GCM_TAG_BITS, storageIv));
+                aes.updateAAD("path28-content-agreement-key-v1".getBytes(StandardCharsets.UTF_8));
+                encryptedPrivate = aes.doFinal(privateBytes);
+                storageMode = "aes-gcm-keystore";
+            }
         } finally {
             java.util.Arrays.fill(privateBytes, (byte) 0);
         }
 
         JSONObject record = new JSONObject();
         record.put("schema", 2);
-        record.put("storageMode", "rsa-oaep-sha256-mgf1-sha1");
+        record.put("storageMode", storageMode);
         record.put("publicKey", Base64.encodeToString(compressedP256PublicKey((ECPublicKey) pair.getPublic()),
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+        if (storageIv != null) {
+            record.put("iv", Base64.encodeToString(storageIv,
+                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
+        }
         record.put("privateKey", Base64.encodeToString(encryptedPrivate,
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING));
         File temporary = new File(getContext().getFilesDir(), AGREEMENT_KEY_FILE + ".tmp");
