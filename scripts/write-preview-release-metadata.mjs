@@ -13,14 +13,25 @@ const previousMetadata = JSON.parse(fs.readFileSync(previousMetadataPath, 'utf8'
 const sourceCommit = process.env.GITHUB_SHA || execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const comparisonCommit = process.env.GITHUB_COMPARISON_SHA || sourceCommit;
 const validCommit = (value) => /^[a-f0-9]{40}$/i.test(value || '');
+const hasCommit = (sha) => {
+  if (!validCommit(sha)) return false;
+  try {
+    execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (!hasCommit(comparisonCommit)) throw new Error('current_preview_comparison_commit_is_not_available_in_checkout');
 let previousComparison = previousMetadata?.comparisonCommit;
 if (!validCommit(previousComparison)) previousComparison = previousMetadata?.sourceCommit;
-if (!validCommit(previousComparison)) previousComparison = process.env.GITHUB_BASE_SHA;
-if (!validCommit(previousComparison)) {
+// Older PR merge commits may no longer be fetched by GitHub Actions. Keep the
+// prior version number, but fall back to the current PR base for this one diff.
+if (!hasCommit(previousComparison)) previousComparison = process.env.GITHUB_BASE_SHA;
+if (!hasCommit(previousComparison)) {
   previousComparison = execFileSync('git', ['-C', sourceRoot, 'rev-parse', `${comparisonCommit}^`], { encoding: 'utf8' }).trim();
 }
-execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${comparisonCommit}^{commit}`]);
-execFileSync('git', ['-C', sourceRoot, 'cat-file', '-e', `${previousComparison}^{commit}`]);
+if (!hasCommit(previousComparison)) throw new Error('could_not_resolve_available_previous_preview_commit');
 
 let changedFiles = [];
 let commitSubjects = [];
