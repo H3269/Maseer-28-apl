@@ -42,6 +42,7 @@ jobs:
           set -euo pipefail
           node --input-type=module <<'NODE'
           import { createPublicKey } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
 
           const targetId = String(process.env.TARGET_ID || '').trim();
           const encodedKey = String(process.env.CONTENT_PUBLIC_KEY || '').trim();
