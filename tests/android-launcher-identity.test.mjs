@@ -21,7 +21,6 @@ test('Android build generates adaptive launcher icons from the original logo', (
   assert.doesNotMatch(workflow, /path28_splash_icon\.png/);
   const splashFix = readFileSync(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
   assert.match(splashFix, /windowSplashScreenAnimatedIcon/);
-  assert.match(splashFix, /windowSplashScreenAnimatedIcon/);
   assert.match(splashFix, /@null/);
   assert.match(splashFix, /@android:color\/transparent/);
   assert.match(splashFix, /path28_splash\*\.png/);
