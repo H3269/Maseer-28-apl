@@ -220,7 +220,7 @@ test('p28a4 compact P-256 activation code fits two GSM-7 SMS parts and decrypts 
   const code = encodeActivationCodeV4(payload, sign(null, payload, privateKey));
   assert.equal(payload.length, 118);
   assert.ok(code.length <= 306, 'compact activation code must fit within two concatenated GSM-7 SMS parts');
-  assert.match(code, /^p28a4\\.[A-Z2-7]+\\.[A-Z2-7]+$/u);
+  assert.match(code, /^p28a4\.[A-Z2-7]+\.[A-Z2-7]+$/u);
   const result = await verifyActivationCode(code.toLowerCase(), publicKeyBase64Url, {
     targetId, cryptoProvider: webcrypto,
   });
