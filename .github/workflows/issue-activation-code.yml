@@ -11,6 +11,16 @@ on:
         description: "Device content public key (Base64URL-encoded RSA-2048 SPKI)"
         required: true
         type: string
+  workflow_call:
+    inputs:
+      target_id:
+        description: "Installation ID (64 hexadecimal characters)"
+        required: true
+        type: string
+      content_public_key:
+        description: "Device content public key (Base64URL-encoded RSA-2048 SPKI)"
+        required: true
+        type: string
 
 permissions:
   contents: read
