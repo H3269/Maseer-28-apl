@@ -71,10 +71,7 @@ jobs:
             throw new Error('device_public_key_must_be_rsa_2048');
           }
 
-          const output = process.env.GITHUB_OUTPUT;
-          await import('node:fs').then(({ appendFileSync }) =>
-            appendFileSync(output, 'valid=true\\n')
-          );
+          appendFileSync(process.env.GITHUB_OUTPUT, 'valid=true\n');
           NODE
 
       - name: Generate installation-bound permanent activation code
@@ -135,7 +132,7 @@ jobs:
 
           mkdir -p delivery
           cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
-          printf '%s\\n' \
+          printf '%s\n' \
             'This activation code is permanently bound to the installation ID submitted in the workflow form.' \
             'The code contains the wrapped offline content key for the submitted device public key.' \
             'Send the code manually only to the same user after independently confirming payment.' \
