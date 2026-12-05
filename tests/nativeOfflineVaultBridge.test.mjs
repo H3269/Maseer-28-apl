@@ -6,6 +6,7 @@ import {
   storeEncryptedOfflineRecord,
   readEncryptedOfflineRecord,
   storeEncryptedBundleRecord,
+  validateOfflineContentKeyEnvelope,
 } from '../src/features/access/nativeOfflineVault.js';
 
 const previous = globalThis.Capacitor;
@@ -133,6 +134,10 @@ test('native vault bridge imports device-wrapped encrypted bundle records', asyn
           calls.push(value);
           return { stored: true, contentId: value.contentId };
         },
+        async validateContentKeyEnvelope(value) {
+          calls.push(['preflight', value]);
+          return { valid: true };
+        },
       },
     },
   };
@@ -148,5 +153,9 @@ test('native vault bridge imports device-wrapped encrypted bundle records', asyn
   assert.equal(calls.length, 1);
   assert.equal(calls[0].wrappedContentKey, null);
   assert.equal(calls[0].contentKeyEnvelope.ephemeralPublicKey, 'eph');
+  const preflight = await validateOfflineContentKeyEnvelope({ contentKeyEnvelope: { ephemeralPublicKey: 'eph' }, expectedContentKeyFingerprint: 'a'.repeat(64) });
+  assert.equal(preflight.valid, true);
+  assert.equal(calls[1][0], 'preflight');
+  assert.equal(calls[1][1].expectedContentKeyFingerprint, 'a'.repeat(64));
 });
 

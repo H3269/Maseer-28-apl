@@ -12,6 +12,7 @@ const DEFAULT_API_BASE = import.meta.env?.VITE_CONTENT_API_URL || '/api';
 
 let activePremiumCatalogSync = null;
 const activePremiumRecordLoads = new Map();
+const OFFLINE_SYNC_RETRY_KEY_PREFIX = 'maseer28_offline_sync_retry_after_v1:';
 
 function buildAuthorizationHeaders({ installationId, activationCode }, testFullAccess = false) {
   if (testFullAccess) {
@@ -127,6 +128,8 @@ async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
   if (!response.ok) throw new Error('paid_bundle_manifest_unavailable');
   const manifest = await response.json();
   if (manifest?.schema !== 1 || manifest?.productId !== 'maseer28'
+    || typeof manifest.contentKeyFingerprint !== 'string'
+    || !/^[a-f0-9]{64}$/u.test(manifest.contentKeyFingerprint)
     || !Array.isArray(manifest.records) || manifest.records.length !== 39) {
     throw new Error('paid_bundle_manifest_invalid');
   }
@@ -451,6 +454,7 @@ export function syncPremiumCatalogOffline(options = {}) {
     credentials,
     onProgress = () => {},
     fetchImpl = globalThis.fetch,
+    force = false,
   } = options;
 
   if (activePremiumCatalogSync) {
@@ -470,12 +474,28 @@ export function syncPremiumCatalogOffline(options = {}) {
   state.promise = (async () => {
     if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw new Error('android_offline_vault_required');
     if (getAccessSnapshot().status !== 'verified') throw new Error('verified_full_access_required');
+    const currentInstallationId = getAccessSnapshot().installationId;
+    const retryKey = OFFLINE_SYNC_RETRY_KEY_PREFIX + currentInstallationId;
+    if (!force) {
+      const retryAfter = Number(globalThis.localStorage?.getItem(retryKey) || 0);
+      if (Number.isFinite(retryAfter) && retryAfter > Date.now()) {
+        const deferred = new Error('offline_sync_retry_deferred');
+        deferred.code = 'offline_sync_retry_deferred';
+        throw deferred;
+      }
+    }
     const entitlement = getAccessSnapshot().entitlement;
     if (!(typeof entitlement?.wrappedContentKey === 'string' && entitlement.wrappedContentKey)
       && !entitlement?.contentKeyEnvelope) {
       throw new Error('activation_code_requires_reissue_with_device_content_key');
     }
     const manifest = await loadPaidBundleManifest(fetchImpl);
+    // Verify that this activation code unwraps the exact content key used to
+    // encrypt this APK's package before attempting any of the 39 records.
+    await validateOfflineContentKeyEnvelope({
+      contentKeyEnvelope: entitlement.contentKeyEnvelope,
+      expectedContentKeyFingerprint: manifest.contentKeyFingerprint,
+    });
     let completed = 0;
     const failures = [];
     for (const item of manifest.records) {
@@ -507,9 +527,13 @@ export function syncPremiumCatalogOffline(options = {}) {
     if (globalThis.localStorage.getItem(readyKey) !== String(manifest.records.length)) {
       throw new Error('offline_catalog_readiness_persist_failed');
     }
+    try { globalThis.localStorage?.removeItem(retryKey); } catch { /* readiness is already committed */ }
     try { globalThis.dispatchEvent?.(new Event('path28-offline-catalog-ready')); } catch { /* UI refresh is best effort */ }
     return { completed, total: manifest.records.length };
-  })().finally(() => {
+  })().catch((error) => {
+    try { globalThis.localStorage?.setItem(retryKey, String(Date.now() + 15 * 60 * 1000)); } catch { /* retry throttling is best effort */ }
+    throw error;
+  }).finally(() => {
     state.listeners.clear();
     if (activePremiumCatalogSync === state) activePremiumCatalogSync = null;
   });

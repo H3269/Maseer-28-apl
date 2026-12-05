@@ -656,6 +656,37 @@ public final class Path28OfflineVaultPlugin extends Plugin {
 
 
     @PluginMethod
+    public void validateContentKeyEnvelope(PluginCall call) {
+        byte[] rawContentKey = null;
+        try {
+            JSObject envelope = call.getObject("contentKeyEnvelope");
+            String expectedFingerprint = call.getString("expectedContentKeyFingerprint");
+            if (envelope == null || expectedFingerprint == null
+                    || !expectedFingerprint.matches("[a-f0-9]{64}")) {
+                call.reject("invalid_content_key_preflight_request");
+                return;
+            }
+            rawContentKey = decryptCompactContentKey(envelope);
+            byte[] actual = MessageDigest.getInstance("SHA-256").digest(rawContentKey);
+            StringBuilder hex = new StringBuilder(actual.length * 2);
+            for (byte value : actual) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            byte[] expected = expectedFingerprint.getBytes(StandardCharsets.US_ASCII);
+            byte[] actualHex = hex.toString().getBytes(StandardCharsets.US_ASCII);
+            if (!MessageDigest.isEqual(expected, actualHex)) {
+                call.reject("paid_content_key_mismatch");
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("valid", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("offline_content_key_preflight_failed", error);
+        } finally {
+            if (rawContentKey != null) java.util.Arrays.fill(rawContentKey, (byte) 0);
+        }
+    }
+
+    @PluginMethod
     public void decryptAndStoreEncryptedRecord(PluginCall call) {
         try {
             String contentId = call.getString("contentId");

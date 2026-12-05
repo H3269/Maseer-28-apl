@@ -19,8 +19,9 @@ function decodeCanonicalBase64Url(value, expectedLength, fieldName) {
  */
 export function parseUpgradeSms(rawMessage) {
   if (typeof rawMessage !== 'string') throw new TypeError('upgrade_sms_must_be_text');
+  if (/[\r\n]/.test(rawMessage)) throw new TypeError('upgrade_sms_must_be_one_line');
   const message = rawMessage.trim();
-  if (!message || /[\r\n]/.test(message)) throw new TypeError('upgrade_sms_must_be_one_line');
+  if (!message) throw new TypeError('upgrade_sms_must_be_one_line');
 
   const fields = message.split(':');
   if (fields.length !== 7 || fields[0] !== 'P28R2') {

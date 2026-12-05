@@ -143,7 +143,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     }
   };
 
-  const syncOfflineContent = async () => {
+  const syncOfflineContent = async ({ force = false } = {}) => {
     const currentAccess = getAccessSnapshot();
     if (syncBusy || currentAccess.status !== 'verified') return;
     setSyncBusy(true);
@@ -151,6 +151,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     setMessage('دسترسی کامل فعال است. در حال آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه؛ استفاده از برنامه در این مدت آزاد است.');
     try {
       const result = await syncPremiumCatalogOffline({
+        force,
         credentials: {
           installationId: currentAccess.installationId,
           activationCode: getStoredActivationCode(),
@@ -168,9 +169,13 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     } catch (error) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
       setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
-      setMessage(failed.length
-        ? 'دسترسی کامل همچنان فعال است؛ ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. فضای خالی دستگاه را بررسی کن و برای تکمیل ذخیره دوباره تلاش کن.'
-        : 'دسترسی کامل فعال است، اما ذخیره آفلاین کامل نشد. فضای خالی دستگاه را بررسی کن و دوباره تلاش کن.');
+      const reason = String(error?.message || error?.code || 'offline_sync_failed').slice(0, 180);
+      const keyMismatch = reason.includes('paid_content_key_mismatch');
+      setMessage(keyMismatch
+        ? 'کد فعال‌سازی معتبر است، اما کلید محتوای آن با بستهٔ رمزنگاری‌شدهٔ همین نسخهٔ برنامه مطابقت ندارد. هیچ‌یک از ۳۹ رکورد وارد نشد. باید APK با همان کلید محتوایی که کد با آن صادر شده ساخته و نصب شود.'
+        : failed.length
+          ? 'ذخیره آفلاین ' + failed.length + ' مورد کامل نشد. علت فنی ثبت‌شده: ' + reason + '. دسترسی رایگان و خود برنامه نباید متوقف شود؛ پس از رفع علت، دوباره تلاش کن.'
+          : 'ذخیره آفلاین کامل نشد. علت فنی ثبت‌شده: ' + reason + '.');
     } finally {
       setSyncBusy(false);
     }
@@ -276,7 +281,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
             </p>
           )}
           {syncProgress?.failed > 0 && (
-            <button type="button" className="primary" onClick={syncOfflineContent} disabled={syncBusy}>
+            <button type="button" className="primary" onClick={() => syncOfflineContent({ force: true })} disabled={syncBusy}>
               <AppIcon name="refresh" size={17} className="buttonIcon" /> {syncBusy ? 'در حال تلاش دوباره…' : 'تلاش دوباره برای تکمیل ذخیره آفلاین'}
             </button>
           )}

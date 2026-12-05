@@ -38,10 +38,11 @@ test('rejects unknown protocol, extra fields, and multiline input', () => {
   assert.throws(() => parseUpgradeSms(makeSms().replace('P28R2', 'P28R1')), /unsupported_upgrade_sms_format/);
   assert.throws(() => parseUpgradeSms(makeSms() + ':extra'), /unsupported_upgrade_sms_format/);
   assert.throws(() => parseUpgradeSms(makeSms() + String.fromCharCode(10)), /upgrade_sms_must_be_one_line/);
+  assert.throws(() => parseUpgradeSms(String.fromCharCode(10) + makeSms()), /upgrade_sms_must_be_one_line/);
 });
 
 test('rejects malformed or non-canonical installation IDs and public keys', () => {
-  assert.throws(() => parseUpgradeSms(makeSms({ compactInstallationId: 'A'.repeat(43) })), /invalid_compact_installation_id/);
+  assert.throws(() => parseUpgradeSms(makeSms({ compactInstallationId: 'A'.repeat(42) })), /invalid_compact_installation_id/);
   assert.throws(() => parseUpgradeSms(makeSms({ contentAgreementPublicKey: 'A'.repeat(44) })), /device_public_key/);
 });
 

@@ -94,6 +94,15 @@ export async function clearEncryptedOfflineVault() {
   return plugin.clearVault();
 }
 
+export async function validateOfflineContentKeyEnvelope({ contentKeyEnvelope, expectedContentKeyFingerprint } = {}) {
+  const plugin = getNativeOfflineVaultPlugin();
+  if (!plugin) throw new Error('android_keystore_plugin_required');
+  if (!contentKeyEnvelope || !/^[a-f0-9]{64}$/.test(String(expectedContentKeyFingerprint || ''))) {
+    throw new TypeError('invalid_content_key_preflight_request');
+  }
+  return plugin.validateContentKeyEnvelope({ contentKeyEnvelope, expectedContentKeyFingerprint });
+}
+
 export async function storeEncryptedBundleRecord({ contentId, revision, wrappedContentKey = null, contentKeyEnvelope = null, iv, ciphertext } = {}) {
   const plugin = getNativeOfflineVaultPlugin();
   if (!plugin) throw new Error('android_keystore_plugin_required');

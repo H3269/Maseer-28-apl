@@ -120,6 +120,9 @@ test('verified Android entitlement unlocks all paid resources before the full of
 test('Android offline catalogue sync yields between records and accepts Base64-expanded vault envelopes', () => {
   assert.ok(contentApi.includes('await new Promise((resolve) => setTimeout(resolve, 35))'));
   assert.ok(contentApi.includes('let activePremiumCatalogSync = null'));
+  assert.ok(contentApi.includes('validateOfflineContentKeyEnvelope'));
+  assert.ok(contentApi.includes('contentKeyFingerprint'));
+  assert.ok(contentApi.includes('offline_sync_retry_deferred'));
   assert.ok(contentApi.includes('export function isPremiumCatalogSyncRunning()'));
   assert.ok(contentApi.includes('active.listeners.add(onProgress)'));
   assert.ok(app.includes('syncPremiumCatalogOffline({'));
