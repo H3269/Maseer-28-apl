@@ -217,7 +217,10 @@ function MainApp() {
   }, [accessSnapshot.status, accessSnapshot.installationId]);
 
   useEffect(() => {
-    const handleOfflineCatalogReady = () => setOfflineCatalogRevision((revision) => revision + 1);
+    const handleOfflineCatalogReady = () => {
+      setOfflineCatalogRevision((revision) => revision + 1);
+      setOfflineContentWarning('');
+    };
     window.addEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
     return () => window.removeEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
   }, []);
@@ -386,7 +389,6 @@ function MainApp() {
         if (!paid?.category || paid.topicKey !== topicKey || paid.access?.tier !== 'full') {
           throw new Error('محتوای کامل آفلاین موضوع معتبر یا کامل نیست.');
         }
-        setOfflineContentWarning('');
         setContent((previous) => previous ? {
           ...previous,
           categories: { ...(previous.categories || {}), [topicKey]: paid.category },
@@ -555,7 +557,6 @@ function MainApp() {
         || response?.access?.tier !== 'full') {
         throw new Error('سرویس امن، نسخه کامل کتاب را تأیید نکرد.');
       }
-      setOfflineContentWarning('');
     } catch (paidError) {
       if (globalThis.Capacitor?.isNativePlatform?.() !== true) throw paidError;
       const preview = await fetchFreeBookPreviewContent(legacyId);
