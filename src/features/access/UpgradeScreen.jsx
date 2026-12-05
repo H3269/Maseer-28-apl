@@ -178,7 +178,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
 
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
-      <header className="accessUpgradeHeader">
+      <header className="globalAssistantDialogTop accessUpgradeHeader">
         <h2 id="accessUpgradeTitle">ارتقای دسترسی مسیر ۲۸</h2>
         <button type="button" className="iconButton accessUpgradeClose" onClick={onBack} aria-label="خروج از صفحه ارتقای محصول" title="خروج">
           <AppIcon name="x" size={18} />
