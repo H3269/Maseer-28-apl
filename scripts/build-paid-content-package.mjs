@@ -103,7 +103,7 @@ export function buildPaidContentPackage({ content, overrides, topicsRegistry, bo
       contentVersion: String(merged.version || 'legacy'),
       encryption: 'AES-256-GCM',
       keyEnvelope: 'RSA-2048-OAEP-SHA256-MGF1-SHA1',
-      contentKeyFingerprint: sha256(key),
+      contentKeyFingerprint: sha256(contentKey),
       records: records.map(({ type, key, name, id, title, contentId, revision, file }) => ({
         type, ...(key ? { key, name } : {}), ...(id ? { id, title } : {}),
         contentId, revision, file,
