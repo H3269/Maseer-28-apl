@@ -141,7 +141,8 @@ async function loadPaidBundleManifest(fetchImpl = globalThis.fetch) {
     const expectedFile = topicMatch
       ? 'topics/' + topicMatch[1] + '.json.enc'
       : bookMatch ? 'books/book' + bookMatch[1] + '.json.enc' : null;
-    if (!item || !expectedFile || item.file !== expectedFile
+    const expectedType = topicMatch ? 'topic' : bookMatch ? 'book' : null;
+    if (!item || !expectedFile || item.type !== expectedType || item.file !== expectedFile
       || typeof item.revision !== 'string' || !/^[a-f0-9]{64}$/u.test(item.revision)
       || ids.has(item.contentId) || files.has(item.file)) {
       throw new Error('paid_bundle_manifest_record_invalid');
@@ -175,20 +176,24 @@ async function loadOfflinePremiumRecord(contentId, options = {}) {
   return pending;
 }
 
-function assertCompletePaidContentPayload(payload, contentId) {
+function assertCompletePaidContentPayload(payload, item) {
+  const contentId = item?.contentId;
   if (payload?.access?.tier !== 'full') throw new Error('paid_bundle_entitlement_payload_invalid');
-  if (/^topic:T(?:0[1-9]|[12][0-9]|3[0-4])$/u.test(contentId)) {
+  const topicMatch = /^topic:(T(?:0[1-9]|[12][0-9]|3[0-4]))$/u.exec(String(contentId || ''));
+  if (topicMatch) {
     const days = payload?.category?.days;
-    if (!Array.isArray(days) || days.length !== 28
+    if (payload?.topicKey !== item.key || payload?.category?.topic_id !== topicMatch[1]
+      || !Array.isArray(days) || days.length !== 28
       || days.some((day, index) => Number(day?.day) !== index + 1 || day?.locked === true)) {
       throw new Error('paid_topic_record_incomplete:' + contentId);
     }
     return;
   }
-  if (/^book:[1-5]$/u.test(contentId)) {
+  const bookMatch = /^book:([1-5])$/u.exec(String(contentId || ''));
+  if (bookMatch) {
     const book = payload?.content;
     const pages = book?.pages;
-    if (!Array.isArray(pages) || pages.length < 1
+    if (Number(payload?.bookId) !== Number(bookMatch[1]) || !Array.isArray(pages) || pages.length < 1
       || book?.access?.tier !== 'full'
       || Number(book.access.totalPages) !== pages.length
       || Number(book.access.accessiblePages) !== pages.length) {
@@ -224,7 +229,7 @@ async function loadOfflinePremiumRecordOnce(contentId, {
       const existing = await readEncryptedOfflineRecord({ contentId });
       if (existing?.revision === item.revision) {
         const payload = JSON.parse(existing.plaintext);
-        assertCompletePaidContentPayload(payload, contentId);
+        assertCompletePaidContentPayload(payload, item);
         return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'available' };
       }
     } catch { /* missing, stale or corrupt local record is restored from bundled ciphertext */ }
