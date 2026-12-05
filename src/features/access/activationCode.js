@@ -3,6 +3,7 @@ import { ACCESS_PRODUCT_ID } from './accessPolicy.js';
 const LEGACY_CODE_PREFIX='p28a1';
 const CURRENT_CODE_PREFIX='p28a2';
 const ENVELOPE_CODE_PREFIX='p28a3';
+const COMPACT_CODE_PREFIX='p28a4';
 const BASE32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const MAX_CODE_LENGTH = 4096;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -11,6 +12,13 @@ function bytesToBase64Url(bytes) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+
+function bytesToBase64Url(bytes) {
+  let binary='';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g,'').replace(/\\+/g,'-').replace(/\\//g,'_');
 }
 
 function base64UrlToBytes(value) {
@@ -29,6 +37,7 @@ const KEYMAP=new Map(Array.from('ضصثقفغعهخحجچشسیبلاتنمکگ�
 export function normalizeActivationCodeInput(value){let t=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});t=Array.from(t,c=>KEYMAP.get(c)||c).join('');const a=t.split('.');if(a.length===3&&a[0].toLowerCase()===LEGACY_CODE_PREFIX)return[LEGACY_CODE_PREFIX,a[1],a[2]].join('.');if(a.length===3&&[CURRENT_CODE_PREFIX,ENVELOPE_CODE_PREFIX].includes(a[0].toLowerCase()))return[a[0].toLowerCase(),a[1].replace(/[\s-]/g,'').toUpperCase(),a[2].replace(/[\s-]/g,'').toUpperCase()].join('.');return t.replace(/\s+/g,'');}
 export function encodeActivationCodeV2(payload,signature){return `${CURRENT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 export function encodeActivationCodeV3(payload,signature){return `${ENVELOPE_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
+export function encodeActivationCodeV4(payload,signature){return `${COMPACT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 function stablePayload(payload) {
   // Fixed property order is part of the signing format. Do not alphabetise or
   // otherwise transform this JSON after the signature has been generated.
@@ -97,10 +106,53 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
     if(parts.length!==3)return fail('invalid_code_format');
     const isV2=parts[0]===CURRENT_CODE_PREFIX;
     const isV3=parts[0]===ENVELOPE_CODE_PREFIX;
-    if(!isV2&&!isV3&&parts[0]!==LEGACY_CODE_PREFIX)return fail('invalid_code_format');
-    const payloadBytes=(isV2||isV3)?b32d(parts[1]):base64UrlToBytes(parts[1]);
-    const signatureBytes=(isV2||isV3)?b32d(parts[2]):base64UrlToBytes(parts[2]);
+    const isV4=parts[0]===COMPACT_CODE_PREFIX;
+    if(!isV2&&!isV3&&!isV4&&parts[0]!==LEGACY_CODE_PREFIX)return fail('invalid_code_format');
+    const payloadBytes=(isV2||isV3||isV4)?b32d(parts[1]):base64UrlToBytes(parts[1]);
+    const signatureBytes=(isV2||isV3||isV4)?b32d(parts[2]):base64UrlToBytes(parts[2]);
     if (signatureBytes.length !== 64) return fail('invalid_signature');
+
+    if (isV4) {
+      // Compact binary envelope: v | 96-bit installation hash | issued seconds |
+      // 64-bit code id | compressed P-256 ephemeral key | GCM nonce | wrapped AES key.
+      if (payloadBytes.length !== 118 || payloadBytes[0] !== 4) return fail('invalid_compact_envelope');
+      const publicKeyBytes = base64UrlToBytes(publicKeyBase64Url);
+      if (publicKeyBytes.length !== 32) return fail('invalid_public_key');
+      const publicKey = await cryptoProvider.subtle.importKey('raw', publicKeyBytes, { name: 'Ed25519' }, false, ['verify']);
+      const verified = await cryptoProvider.subtle.verify({ name: 'Ed25519' }, publicKey, signatureBytes, payloadBytes);
+      if (!verified) return fail('invalid_signature');
+      const targetDigest = new Uint8Array(await cryptoProvider.subtle.digest('SHA-256', new TextEncoder().encode(targetId.trim())));
+      for (let i=0;i<12;i+=1) if (payloadBytes[1+i] !== targetDigest[i]) return fail('wrong_target');
+      const issuedSeconds = new DataView(payloadBytes.buffer, payloadBytes.byteOffset, payloadBytes.byteLength).getUint32(13, false);
+      const issuedAt = issuedSeconds * 1000;
+      if (!Number.isFinite(issuedAt) || issuedAt > now + MAX_FUTURE_SKEW_MS) return fail('invalid_issued_at');
+      const b64 = (bytes) => bytesToBase64Url(bytes);
+      const codeId = Array.from(payloadBytes.subarray(17,25), (value) => value.toString(16).padStart(2,'0')).join('');
+      return {
+        valid: true,
+        reason: null,
+        entitlement: {
+          productId: ACCESS_PRODUCT_ID,
+          level: 'full',
+          status: 'active',
+          codeId,
+          targetId: targetId.trim(),
+          issuedAt: new Date(issuedAt).toISOString(),
+          expiresAt: null,
+          wrappedContentKey: null,
+          contentKeyEnvelope: {
+            ephemeralPublicKey: b64(payloadBytes.subarray(25,58)),
+            iv: b64(payloadBytes.subarray(58,70)),
+            ciphertext: b64(payloadBytes.subarray(70,118)),
+            targetHash: b64(payloadBytes.subarray(1,13)),
+            issuedSeconds,
+            codeId,
+            aad: b64(payloadBytes.subarray(0,58)),
+          },
+        },
+      };
+    }
+
     const payloadText = new TextDecoder().decode(payloadBytes);
     const payload = JSON.parse(payloadText);
     const canonical = stablePayload(payload);
