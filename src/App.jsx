@@ -369,12 +369,34 @@ function MainApp() {
 
   const problemKey = journey.profileData?.problem;
   const loadTopicForScreen = useCallback(async (topicKey) => {
+    const fullAccess = hasFullCatalogAccess();
+    const useBundledPaidContent = fullAccess
+      && globalThis.Capacitor?.isNativePlatform?.() === true;
+
+    // On an upgraded Android install, load the complete encrypted topic
+    // directly from the APK. Do not make paid/offline access depend on first
+    // loading the separate free-preview runtime file.
+    if (useBundledPaidContent) {
+      const paid = await fetchPremiumTopicContent(topicKey, {
+        installationId: accessSnapshot.installationId,
+        activationCode: getStoredActivationCode(),
+      });
+      if (!paid?.category || paid.topicKey !== topicKey || paid.access?.tier !== 'full') {
+        throw new Error('محتوای کامل آفلاین موضوع معتبر یا کامل نیست.');
+      }
+      setContent((previous) => previous ? {
+        ...previous,
+        categories: { ...(previous.categories || {}), [topicKey]: paid.category },
+      } : previous);
+      return paid.category;
+    }
+
     const freePreview = await runtimeRepository.loadTopicContent(topicKey);
     setContent((previous) => previous ? {
       ...previous,
       categories: { ...(previous.categories || {}), [topicKey]: freePreview },
     } : previous);
-    if (!hasFullCatalogAccess()) return freePreview;
+    if (!fullAccess) return freePreview;
 
     const remote = await fetchPremiumTopicContent(topicKey, {
       installationId: accessSnapshot.installationId,
@@ -382,7 +404,7 @@ function MainApp() {
     }, {
       testFullAccess: APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true',
     });
-    if (!remote?.category || remote.topicKey !== topicKey) {
+    if (!remote?.category || remote.topicKey !== topicKey || remote.access?.tier !== 'full') {
       throw new Error('محتوای کامل موضوع از سرویس امن معتبر دریافت نشد.');
     }
     setContent((previous) => previous ? {
@@ -391,7 +413,6 @@ function MainApp() {
     } : previous);
     return remote.category;
   }, [runtimeRepository, accessSnapshot]);
-
   // Treat the online event as a retry signal only; the content request itself
   // must succeed before the app is considered recovered.
   useEffect(() => {
