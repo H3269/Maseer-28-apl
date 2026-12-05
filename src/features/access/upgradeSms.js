@@ -22,6 +22,27 @@ function asciiDigits(value) {
   });
 }
 
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+/**
+ * Encodes the complete 256-bit installation digest as unpadded Base64URL.
+ * This is a lossless representation change (43 chars instead of 64 hex chars),
+ * not truncation or weakening of the installation identity.
+ */
+export function compactInstallationIdForSms(installationId) {
+  const value = String(installationId || '');
+  if (!/^[a-f0-9]{64}$/i.test(value)) return '';
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < 32; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytesToBase64Url(bytes);
+}
+
 export function buildUpgradeSmsBody({
   installationId,
   contentAgreementPublicKey,
@@ -30,14 +51,17 @@ export function buildUpgradeSmsBody({
   payerCardLast4,
   trackingCode = '',
 } = {}) {
-  if (!/^[a-f0-9]{64}$/i.test(String(installationId || ''))) return '';
+  const compactInstallationId = compactInstallationIdForSms(installationId);
+  if (!compactInstallationId) return '';
   if (!/^[A-Za-z0-9_-]{44}$/.test(String(contentAgreementPublicKey || ''))) return '';
   const amountDigits = asciiDigits(amount).replace(/\D/g, '');
   const dateDigits = asciiDigits(paidAt).replace(/\D/g, '');
   const cardDigits = asciiDigits(payerCardLast4).replace(/\D/g, '');
   if (!/^\d{7}$/.test(amountDigits) || !/^\d{12}$/.test(dateDigits) || !/^\d{4}$/.test(cardDigits)) return '';
   const tracking = asciiDigits(trackingCode).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
-  const message = ['P28R1', installationId.toLowerCase(), contentAgreementPublicKey, amountDigits, dateDigits, cardDigits, tracking].join(':');
-  if (countSmsSegments(message) > 2) throw new RangeError('upgrade_sms_exceeds_two_parts');
+  // P28R2 declares the lossless Base64URL installation-ID representation.
+  // The message contains public data only; no private key is ever serialized.
+  const message = ['P28R2', compactInstallationId, contentAgreementPublicKey, amountDigits, dateDigits, cardDigits, tracking].join(':');
+  if (countSmsSegments(message) > 1) throw new RangeError('upgrade_sms_exceeds_one_gsm7_part');
   return message;
 }
