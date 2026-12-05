@@ -26,7 +26,7 @@ export function normalizeReleaseNotes(value) {
   const source = Array.isArray(value) ? value : String(value ?? '').split(/[|\r\n]+/);
   const notes = source.map((item) => String(item ?? '').trim()).filter(Boolean);
   if (notes.length > 11 || notes.some((note) => note.length > 220)) {
-    throw new TypeError('release_notes_must_contain_at_most_8_items_of_220_characters');
+    throw new TypeError('release_notes_must_contain_at_most_11_items_of_220_characters');
   }
   return notes;
 }
