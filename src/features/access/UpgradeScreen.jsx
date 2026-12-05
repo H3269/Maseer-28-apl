@@ -241,7 +241,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
             <code dir="ltr">{access.installationId || (access.status === 'error' ? 'شناسه نصب در دسترس نیست' : 'در حال دریافت شناسه نصب…')}</code>
             {access.status === 'error' && (
               <>
-                <p className="accessStatus" role="alert">{ERROR_MESSAGES[access.reason] || (access.reason?.startsWith('android_installation_identity_') ? 'خطای داخلی در مرحله ' + access.reason.replace('android_installation_identity_', '').replaceAll('_', ' ') + ' رخ داد. این کد برای عیب‌یابی ثبت شده است.' : 'شناسه نصب ساخته یا ذخیره نشده است. امکان ادامه درخواست ارتقا وجود ندارد.')}</p>
+                <p className="accessStatus" role="alert">{ERROR_MESSAGES[access.reason] || (access.reason?.startsWith('android_installation_identity_') ? 'خطای داخلی در مرحله ' + access.reason.replace('android_installation_identity_', '').replace(/_/g, ' ') + ' رخ داد. این کد برای عیب‌یابی ثبت شده است.' : 'شناسه نصب ساخته یا ذخیره نشده است. امکان ادامه درخواست ارتقا وجود ندارد.')}</p>
                 <button type="button" className="secondary" onClick={retryInstallationIdentity} disabled={identityRetryBusy}>
                   {identityRetryBusy ? 'در حال تلاش دوباره…' : 'تلاش دوباره برای ساخت شناسه نصب'}
                 </button>
