@@ -193,7 +193,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
     Plugins: {
       Path28OfflineVault: {
         async getInstallationIdentity() {
-          return { installationId, publicKey: 'ec-public', contentPublicKey: 'rsa-public', secureHardware: true };
+          return { installationId, publicKey: 'ec-public', contentPublicKey: 'rsa-public', contentAgreementPublicKey: 'A'.repeat(44), secureHardware: true };
         },
         async getDecryptedRecord() {
           if (!storedRecord) throw new Error('offline_record_unavailable');
