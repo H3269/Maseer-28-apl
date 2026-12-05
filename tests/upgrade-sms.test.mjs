@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUpgradeSmsBody, countSmsSegments } from '../src/features/access/upgradeSms.js';
+import { buildUpgradeSmsBody, compactInstallationIdForSms, countSmsSegments } from '../src/features/access/upgradeSms.js';
 
-test('upgrade request SMS stays GSM-7 and within two concatenated segments', () => {
+test('installation ID is losslessly compacted from 64 hex to 43 Base64URL chars', () => {
+  const original = '0123456789abcdef'.repeat(4);
+  const compact = compactInstallationIdForSms(original);
+  assert.equal(compact.length, 43);
+  assert.equal(Buffer.from(compact, 'base64url').toString('hex'), original);
+  assert.equal(compactInstallationIdForSms('invalid'), '');
+});
+
+test('upgrade request SMS contains all public/payment fields in one GSM-7 part', () => {
   const body = buildUpgradeSmsBody({
     installationId: 'a'.repeat(64),
     contentAgreementPublicKey: 'A'.repeat(44),
@@ -11,10 +19,10 @@ test('upgrade request SMS stays GSM-7 and within two concatenated segments', () 
     payerCardLast4: '۱۲۳۴',
     trackingCode: 'TXN-012345678901234567890123',
   });
-  assert.match(body, /^P28R1:[a-f0-9]{64}:[A-Za-z0-9_-]{44}:2000000:140509111430:1234:/u);
-  assert.ok(body.length > 160);
-  assert.equal(countSmsSegments(body), 2);
-  assert.ok(body.length <= 306);
+  assert.match(body, /^P28R2:[A-Za-z0-9_-]{43}:[A-Za-z0-9_-]{44}:2000000:140509111430:1234:/u);
+  assert.equal(body.length, 145);
+  assert.equal(countSmsSegments(body), 1);
+  assert.ok(!body.toLowerCase().includes('private'));
 });
 
 test('upgrade request SMS rejects missing or malformed device data and payment fields', () => {
