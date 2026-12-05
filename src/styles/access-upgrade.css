@@ -91,7 +91,9 @@
   box-shadow: 0 7px 24px rgba(16, 42, 67, .055);
   color: var(--text, #173E62);
 }
-.accessUpgradeCard .accessUpgradeHeader h2,
+.accessUpgradeCard .accessUpgradeHeader h2 {
+  color: #FFFFFF !important;
+}
 .accessUpgradeCard .accessUpgradeStepPanel h3 {
   color: #173E62;
 }
