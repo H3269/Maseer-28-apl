@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
 
-test('Android native splash handoff is blank and transparent while launcher identity remains separate', async () => {
+test('Android native splash uses a fully transparent drawable, never the launcher fallback icon', async () => {
   const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
   const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
   assert.match(workflow, /ic_launcher_art\.png/);
@@ -10,13 +14,61 @@ test('Android native splash handoff is blank and transparent while launcher iden
   assert.match(workflow, /neutralize-android-system-splash\.py/);
   assert.doesNotMatch(workflow, /prepare-native-splash\.mjs|public\/Label\.png/);
   assert.match(nativeScript, /windowSplashScreenAnimatedIcon/);
-  assert.match(nativeScript, /@null/);
+  assert.match(nativeScript, /windowSplashScreenIconBackgroundColor/);
+  assert.match(nativeScript, /@drawable\/splash/);
+  assert.doesNotMatch(nativeScript, /windowSplashScreenAnimatedIcon[^\n]*@null/);
   assert.match(nativeScript, /@android:color\/transparent/);
   assert.match(nativeScript, /path28_splash\*\.png/);
   assert.match(nativeScript, /def transparent_png/);
   assert.match(nativeScript, /TRANSPARENT_SPLASH_PNG = transparent_png\(\)/);
   assert.match(nativeScript, /asset\.write_bytes\(TRANSPARENT_SPLASH_PNG\)/);
   assert.match(nativeScript, /@drawable\/splash/);
+});
+
+test('the generated Android splash bitmap is a real 1x1 fully transparent RGBA image', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'path28-native-splash-'));
+  const resources = path.join(root, 'res');
+  try {
+    fs.mkdirSync(path.join(resources, 'drawable'), { recursive: true });
+    fs.mkdirSync(path.join(resources, 'values-v31'), { recursive: true });
+    fs.writeFileSync(path.join(resources, 'drawable', 'splash.png'), 'old splash artwork');
+    fs.writeFileSync(path.join(resources, 'values', 'colors.xml'), '<resources><color name="splashscreen_background">#ffffff</color></resources>');
+    execFileSync('python3', [
+      new URL('../scripts/neutralize-android-system-splash.py', import.meta.url).pathname,
+      resources,
+    ]);
+    const png = fs.readFileSync(path.join(resources, 'drawable', 'splash.png'));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    let offset = 8;
+    let width = 0;
+    let height = 0;
+    let bitDepth = 0;
+    let colorType = 0;
+    const imageData = [];
+    while (offset < png.length) {
+      const length = png.readUInt32BE(offset);
+      const type = png.toString('ascii', offset + 4, offset + 8);
+      const data = png.subarray(offset + 8, offset + 8 + length);
+      if (type === 'IHDR') {
+        width = data.readUInt32BE(0);
+        height = data.readUInt32BE(4);
+        bitDepth = data[8];
+        colorType = data[9];
+      } else if (type === 'IDAT') imageData.push(data);
+      offset += 12 + length;
+      if (type === 'IEND') break;
+    }
+    assert.deepEqual({ width, height, bitDepth, colorType }, { width: 1, height: 1, bitDepth: 8, colorType: 6 });
+    assert.deepEqual([...inflateSync(Buffer.concat(imageData))], [0, 0, 0, 0, 0]);
+    const styles = fs.readFileSync(path.join(resources, 'values-v31', 'styles.xml'), 'utf8');
+    assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/splash/);
+    assert.match(styles, /windowSplashScreenBackground">@android:color\/transparent/);
+    assert.match(styles, /windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.doesNotMatch(styles, /windowSplashScreenAnimatedIcon">@null/);
+    assert.match(styles, /windowBackground">@android:color\/transparent/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
