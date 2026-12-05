@@ -60,7 +60,21 @@ test('allows internal-only releases with no public notes and validates concise u
   assert.deepEqual(internalOnly.releaseNotes, []);
   assert.throws(() => createReleaseMetadata({
     packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
-    sourceCommit: 'a'.repeat(40), releaseNotes: Array(9).fill('تغییر'),
+    sourceCommit: 'a'.repeat(40), releaseNotes: Array(12).fill('تغییر'),
+  }), /release_notes/);
+});
+
+
+test('supports the complete eleven-item replacement list and rejects a twelfth item', () => {
+  const notes = Array.from({ length: 11 }, (_, index) => `تغییر ${index + 1}`);
+  const metadata = createReleaseMetadata({
+    packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
+    sourceCommit: 'a'.repeat(40), releaseNotes: notes,
+  });
+  assert.deepEqual(metadata.releaseNotes, notes);
+  assert.throws(() => createReleaseMetadata({
+    packageVersion: '1.0.0', previousMetadata: null, publishedAt: '2026-11-07T12:44:47Z',
+    sourceCommit: 'a'.repeat(40), releaseNotes: [...notes, 'تغییر ۱۲'],
   }), /release_notes/);
 });
 
