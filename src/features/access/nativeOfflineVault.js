@@ -24,13 +24,15 @@ export async function getInstallationIdentity({ storage = globalThis.localStorag
   const identity = await plugin.getInstallationIdentity();
   if (!/^[a-f0-9]{64}$/i.test(identity?.installationId || '')
     || typeof identity?.publicKey !== 'string' || !identity.publicKey
-    || typeof identity?.contentPublicKey !== 'string' || !identity.contentPublicKey) {
+    || typeof identity?.contentPublicKey !== 'string' || !identity.contentPublicKey
+    || typeof identity?.contentAgreementPublicKey !== 'string' || !/^[A-Za-z0-9_-]{44}$/.test(identity.contentAgreementPublicKey)) {
     throw new Error('android_installation_identity_invalid');
   }
   return {
     installationId: identity.installationId.toLowerCase(),
     publicKey: identity.publicKey,
     contentPublicKey: identity.contentPublicKey,
+    contentAgreementPublicKey: identity.contentAgreementPublicKey,
     secureHardware: identity.secureHardware === true,
   };
 }
@@ -66,8 +68,8 @@ export async function clearEncryptedOfflineVault() {
   return plugin.clearVault();
 }
 
-export async function storeEncryptedBundleRecord({ contentId, revision, wrappedContentKey, iv, ciphertext } = {}) {
+export async function storeEncryptedBundleRecord({ contentId, revision, wrappedContentKey = null, contentKeyEnvelope = null, iv, ciphertext } = {}) {
   const plugin = getNativeOfflineVaultPlugin();
   if (!plugin) throw new Error('android_keystore_plugin_required');
-  return plugin.decryptAndStoreEncryptedRecord({ contentId, revision, wrappedContentKey, iv, ciphertext });
+  return plugin.decryptAndStoreEncryptedRecord({ contentId, revision, wrappedContentKey, contentKeyEnvelope, iv, ciphertext });
 }

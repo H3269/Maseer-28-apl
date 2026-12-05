@@ -45,7 +45,7 @@ export async function refreshAccessState({
       targetId: installationId, now, cryptoProvider,
     });
     if (result.valid) {
-      if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey) {
+      if (globalThis.Capacitor?.isNativePlatform?.() === true && !result.entitlement?.wrappedContentKey && !result.entitlement?.contentKeyEnvelope) {
         return publish({ status: 'unverified', installationId, entitlement: null, reason: 'activation_requires_update' });
       }
       return publish({ status: 'verified', installationId, entitlement: result.entitlement, reason: null });

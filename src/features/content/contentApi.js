@@ -173,7 +173,8 @@ async function loadOfflinePremiumRecordOnce(contentId, {
     || getAccessSnapshot().status !== 'verified') {
     throw new Error('verified_android_entitlement_required');
   }
-  if (typeof entitlement?.wrappedContentKey !== 'string' || !entitlement.wrappedContentKey) {
+  if (!(typeof entitlement?.wrappedContentKey === 'string' && entitlement.wrappedContentKey)
+    && !entitlement?.contentKeyEnvelope) {
     throw new Error('activation_code_requires_reissue_with_device_content_key');
   }
   // Do not gate paid access on completion of the whole-catalog background sync.
@@ -206,7 +207,8 @@ async function loadOfflinePremiumRecordOnce(contentId, {
   await storeEncryptedBundleRecord({
     contentId,
     revision: item.revision,
-    wrappedContentKey: entitlement.wrappedContentKey,
+    wrappedContentKey: entitlement.wrappedContentKey || null,
+    contentKeyEnvelope: entitlement.contentKeyEnvelope || null,
     iv: encrypted.iv,
     ciphertext: encrypted.ciphertext,
   });
