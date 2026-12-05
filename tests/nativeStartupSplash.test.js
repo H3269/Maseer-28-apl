@@ -7,7 +7,7 @@ test('native Android launch artwork centers the Shafa Center logo on the app bac
   const svg = createNativeSplashSvg('c2hhZmEtY2VudGVyLWxvZ28=');
   assert.match(svg, /width="432" height="432"/);
   assert.ok(svg.includes('data:image/png;base64,c2hhZmEtY2VudGVyLWxvZ28='));
-  assert.match(svg, /<image x="96" y="96" width="240" height="240"/);
+  assert.match(svg, /<image x="86" y="86" width="260" height="260"/);
   assert.match(svg, /#F8F7F0/);
   assert.match(svg, /#E9EEE6/);
   assert.match(svg, /#DFE8E0/);

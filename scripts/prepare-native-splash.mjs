@@ -27,7 +27,7 @@ export function createNativeSplashSvg(logoBase64) {
     <path d="M-30 52 C72 0 132 10 204 62 S346 126 466 24"/>
     <path d="M-36 414 C64 360 134 370 208 420 S350 486 472 386"/>
   </g>
-  <image x="96" y="96" width="240" height="240" preserveAspectRatio="xMidYMid meet" href="data:image/png;base64,${logoBase64}" xlink:href="data:image/png;base64,${logoBase64}"/>
+  <image x="86" y="86" width="260" height="260" preserveAspectRatio="xMidYMid meet" href="data:image/png;base64,${logoBase64}" xlink:href="data:image/png;base64,${logoBase64}"/>
 </svg>`;
 }
 
