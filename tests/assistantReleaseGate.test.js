@@ -186,7 +186,7 @@ test('Android repository keeps pull-request validation separate from all publica
   const journeyStore = await readFile(new URL('../src/features/journey/journeyStore.js', import.meta.url), 'utf8');
   assert.match(browserWorkflow, /pull_request:/);
   assert.doesNotMatch(browserWorkflow, /^\s+push:/m, 'pull-request validation must not also run on push and duplicate the same CI checks');
-  assert.doesNotMatch(androidWorkflow, /^\s+push:/m, 'APK validation must not also run on push and duplicate the same CI checks');
+  assert.doesNotMatch(androidWorkflow, /^\s+push:/m, 'APK validation is triggered by pull-request updates or explicit manual dispatch, without duplicate push runs');
   assert.match(androidWorkflow, /pull_request:/);
   assert.match(browserWorkflow, /run: npm test/);
   assert.match(browserWorkflow, /npm run build/);
