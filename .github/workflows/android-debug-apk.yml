@@ -141,15 +141,7 @@ jobs:
           </adaptive-icon>
           XML
           npx cap sync android
-          # The native Android handoff uses Shafa Center's Label.png, centered
-          test -s public/Label.png
-          # over the same soft radial palette and curved line motif as the app.
-          # The launcher icon and animated HTML Path 28 splash remain unchanged.
-          node scripts/prepare-native-splash.mjs /tmp/path28-native-splash.svg
-          npx --yes --package=sharp-cli@6.1.0 -- sharp --input /tmp/path28-native-splash.svg --output android/app/src/main/res/drawable-nodpi/path28_splash.png --format png
-          # Android 12+ renders this composition as its centered splash artwork.
-          npx --yes --package=sharp-cli@6.1.0 -- sharp --input /tmp/path28-native-splash.svg --output android/app/src/main/res/drawable-nodpi/path28_splash_icon.png --format png
-          # Keep the system splash background aligned with the in-app palette.
+          # Keep the Android-native handoff blank and transparent.
           python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
 
       - name: Configure stable Android test signing and version
