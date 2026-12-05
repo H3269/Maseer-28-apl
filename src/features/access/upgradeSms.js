@@ -1,5 +1,5 @@
 const GSM7_BASIC = new Set(Array.from("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"));
-const GSM7_EXTENSION = new Set(Array.from("^{}\\\\[~]|€"));
+const GSM7_EXTENSION = new Set(Array.from("^{}\\[~]|€"));
 
 export function countSmsSegments(text) {
   const value = String(text ?? '');
@@ -32,10 +32,10 @@ export function buildUpgradeSmsBody({
 } = {}) {
   if (!/^[a-f0-9]{64}$/i.test(String(installationId || ''))) return '';
   if (!/^[A-Za-z0-9_-]{44}$/.test(String(contentAgreementPublicKey || ''))) return '';
-  const amountDigits = asciiDigits(amount).replace(/\\D/g, '');
-  const dateDigits = asciiDigits(paidAt).replace(/\\D/g, '');
-  const cardDigits = asciiDigits(payerCardLast4).replace(/\\D/g, '');
-  if (!/^\\d{7}$/.test(amountDigits) || !/^\\d{12}$/.test(dateDigits) || !/^\\d{4}$/.test(cardDigits)) return '';
+  const amountDigits = asciiDigits(amount).replace(/\D/g, '');
+  const dateDigits = asciiDigits(paidAt).replace(/\D/g, '');
+  const cardDigits = asciiDigits(payerCardLast4).replace(/\D/g, '');
+  if (!/^\d{7}$/.test(amountDigits) || !/^\d{12}$/.test(dateDigits) || !/^\d{4}$/.test(cardDigits)) return '';
   const tracking = String(trackingCode).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
   const message = ['P28R1', installationId.toLowerCase(), contentAgreementPublicKey, amountDigits, dateDigits, cardDigits, tracking].join(':');
   if (countSmsSegments(message) > 2) throw new RangeError('upgrade_sms_exceeds_two_parts');
