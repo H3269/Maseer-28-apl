@@ -57,7 +57,6 @@ def configure_launch_theme(styles_path: Path, *, platform_api_31: bool) -> None:
         "windowSplashScreenBackground",
         "windowSplashScreenAnimatedIcon",
         "windowSplashScreenIconBackgroundColor",
-        "windowSplashScreenBrandingImage",
         "android:windowSplashScreenBackground",
         "android:windowSplashScreenAnimatedIcon",
         "android:windowSplashScreenIconBackgroundColor",
@@ -89,7 +88,6 @@ def configure_launch_theme(styles_path: Path, *, platform_api_31: bool) -> None:
         <item name="windowSplashScreenBackground">@android:color/transparent</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/path28_transparent_splash_icon</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="windowSplashScreenBrandingImage">@drawable/path28_transparent_splash_icon</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:background">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
