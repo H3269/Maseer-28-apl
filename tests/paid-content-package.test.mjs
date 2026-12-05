@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDecipheriv } from 'node:crypto';
+import { createDecipheriv, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { buildPaidContentPackage } from '../scripts/build-paid-content-package.mjs';
 
@@ -23,6 +23,7 @@ test('paid package contains encrypted full records for 34 topics and five books'
     contentKey,
   });
   assert.equal(built.manifest.records.length, 39);
+  assert.equal(built.manifest.contentKeyFingerprint, createHash('sha256').update(contentKey).digest('hex'));
   assert.equal(built.manifest.records.filter((item) => item.type === 'topic').length, 34);
   assert.equal(built.manifest.records.filter((item) => item.type === 'book').length, 5);
 
