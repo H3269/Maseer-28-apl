@@ -7,6 +7,7 @@ import {
   subscribeAccessState,
 } from './accessService.js';
 import { getInstallationIdentity } from './nativeOfflineVault.js';
+import { buildUpgradeSmsBody } from './upgradeSms.js';
 import { syncPremiumCatalogOffline } from '../content/contentApi.js';
 import { normalizeActivationCodeInput } from './activationCode.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
@@ -104,15 +105,14 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     getInstallationIdentity().then((identity) => setDeviceAgreementPublicKey(identity.contentAgreementPublicKey || '')).catch(() => setDeviceAgreementPublicKey(''));
   }, [isAndroidNative]);
 
-  const smsBody = useMemo(() => [
-    'P28R1',
-    access.installationId || '',
-    deviceAgreementPublicKey || '',
-    asciiDigits(UPGRADE_PRICE),
-    asciiDigits(paidAt).replace(/\D/g, ''),
-    asciiDigits(payerCardLast4),
-    trackingCode.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24),
-  ].join(':'), [access.installationId, deviceAgreementPublicKey, paidAt, payerCardLast4, trackingCode]);
+  const smsBody = useMemo(() => buildUpgradeSmsBody({
+    installationId: access.installationId,
+    contentAgreementPublicKey: deviceAgreementPublicKey,
+    amount: UPGRADE_PRICE,
+    paidAt,
+    payerCardLast4,
+    trackingCode,
+  }), [access.installationId, deviceAgreementPublicKey, paidAt, payerCardLast4, trackingCode]);
 
   const smsHref = `sms:${SUPPORT_PHONE}?body=${encodeURIComponent(smsBody)}`;
   const paymentDetailsReady = Boolean(access.installationId && (!isAndroidNative || deviceAgreementPublicKey) && validPaymentDateTime(paidAt) && /^\d{4}$/.test(asciiDigits(payerCardLast4)));
