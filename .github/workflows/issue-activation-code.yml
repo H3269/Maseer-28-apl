@@ -3,18 +3,15 @@ name: Issue Manual Android Activation Code
 on:
   workflow_dispatch:
     inputs:
-      target_id:
-        description: "Installation ID (64 hexadecimal characters)"
+      upgrade_sms:
+        description: "Paste the complete P28R2 SMS received from the user"
         required: true
         type: string
-      content_agreement_public_key:
-        description: "New compact device key (Base64URL compressed P-256 point, from the upgrade SMS)"
-        required: false
-        type: string
-      content_public_key:
-        description: "Legacy device key (Base64URL RSA-2048 SPKI; use only for older app builds)"
-        required: false
-        type: string
+      payment_confirmed:
+        description: "Confirm that support has independently verified the payment"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,71 +34,44 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate operator inputs
-        id: validate
+      - name: Parse SMS and validate payment details
+        id: parse
         env:
-          TARGET_ID: ${{ inputs.target_id }}
-          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
-          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ inputs.content_agreement_public_key }}
+          UPGRADE_SMS: ${{ inputs.upgrade_sms }}
+          PAYMENT_CONFIRMED: ${{ inputs.payment_confirmed }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import { createECDH, createPublicKey } from 'node:crypto';
           import { appendFileSync } from 'node:fs';
+          import { parseUpgradeSms } from './scripts/parse-upgrade-sms.mjs';
 
-          const targetId = String(process.env.TARGET_ID || '').trim();
-          const encodedKey = String(process.env.CONTENT_PUBLIC_KEY || '').trim();
-          const agreementKey = String(process.env.CONTENT_AGREEMENT_PUBLIC_KEY || '').trim();
-
-          if (!/^[a-fA-F0-9]{64}$/.test(targetId)) {
-            throw new Error('installation_id_must_be_exactly_64_hexadecimal_characters');
-          }
-          if (Boolean(encodedKey) === Boolean(agreementKey)) {
-            throw new Error('provide_exactly_one_device_public_key_format');
-          }
-          if (agreementKey) {
-            if (!/^[A-Za-z0-9_-]{44}$/.test(agreementKey)) {
-              throw new Error('device_agreement_key_must_be_base64url_compressed_p256');
-            }
-            const raw = Buffer.from(agreementKey, 'base64url');
-            if (raw.length !== 33 || ![2, 3].includes(raw[0])) {
-              throw new Error('device_agreement_key_has_invalid_compressed_point');
-            }
-            try {
-              const probe = createECDH('prime256v1');
-              probe.setPublicKey(raw);
-            } catch {
-              throw new Error('device_agreement_key_is_not_a_valid_p256_point');
-            }
-          } else {
-            if (!/^[A-Za-z0-9_-]{350,450}$/.test(encodedKey)) {
-              throw new Error('device_public_key_must_be_base64url_encoded_spki');
-            }
-            let devicePublicKey;
-            try {
-              devicePublicKey = createPublicKey({
-                key: Buffer.from(encodedKey, 'base64url'),
-                format: 'der',
-                type: 'spki',
-              });
-            } catch {
-              throw new Error('device_public_key_is_not_valid_base64url_spki');
-            }
-            if (devicePublicKey.asymmetricKeyType !== 'rsa' ||
-                devicePublicKey.asymmetricKeyDetails?.modulusLength !== 2048) {
-              throw new Error('device_public_key_must_be_rsa_2048');
-            }
+          const newline = String.fromCharCode(10);
+          const raw = String(process.env.UPGRADE_SMS || '');
+          process.stdout.write('::add-mask::' + raw.replaceAll(newline, '').replaceAll(String.fromCharCode(13), '') + newline);
+          if (String(process.env.PAYMENT_CONFIRMED).toLowerCase() !== 'true') {
+            throw new Error('support_must_confirm_payment_before_issuing_code');
           }
 
-          appendFileSync(process.env.GITHUB_OUTPUT, 'valid=true\n');
+          const parsed = parseUpgradeSms(raw);
+          for (const value of Object.values(parsed)) {
+            if (value) process.stdout.write('::add-mask::' + value + newline);
+          }
+          const output = [
+            'target_id=' + parsed.compactInstallationId,
+            'content_agreement_public_key=' + parsed.contentAgreementPublicKey,
+            'payment_amount=' + parsed.amount,
+            'payment_datetime=' + parsed.paidAt,
+            'card_last4=' + parsed.cardLast4,
+            'tracking_code=' + parsed.trackingCode,
+          ].join(newline) + newline;
+          appendFileSync(process.env.GITHUB_OUTPUT, output);
           NODE
 
       - name: Generate installation-bound permanent activation code
-        if: steps.validate.outputs.valid == 'true'
+        if: steps.parse.outcome == 'success'
         env:
-          TARGET_ID: ${{ inputs.target_id }}
-          CONTENT_PUBLIC_KEY: ${{ inputs.content_public_key }}
-          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ inputs.content_agreement_public_key }}
+          TARGET_ID: ${{ steps.parse.outputs.target_id }}
+          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ steps.parse.outputs.content_agreement_public_key }}
         run: |
           set -euo pipefail
           if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ] || [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
@@ -114,7 +84,7 @@ jobs:
           import { createPrivateKey, createPublicKey } from 'node:crypto';
 
           const raw = String(process.env.ACTIVATION_PRIVATE_KEY_PEM || '').trim();
-          const pem = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/^["']|["']$/g, '');
+          const pem = raw.replace(/\\\\r\\\\n/g, '\\n').replace(/\\\\n/g, '\\n').replace(/^[\"']|[\"']$/g, '');
           let privateKey;
           try {
             privateKey = createPrivateKey(pem);
@@ -140,50 +110,41 @@ jobs:
           chmod 600 "$RUNNER_TEMP/activation-private.pem"
           trap 'rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"' EXIT
 
-          if [ -n "${CONTENT_AGREEMENT_PUBLIC_KEY:-}" ]; then
-            device_key_arg="--content-agreement-public-key=$CONTENT_AGREEMENT_PUBLIC_KEY"
-          else
-            device_key_arg="--content-public-key=$CONTENT_PUBLIC_KEY"
-          fi
-          node scripts/issue-activation-code.mjs \
-            --private-key="$RUNNER_TEMP/activation-private.pem" \
-            --target-id="$TARGET_ID" \
-            "$device_key_arg" \
-            > "$RUNNER_TEMP/activation-code.txt"
+          node scripts/issue-activation-code.mjs --private-key="$RUNNER_TEMP/activation-private.pem" --target-id="$TARGET_ID" "--content-agreement-public-key=$CONTENT_AGREEMENT_PUBLIC_KEY" > "$RUNNER_TEMP/activation-code.txt"
 
           ACTIVATION_CODE="$(cat "$RUNNER_TEMP/activation-code.txt")"
           if [ -z "$ACTIVATION_CODE" ]; then
             echo "Activation-code generator returned an empty result."
             exit 1
           fi
-          if [ -n "${CONTENT_AGREEMENT_PUBLIC_KEY:-}" ] && [ "${#ACTIVATION_CODE}" -gt 306 ]; then
+          if [ "${#ACTIVATION_CODE}" -gt 306 ]; then
             echo "Compact activation code exceeds the two-part GSM-7 limit."
             exit 1
           fi
           echo "::add-mask::$ACTIVATION_CODE"
 
           mkdir -p delivery
+          cat > delivery/README.txt <<'EOF'
+          This activation code is permanently bound to the installation ID submitted in the P28R2 SMS.
+          The code contains the wrapped offline content key for the device public key in that SMS.
+          Send the code manually only to the same user after independently confirming payment.
+          EOF
           cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
-          printf '%s\n' \
-            'This activation code is permanently bound to the installation ID submitted in the workflow form.' \
-            'The code contains the wrapped offline content key for the submitted device public key.' \
-            'New app builds use compact p28a4 P-256 envelopes; legacy RSA submissions keep p28a3 compatibility.' \
-            'Send the code manually only to the same user after independently confirming payment.' \
-            > delivery/README.txt
 
           {
             echo "## Activation code generated"
             echo ""
-            echo "- Installation ID: validated (not repeated here)"
-            echo "- Device public key: validated in the submitted compact P-256 or legacy RSA format"
+            echo "- SMS format: P28R2 (parsed and validated)"
+            echo "- Payment: manually confirmed by support"
+            echo "- Device public key: valid compressed P-256 point"
             echo "- Access expiry: none (permanent)"
-            echo "- Delivery: download the one-day artifact and send the code manually after payment confirmation"
+            echo "- Delivery: download the short-lived artifact and send the code manually"
             echo ""
             echo "The activation code is intentionally not printed in workflow logs or this summary."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload short-lived activation code artifact
-        if: steps.validate.outputs.valid == 'true'
+        if: steps.parse.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: path28-activation-code-${{ github.run_id }}
