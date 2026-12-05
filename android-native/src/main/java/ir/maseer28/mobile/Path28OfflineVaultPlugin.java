@@ -265,16 +265,19 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 JSONObject stored = new JSONObject(readSmallFile(target));
                 byte[] publicKey = Base64.decode(
                         stored.getString("publicKey"), Base64.URL_SAFE | Base64.NO_WRAP);
-                byte[] iv = Base64.decode(stored.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
                 byte[] encryptedPrivate = Base64.decode(
                         stored.getString("privateKey"), Base64.URL_SAFE | Base64.NO_WRAP);
                 int schema = stored.getInt("schema");
-                if (publicKey.length == 33 && (
-                        (schema == 1 && iv.length == GCM_IV_BYTES
-                                && encryptedPrivate.length > GCM_TAG_BITS / 8)
-                        || (schema == 2 && "rsa-oaep-sha256-mgf1-sha1".equals(
-                                stored.optString("storageMode"))
-                                && encryptedPrivate.length == 256))) {
+                boolean validLegacyRecord = false;
+                if (schema == 1) {
+                    byte[] iv = Base64.decode(stored.getString("iv"), Base64.URL_SAFE | Base64.NO_WRAP);
+                    validLegacyRecord = iv.length == GCM_IV_BYTES
+                            && encryptedPrivate.length > GCM_TAG_BITS / 8;
+                }
+                boolean validRsaRecord = schema == 2
+                        && "rsa-oaep-sha256-mgf1-sha1".equals(stored.optString("storageMode"))
+                        && encryptedPrivate.length == 256;
+                if (publicKey.length == 33 && (validLegacyRecord || validRsaRecord)) {
                     return stored;
                 }
             } catch (Exception corruptRecord) {
