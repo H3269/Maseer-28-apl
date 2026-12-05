@@ -221,9 +221,13 @@
   min-width: 0;
   overflow-x: clip;
 }
-.accessUpgradeCard,
 .accessUpgradeCard * {
   box-sizing: border-box;
+}
+.accessUpgradeCard > *,
+.accessUpgradeCard .accessStatus,
+.accessUpgradeCard .accessInstallation,
+.accessUpgradeCard .accessUpgradeStepPanel {
   min-width: 0;
 }
 .accessUpgradeCard .accessStatus {
