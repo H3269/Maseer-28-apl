@@ -258,6 +258,21 @@ async function loadOfflinePremiumRecordOnce(contentId, {
   return { ...payload, contentRevision: item.revision, offlineCacheStatus: 'stored' };
 }
 
+export function fetchFreeTopicPreviewContent(topicKey, { fetchImpl = globalThis.fetch } = {}) {
+  if (typeof topicKey !== 'string' || !topicKey.trim()) {
+    return Promise.reject(new TypeError('topic_key_required'));
+  }
+  return loadFreeTopicPreview(topicKey.trim(), fetchImpl);
+}
+
+export function fetchFreeBookPreviewContent(bookId, { fetchImpl = globalThis.fetch } = {}) {
+  const id = Number(bookId);
+  if (!Number.isInteger(id) || id < 1 || id > 5) {
+    return Promise.reject(new TypeError('invalid_book_id'));
+  }
+  return loadFreeBookPreview(id, fetchImpl);
+}
+
 async function loadFreeTopicPreview(topicKey, fetchImpl = globalThis.fetch) {
   const repository = createRuntimeContentRepository({ baseUrl: '/', fetchImpl });
   const category = await repository.loadTopicContent(topicKey);
