@@ -52,27 +52,18 @@
   min-width: 0;
   margin: 0;
 }
+/* Match the assistant dialog close control: same 40px circular hit area.
+   Colors, border, radius, shadow and icon color inherit from .app button.iconButton. */
 .accessUpgradeClose {
-  flex: 0 0 38px;
-  width: 38px;
-  min-width: 38px;
-  height: 38px;
-  min-height: 38px;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
-  color: #245A9A !important;
-  border: 1px solid #BFDDE5 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 3px 10px rgba(36,90,154,.08) !important;
-}
-.accessUpgradeClose svg,
-.accessUpgradeClose svg * {
-  color: #245A9A !important;
-  stroke: #245A9A !important;
-  stroke-width: 2;
 }
 .accessUpgradeCard .buttonIcon { flex: 0 0 auto; }
 .accessUpgradeStepPanel {
@@ -191,8 +182,4 @@
   }
 }
 
-/* The upgrade close control uses the same visibly turquoise surface as the
-   guide dialog close control; keep its geometry and lapis X unchanged. */
-.accessUpgradeClose {
-  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
-}
+
