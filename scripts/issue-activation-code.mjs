@@ -11,13 +11,25 @@ function readArg(name) {
 }
 
 const privateKeyPath = readArg('private-key');
-const targetId = readArg('target-id');
+const rawTargetId = readArg('target-id');
+function expandSmsInstallationId(value) {
+  if (/^[a-f0-9]{64}$/i.test(value)) return value.toLowerCase(); // legacy full form
+  if (!/^[A-Za-z0-9_-]{43}$/.test(value)) {
+    throw new TypeError('target_id_must_be_64_hex_or_43_char_base64url');
+  }
+  const bytes = Buffer.from(value, 'base64url');
+  if (bytes.length !== 32 || bytes.toString('base64url') !== value) {
+    throw new TypeError('invalid_compact_installation_id');
+  }
+  return bytes.toString('hex');
+}
+const targetId = rawTargetId ? expandSmsInstallationId(rawTargetId) : '';
 const expiresAt = readArg('expires-at') || null;
 const contentPublicKey = readArg('content-public-key');
 const contentAgreementPublicKey = readArg('content-agreement-public-key');
 const contentKeyEncoded = process.env.PAID_CONTENT_ENCRYPTION_KEY || '';
 if (!privateKeyPath || !targetId || (!contentPublicKey && !contentAgreementPublicKey) || (contentPublicKey && contentAgreementPublicKey) || !contentKeyEncoded) {
-  console.error('Usage: PAID_CONTENT_ENCRYPTION_KEY=<base64url-32-byte-key> node scripts/issue-activation-code.mjs --private-key=/secure/path/private.pem --target-id=INSTALLATION_ID (--content-agreement-public-key=BASE64URL_COMPRESSED_P256 | --content-public-key=BASE64URL_RSA_SPKI) [--expires-at=ISO_DATE]');
+  console.error('Usage: PAID_CONTENT_ENCRYPTION_KEY=<base64url-32-byte-key> node scripts/issue-activation-code.mjs --private-key=/secure/path/private.pem --target-id=INSTALLATION_ID_OR_SMS_COMPACT_ID (--content-agreement-public-key=BASE64URL_COMPRESSED_P256 | --content-public-key=BASE64URL_RSA_SPKI) [--expires-at=ISO_DATE]');
   process.exit(2);
 }
 
