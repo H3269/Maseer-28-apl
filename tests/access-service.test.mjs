@@ -128,6 +128,7 @@ test('Android accepts a signed activation code containing the wrapped offline co
             installationId: 'a'.repeat(64),
             publicKey: 'device-signing-key',
             contentPublicKey: 'device-content-key',
+            contentAgreementPublicKey: 'A'.repeat(44),
             secureHardware: true,
           };
         },
