@@ -179,4 +179,4 @@ jobs:
           name: maseer-28-android-debug-apk
           path: delivery/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
