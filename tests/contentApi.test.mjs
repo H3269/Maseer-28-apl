@@ -371,7 +371,7 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
     const result = await syncPremiumCatalogOffline({
       fetchImpl: async (url) => {
         if (String(url).endsWith('/manifest.json')) {
-          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', records }) };
+          return { ok: true, json: async () => ({ schema: 1, productId: 'maseer28', contentKeyFingerprint: '0'.repeat(64), records }) };
         }
         const item = records.find((record) => String(url).endsWith('/' + record.file));
         assert.ok(item, 'only manifest-listed encrypted records may be fetched');
