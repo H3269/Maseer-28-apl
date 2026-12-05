@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
 
-test('Android native splash uses a valid transparent drawable, never the launcher fallback icon', async () => {
+test('Android native splash explicitly overrides AndroidX fallback on every supported API path', async () => {
   const workflow = await fs.promises.readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
   const nativeScript = await fs.promises.readFile(new URL('../scripts/neutralize-android-system-splash.py', import.meta.url), 'utf8');
   assert.match(workflow, /ic_launcher_art\.png/);
@@ -19,6 +19,9 @@ test('Android native splash uses a valid transparent drawable, never the launche
   assert.match(nativeScript, /windowSplashScreenBrandingImage/);
   assert.match(nativeScript, /Theme\.SplashScreen/);
   assert.match(nativeScript, /postSplashScreenTheme/);
+  assert.match(nativeScript, /sym_def_app_icon/);
+  assert.match(nativeScript, /platform_api_31=False/);
+  assert.match(nativeScript, /platform_api_31=True/);
   assert.doesNotMatch(nativeScript, /windowSplashScreenAnimatedIcon[^\n]*@null/);
   assert.match(nativeScript, /@android:color\/transparent/);
   assert.match(nativeScript, /path28_splash\*\.png/);
@@ -26,7 +29,7 @@ test('Android native splash uses a valid transparent drawable, never the launche
   assert.match(nativeScript, /asset\.write_bytes\(transparent_png\(\)\)/);
 });
 
-test('the generated Android splash bitmap and system icon drawable are fully transparent', () => {
+test('generated Android 11 and older and Android 12+ themes use a transparent icon and background', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'path28-native-splash-'));
   const resources = path.join(root, 'res');
   try {
@@ -35,6 +38,14 @@ test('the generated Android splash bitmap and system icon drawable are fully tra
     fs.mkdirSync(path.join(resources, 'values'), { recursive: true });
     fs.writeFileSync(path.join(resources, 'drawable', 'splash.png'), 'old splash artwork');
     fs.writeFileSync(path.join(resources, 'drawable', 'ic_launcher_art.png'), 'launcher artwork');
+    fs.writeFileSync(path.join(resources, 'values', 'styles.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenAnimatedIcon">@android:drawable/sym_def_app_icon</item>
+    <item name="android:background">@drawable/splash</item>
+    <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+  </style>
+</resources>`);
     fs.writeFileSync(path.join(resources, 'values-v31', 'styles.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <resources>
   <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
@@ -71,6 +82,17 @@ test('the generated Android splash bitmap and system icon drawable are fully tra
     }
     assert.deepEqual({ width, height, bitDepth, colorType }, { width: 1, height: 1, bitDepth: 8, colorType: 6 });
     assert.deepEqual([...inflateSync(Buffer.concat(imageData))], [0, 0, 0, 0, 0]);
+
+    const baseStyles = fs.readFileSync(path.join(resources, 'values', 'styles.xml'), 'utf8');
+    assert.match(baseStyles, /parent="Theme\.SplashScreen"/);
+    assert.match(baseStyles, /name="windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
+    assert.match(baseStyles, /name="windowSplashScreenBackground">@android:color\/transparent/);
+    assert.match(baseStyles, /name="windowSplashScreenIconBackgroundColor">@android:color\/transparent/);
+    assert.match(baseStyles, /name="android:windowBackground">@android:color\/transparent/);
+    assert.match(baseStyles, /name="android:background">@android:color\/transparent/);
+    assert.match(baseStyles, /postSplashScreenTheme">@style\/AppTheme\.NoActionBar/);
+    assert.doesNotMatch(baseStyles, /sym_def_app_icon|@mipmap\/ic_launcher/);
+
     const styles = fs.readFileSync(path.join(resources, 'values-v31', 'styles.xml'), 'utf8');
     assert.match(styles, /parent="Theme\.SplashScreen"/);
     assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/path28_transparent_splash_icon/);
