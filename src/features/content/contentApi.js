@@ -554,7 +554,15 @@ export function syncPremiumCatalogOffline(options = {}) {
       try {
         await loadOfflinePremiumRecord(item.contentId, { fetchImpl, manifest, allowDuringSync: true });
       } catch (error) {
-        failures.push({ label: item.name || item.title || item.contentId, reason: error?.code || error?.message || 'sync_failed' });
+        const errorMessage = String(error?.message || '').trim();
+        const errorCode = String(error?.code || '').trim();
+        const diagnostic = errorMessage && errorCode && errorMessage !== errorCode
+          ? errorMessage + ' [code: ' + errorCode + ']'
+          : errorMessage || errorCode || 'sync_failed';
+        failures.push({
+          label: item.name || item.title || item.contentId,
+          reason: diagnostic.slice(0, 360),
+        });
       } finally {
         completed += 1;
         notifyProgress({
