@@ -2,6 +2,22 @@ name: Android Debug APK (No Deployment)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [android-foundation]
+    paths:
+      - '.github/workflows/android-debug-apk.yml'
+      - 'tests/**'
+      - 'android-native/**'
+      - 'capacitor.config.json'
+      - 'index.html'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'server/content-api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'support/generate-keys.request'
+      - 'vite.config.*'
   pull_request:
     branches: [main]
     paths:
