@@ -58,6 +58,10 @@ def configure_launch_theme(styles_path: Path, *, platform_api_31: bool) -> None:
         "windowSplashScreenAnimatedIcon",
         "windowSplashScreenIconBackgroundColor",
         "windowSplashScreenBrandingImage",
+        "android:windowSplashScreenBackground",
+        "android:windowSplashScreenAnimatedIcon",
+        "android:windowSplashScreenIconBackgroundColor",
+        "android:windowSplashScreenBrandingImage",
         "postSplashScreenTheme",
     )
     for attr in attrs:
