@@ -13,7 +13,10 @@ test('Android native splash handoff is blank and transparent while launcher iden
   assert.match(nativeScript, /@null/);
   assert.match(nativeScript, /@android:color\/transparent/);
   assert.match(nativeScript, /path28_splash\*\.png/);
-  assert.match(nativeScript, /splash\.png/);
+  assert.match(nativeScript, /def transparent_png/);
+  assert.match(nativeScript, /TRANSPARENT_SPLASH_PNG = transparent_png\(\)/);
+  assert.match(nativeScript, /asset\.write_bytes\(TRANSPARENT_SPLASH_PNG\)/);
+  assert.match(nativeScript, /@drawable\/splash/);
 });
 
 test('the redundant HTML preboot splash is removed while the React loading screen remains', () => {
