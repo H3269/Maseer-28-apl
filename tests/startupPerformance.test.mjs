@@ -55,13 +55,10 @@ test('the selected topic loads independently and the day screen waits for its ve
   assert.match(app, /onLoadTopic=\{loadTopicForScreen\}/);
 });
 
-test('the initial HTML provides a branded preboot splash before React mounts its animated splash', () => {
+test('the redundant HTML preboot splash is absent before React mounts its retained animated splash', () => {
   assert.ok(html.includes('<div id="root"></div>'));
-  assert.ok(html.includes('<div id="path28-preboot-splash"'));
-  assert.match(html, /path28PrebootLogoBloom/);
-  assert.match(html, /path28PrebootProgress/);
-  assert.match(html, /PATH28_SPLASH_DURATION_MS__/);
-  assert.ok(html.includes('assets/splash-logo.webp'));
+  assert.doesNotMatch(html, /path28-preboot-splash|path28PrebootLogoBloom|path28PrebootProgress|PATH28_SPLASH_DURATION_MS__/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
   assert.match(app, /className="app appLoading"/);
   assert.ok(app.includes('assets/splash-logo.webp'));
 });
@@ -81,9 +78,10 @@ test('startup waits for both actual content readiness and the completed radial r
   assert.match(css, /animation: loadingProgressFill var\(--path28-splash-duration, 950ms\) linear both/);
 });
 
-test('the splash thumbnail is generated from the original artwork with a strict byte budget', () => {
+test('the React loading-screen thumbnail is generated from the original artwork with a strict byte budget', () => {
   assert.match(pkg.scripts.prebuild, /prepare-splash-logo\.mjs/);
-  assert.match(html, /assets\/splash-logo\.webp/);
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
+  assert.match(app, /assets\/splash-logo\.webp/);
   const generator = readFile(new URL('../scripts/prepare-splash-logo.mjs', import.meta.url), 'utf8');
   return generator.then((source) => {
     assert.match(source, /scripts\/assets\/Logo m24\.webp/);
@@ -198,15 +196,14 @@ test('all five library covers load eagerly at high priority on library entry', (
   assert.match(libraryPage, /books\.map\(\(book\)/);
 });
 
-test('preboot and React splash use the same logo asset with a controlled handoff', () => {
-  assert.equal(html.split('<img').length - 1, 1);
+test('the removed HTML splash does not duplicate the retained React logo asset', () => {
+  assert.equal(html.split('<img').length - 1, 0);
   assert.equal(app.split('assets/splash-logo.webp').length - 1, 1);
-  assert.ok(html.includes('assets/splash-logo.webp'));
-  assert.ok(html.includes("document.getElementById('path28-preboot-splash')?.remove()"));
+  assert.doesNotMatch(html, /path28-preboot-splash|assets\/splash-logo\.webp/);
   assert.ok(app.includes('onError={(event) => {'));
 });
-test('the initial splash preloads the generated lightweight WebP logo', async () => {
-  assert.match(html, /assets\/splash-logo\.webp/);
+test('the retained React splash uses the generated lightweight WebP logo', async () => {
+  assert.doesNotMatch(html, /assets\/splash-logo\.webp/);
   assert.match(app, /assets\/splash-logo\.webp/);
   const generator = await readFile(new URL('../scripts/prepare-splash-logo.mjs', import.meta.url), 'utf8');
   assert.match(generator, /scripts\/assets\/Logo m24\.webp/);
