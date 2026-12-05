@@ -186,3 +186,26 @@
 }
 
 
+
+
+/* Use the guide assistant's close button as the source of truth. */
+.app .accessUpgradeHeader .accessUpgradeClose {
+  flex: 0 0 38px !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: linear-gradient(145deg,#40E0D0 0%,#E4F8F6 100%) !important;
+  color: #245A9A !important;
+  border: 1px solid #BFDDE5 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 3px 10px rgba(36,90,154,.08) !important;
+}
+.app .accessUpgradeHeader .accessUpgradeClose svg,
+.app .accessUpgradeHeader .accessUpgradeClose svg * {
+  color: #245A9A !important;
+  stroke: #245A9A !important;
+}
