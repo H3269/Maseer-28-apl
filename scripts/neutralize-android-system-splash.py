@@ -2,18 +2,35 @@
 """Make the Android-native launch handoff completely blank and transparent."""
 from pathlib import Path
 import re
+import struct
 import sys
+import zlib
 
 resource_root = Path(sys.argv[1] if len(sys.argv) > 1 else "android/app/src/main/res")
 if not resource_root.is_dir():
     raise SystemExit(f"Android resources not found: {resource_root}")
 
-# Remove separately generated splash-only artwork, but leave the app launcher
-# icons untouched. Android 12+ must receive a valid transparent Drawable here:
-# a missing/null splash icon can make the platform fall back to the app icon.
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    payload = kind + data
+    return struct.pack(">I", len(data)) + payload + struct.pack(">I", zlib.crc32(payload) & 0xFFFFFFFF)
+
+
+def transparent_png() -> bytes:
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", header)
+        + png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+        + png_chunk(b"IEND", b"")
+    )
+
+
 for asset in resource_root.rglob("path28_splash*.png"):
     asset.unlink()
 
+# A real, valid Drawable is essential. A missing/null icon can cause Android
+# 12+ to substitute the application's launcher icon in the system splash.
 transparent_icon = resource_root / "drawable" / "path28_transparent_splash_icon.xml"
 transparent_icon.parent.mkdir(parents=True, exist_ok=True)
 transparent_icon.write_text("""<?xml version="1.0" encoding="utf-8"?>
@@ -23,9 +40,9 @@ transparent_icon.write_text("""<?xml version="1.0" encoding="utf-8"?>
 </shape>
 """, encoding="utf-8")
 
-# Retain the generated Capacitor theme structure and parent. Replacing the
-# whole styles-v31.xml can discard Theme.SplashScreen inheritance and cause
-# Android to display its default application icon during the launch handoff.
+# Patch the generated Capacitor theme instead of replacing it: preserve its
+# parent and all unrelated items so the AndroidX/platform splash theme remains
+# active and doesn't fall back to the app launcher icon.
 v31_styles = resource_root / "values-v31" / "styles.xml"
 v31_styles.parent.mkdir(parents=True, exist_ok=True)
 if v31_styles.exists():
@@ -33,22 +50,21 @@ if v31_styles.exists():
 else:
     styles = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
 
-style_pattern = re.compile(
-    r'(<style\\b(?=[^>]*\\bname="AppTheme\\.NoActionBarLaunch")[^>]*>)([\\s\\S]*?)(</style>)'
+pattern = re.compile(
+    r'(<style\b(?=[^>]*\bname="AppTheme\.NoActionBarLaunch")[^>]*>)([\s\S]*?)(</style>)'
 )
-match = style_pattern.search(styles)
+match = pattern.search(styles)
 if match:
     opening, body, closing = match.groups()
+    if not re.search(r'\bparent\s*=', opening):
+        opening = opening[:-1] + ' parent="Theme.SplashScreen">'
 else:
     opening = '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">'
     body = ""
     closing = "</style>"
-    if "</resources>" not in styles:
-        styles = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
-    styles = styles.replace("</resources>", opening + "\\n" + body + closing + "\\n</resources>")
+    styles = styles.replace("</resources>", opening + "\n" + body + closing + "\n</resources>")
 
-# Replace only the launch-splash properties, leaving the inherited launch
-# theme and unrelated generated style attributes intact.
+# Strip both Android-prefixed and AndroidX-style versions of these properties.
 for attr in (
     "windowSplashScreenBackground",
     "windowSplashScreenAnimatedIcon",
@@ -58,7 +74,7 @@ for attr in (
     "postSplashScreenTheme",
 ):
     body = re.sub(
-        rf'\\s*<item name="{attr}">[\\s\\S]*?</item>',
+        rf'\s*<item\s+name="(?:android:)?{re.escape(attr)}">[\s\S]*?</item>',
         "",
         body,
     )
@@ -71,7 +87,12 @@ body += """
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
 """
-styles = styles[:match.start()] + opening + body + closing + styles[match.end():] if match else styles
+if match:
+    styles = styles[:match.start()] + opening + body + closing + styles[match.end():]
+else:
+    # The style was appended above; replace the empty body with the configured one.
+    styles = styles.replace(opening + "\n" + closing, opening + body + closing)
+
 v31_styles.write_text(styles, encoding="utf-8")
 
 # Pre-Android 12 Capacitor splash themes use this color resource.
@@ -79,21 +100,14 @@ colors = resource_root / "values" / "colors.xml"
 if colors.exists():
     source = colors.read_text(encoding="utf-8")
     source, count = re.subn(
-        r'(<color\\s+name="splashscreen_background"\\s*>)[^<]*(</color>)',
-        r'\\g<1>#00000000\\g<2>', source
+        r'(<color\s+name="splashscreen_background"\s*>)[^<]*(</color>)',
+        r'\g<1>#00000000\g<2>', source
     )
     if count:
         colors.write_text(source, encoding="utf-8")
 
-# Ensure any bitmap splash reference remains visually empty on older Android.
+# Keep Capacitor's referenced bitmap resource present but completely invisible.
 for asset in resource_root.rglob("splash.png"):
-    # A fully transparent PNG is retained for resource references used by
-    # generated pre-Android-12 themes; launcher mipmaps are not touched.
-    asset.write_bytes(
-        bytes.fromhex(
-            "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-            "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
-        )
-    )
+    asset.write_bytes(transparent_png())
 
-print("Configured a transparent Android-native splash drawable while preserving the generated launch theme.")
+print("Configured a valid transparent Android-native splash Drawable and preserved the generated theme.")
