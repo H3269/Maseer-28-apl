@@ -658,6 +658,9 @@ public final class Path28OfflineVaultPlugin extends Plugin {
     @PluginMethod
     public void validateContentKeyEnvelope(PluginCall call) {
         byte[] rawContentKey = null;
+        byte[] probeCiphertext = null;
+        byte[] probePlaintext = null;
+        String stage = "read_envelope";
         try {
             JSObject envelope = call.getObject("contentKeyEnvelope");
             String expectedFingerprint = call.getString("expectedContentKeyFingerprint");
@@ -666,28 +669,63 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 call.reject("invalid_content_key_preflight_request");
                 return;
             }
+
+            stage = "unwrap_device_content_key";
             rawContentKey = decryptCompactContentKey(envelope);
+
+            stage = "verify_package_key_fingerprint";
             byte[] actual = MessageDigest.getInstance("SHA-256").digest(rawContentKey);
             StringBuilder hex = new StringBuilder(actual.length * 2);
             for (byte value : actual) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
             byte[] expected = expectedFingerprint.getBytes(StandardCharsets.US_ASCII);
             byte[] actualHex = hex.toString().getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(expected, actualHex)) {
-                call.reject("paid_content_key_mismatch");
-                return;
+                throw new IllegalStateException("paid_content_key_mismatch");
             }
+
+            // Test the device-local AES vault key before attempting all 39 imports.
+            // This isolates Keystore/provider failures from bundle/key-envelope failures.
+            stage = "initialize_device_vault_key";
+            SecretKey localKey = contentKey();
+            byte[] probeIv = new byte[GCM_IV_BYTES];
+            new java.security.SecureRandom().nextBytes(probeIv);
+            byte[] probe = "path28-offline-vault-preflight-v1".getBytes(StandardCharsets.UTF_8);
+            Cipher encrypt = Cipher.getInstance("AES/GCM/NoPadding");
+            encrypt.init(Cipher.ENCRYPT_MODE, localKey, new GCMParameterSpec(GCM_TAG_BITS, probeIv));
+            encrypt.updateAAD("path28-vault-preflight-v1".getBytes(StandardCharsets.UTF_8));
+            probeCiphertext = encrypt.doFinal(probe);
+
+            stage = "verify_device_vault_roundtrip";
+            Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding");
+            decrypt.init(Cipher.DECRYPT_MODE, localKey, new GCMParameterSpec(GCM_TAG_BITS, probeIv));
+            decrypt.updateAAD("path28-vault-preflight-v1".getBytes(StandardCharsets.UTF_8));
+            probePlaintext = decrypt.doFinal(probeCiphertext);
+            if (!MessageDigest.isEqual(probe, probePlaintext)) {
+                throw new IllegalStateException("device_vault_roundtrip_mismatch");
+            }
+
             JSObject result = new JSObject();
             result.put("valid", true);
+            result.put("deviceVaultReady", true);
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("offline_content_key_preflight_failed", error);
+            String detail = "offline_content_key_preflight_failed:" + stage + ":"
+                    + safeFailureDetails(error);
+            android.util.Log.e("Path28OfflineVault", detail, error);
+            call.reject(detail, error);
         } finally {
             if (rawContentKey != null) java.util.Arrays.fill(rawContentKey, (byte) 0);
+            if (probeCiphertext != null) java.util.Arrays.fill(probeCiphertext, (byte) 0);
+            if (probePlaintext != null) java.util.Arrays.fill(probePlaintext, (byte) 0);
         }
     }
 
     @PluginMethod
     public void decryptAndStoreEncryptedRecord(PluginCall call) {
+        byte[] rawContentKey = null;
+        byte[] plaintextBytes = null;
+        byte[] localEncrypted = null;
+        String stage = "validate_record_input";
         try {
             String contentId = call.getString("contentId");
             String revision = call.getString("revision");
@@ -700,34 +738,28 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                     || ivText == null || ivText.length() != 16
                     || ciphertextText == null
                     || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)) {
-                call.reject("invalid_encrypted_bundle_record");
-                return;
+                throw new IllegalArgumentException("invalid_encrypted_bundle_record");
             }
+
+            stage = "decode_bundle_ciphertext";
             byte[] bundleIv = Base64.decode(ivText, Base64.URL_SAFE | Base64.NO_WRAP);
             byte[] bundleEncrypted = Base64.decode(ciphertextText, Base64.URL_SAFE | Base64.NO_WRAP);
             if (bundleIv.length != GCM_IV_BYTES
                     || bundleEncrypted.length < GCM_TAG_BITS / 8
                     || bundleEncrypted.length > MAX_ENCRYPTED_BYTES) {
-                call.reject("invalid_encrypted_bundle_record");
-                return;
+                throw new IllegalArgumentException("invalid_encrypted_bundle_record");
             }
-            byte[] rawContentKey;
+
+            stage = "unwrap_device_content_key";
             if (compactEnvelope != null) {
                 if (wrappedContentKey != null) throw new IllegalArgumentException("ambiguous_content_key_envelope");
                 rawContentKey = decryptCompactContentKey(compactEnvelope);
             } else {
-                if (wrappedContentKey == null || wrappedContentKey.length() != 342
-                        || ivText == null || ivText.length() != 16
-                        || ciphertextText == null
-                        || ciphertextText.length() > ((MAX_ENCRYPTED_BYTES * 4 / 3) + 8)) {
-                    call.reject("invalid_encrypted_bundle_record");
-                    return;
+                if (wrappedContentKey == null || wrappedContentKey.length() != 342) {
+                    throw new IllegalArgumentException("invalid_encrypted_bundle_record");
                 }
                 byte[] wrappedKey = Base64.decode(wrappedContentKey, Base64.URL_SAFE | Base64.NO_WRAP);
-                if (wrappedKey.length != 256) {
-                    call.reject("invalid_encrypted_bundle_record");
-                    return;
-                }
+                if (wrappedKey.length != 256) throw new IllegalArgumentException("invalid_encrypted_bundle_record");
                 Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPPadding");
                 rsa.init(Cipher.DECRYPT_MODE, contentWrappingKeyPair().getPrivate(),
                         new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1,
@@ -736,23 +768,29 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 if (rawContentKey.length != 32) throw new IllegalArgumentException("invalid_content_key_size");
             }
 
+            stage = "decrypt_paid_bundle_record";
             Cipher bundleCipher = Cipher.getInstance("AES/GCM/NoPadding");
             SecretKey bundleKey = new javax.crypto.spec.SecretKeySpec(rawContentKey, "AES");
             bundleCipher.init(Cipher.DECRYPT_MODE, bundleKey, new GCMParameterSpec(GCM_TAG_BITS, bundleIv));
             bundleCipher.updateAAD((PRODUCT_ID + "|paid-bundle|" + contentId + "|" + revision)
                     .getBytes(StandardCharsets.UTF_8));
-            byte[] plaintextBytes = bundleCipher.doFinal(bundleEncrypted);
-            if (plaintextBytes.length > MAX_PLAINTEXT_BYTES) throw new IllegalArgumentException("bundle_record_too_large");
-            String plaintext = new String(plaintextBytes, StandardCharsets.UTF_8);
+            plaintextBytes = bundleCipher.doFinal(bundleEncrypted);
+            if (plaintextBytes.length > MAX_PLAINTEXT_BYTES) {
+                throw new IllegalArgumentException("bundle_record_too_large");
+            }
 
+            stage = "initialize_device_vault_key";
             String installId = installationId();
             byte[] localIv = new byte[GCM_IV_BYTES];
             new java.security.SecureRandom().nextBytes(localIv);
             Cipher localCipher = Cipher.getInstance("AES/GCM/NoPadding");
             localCipher.init(Cipher.ENCRYPT_MODE, contentKey(), new GCMParameterSpec(GCM_TAG_BITS, localIv));
             localCipher.updateAAD(canonicalAad(contentId, revision, installId).getBytes(StandardCharsets.UTF_8));
-            byte[] localEncrypted = localCipher.doFinal(plaintextBytes);
 
+            stage = "encrypt_local_record";
+            localEncrypted = localCipher.doFinal(plaintextBytes);
+
+            stage = "write_temporary_record";
             JSONObject record = new JSONObject();
             record.put("schema", 1);
             record.put("contentId", contentId);
@@ -766,16 +804,24 @@ public final class Path28OfflineVaultPlugin extends Plugin {
                 output.write(record.toString().getBytes(StandardCharsets.UTF_8));
                 output.getFD().sync();
             }
+
+            stage = "commit_record";
             if (!temporary.renameTo(target)) throw new IllegalStateException("record_commit_failed");
-            java.util.Arrays.fill(rawContentKey, (byte) 0);
-            java.util.Arrays.fill(plaintextBytes, (byte) 0);
+
             JSObject result = new JSObject();
             result.put("stored", true);
             result.put("contentId", contentId);
             result.put("revision", revision);
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("encrypted_bundle_import_failed", error);
+            String detail = "encrypted_bundle_import_failed:" + stage + ":"
+                    + safeFailureDetails(error);
+            android.util.Log.e("Path28OfflineVault", detail, error);
+            call.reject(detail, error);
+        } finally {
+            if (rawContentKey != null) java.util.Arrays.fill(rawContentKey, (byte) 0);
+            if (plaintextBytes != null) java.util.Arrays.fill(plaintextBytes, (byte) 0);
+            if (localEncrypted != null) java.util.Arrays.fill(localEncrypted, (byte) 0);
         }
     }
 
