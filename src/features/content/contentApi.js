@@ -1,5 +1,5 @@
 import { getAccessSnapshot } from '../access/accessService.js';
-import { storeEncryptedOfflineRecord, storeEncryptedBundleRecord, readEncryptedOfflineRecord, getInstallationIdentity, signWithInstallationKey } from '../access/nativeOfflineVault.js';
+import { storeEncryptedOfflineRecord, storeEncryptedBundleRecord, readEncryptedOfflineRecord, getInstallationIdentity, signWithInstallationKey, validateOfflineContentKeyEnvelope } from '../access/nativeOfflineVault.js';
 import { makeDailyAssistantTurn } from '../assistant/dailyAssistantTurn.js';
 import { getDailyAssistantQuestionById } from '../assistant/dailyAssistantQuestions.js';
 import { getCanonicalTopicIdForCategory } from '../journey/relationshipSafetyGate.js';
