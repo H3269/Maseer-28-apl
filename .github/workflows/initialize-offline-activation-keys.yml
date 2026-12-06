@@ -1,54 +1,54 @@
-name: Initialize Android Offline Activation Keys
+name: Prepare Android Offline Activation Key Rotation
 
 on:
-  push:
-    branches: [android-foundation]
-    paths:
-      - 'support/generate-keys.request'
+  workflow_dispatch:
+    inputs:
+      confirm_key_generation:
+        description: "Confirm the repository is PRIVATE and you intentionally want a NEW signing keypair (this does not replace existing keys)."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  generate-keys:
+  generate-next-key:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Android work branch
+      - name: Require a private repository before creating a downloadable key artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.confirm_key_generation }}" != "true" ]; then
+            echo "Explicit confirmation is required."
+            exit 1
+          fi
+          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.private')"
+          if [ "$private" != "true" ]; then
+            echo "Refusing to generate or publish private-key artifacts while this repository is public."
+            exit 1
+          fi
+
+      - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
-
-      - name: Verify explicit one-time key request
-        id: request
-        shell: bash
-        run: |
-          if [ ! -f support/generate-keys.request ]; then
-            echo "generate=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          request="$(tr -d '\r\n' < support/generate-keys.request)"
-          if [ "$request" = "CREATE_KEYS" ]; then
-            echo "generate=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "generate=false" >> "$GITHUB_OUTPUT"
-            echo "No key generation requested."
-          fi
+          ref: main
 
       - name: Setup Node.js
-        if: steps.request.outputs.generate == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
 
-      - name: Generate one-time keys
-        if: steps.request.outputs.generate == 'true'
-        run: node scripts/generate-offline-activation-secrets.mjs "$RUNNER_TEMP/path28-offline-keys"
+      - name: Generate a separate next keypair without overwriting existing files
+        run: node scripts/generate-activation-signing-keypair.mjs "$RUNNER_TEMP/path28-next-key"
 
-      - name: Upload one-time key setup files
-        if: steps.request.outputs.generate == 'true'
+      - name: Upload next-key setup artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: path28-offline-activation-keys
-          path: ${{ runner.temp }}/path28-offline-keys/
+          name: path28-next-signing-key
+          path: ${{ runner.temp }}/path28-next-key/
           if-no-files-found: error
           retention-days: 1

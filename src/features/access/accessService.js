@@ -2,7 +2,11 @@ import { normalizeActivationCodeInput, verifyActivationCode } from './activation
 import { getInstallationIdentity } from './nativeOfflineVault.js';
 
 export const ACTIVATION_STORAGE_KEY = 'maseer28_signed_activation_v1';
-const PUBLIC_KEY = import.meta.env?.VITE_ACTIVATION_PUBLIC_KEY || '';
+const ACTIVE_PUBLIC_KEY = import.meta.env?.VITE_ACTIVATION_PUBLIC_KEY || '';
+const PUBLIC_KEYRING = [
+  ...(import.meta.env?.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\s]+/u).filter(Boolean),
+  ACTIVE_PUBLIC_KEY,
+].filter((value, index, values) => value && values.indexOf(value) === index);
 
 let snapshot = { status: 'checking', installationId: '', contentAgreementPublicKey: '', entitlement: null, reason: null };
 const listeners = new Set();
@@ -31,7 +35,7 @@ export function subscribeAccessState(listener) {
 export async function refreshAccessState({
   storage = globalThis.localStorage,
   cryptoProvider = globalThis.crypto,
-  publicKey = PUBLIC_KEY,
+  publicKey = PUBLIC_KEYRING,
   now = Date.now(),
 } = {}) {
   let installationId = '';
@@ -82,7 +86,7 @@ export async function refreshAccessState({
 export async function activateAccessCode(code, {
   storage = globalThis.localStorage,
   cryptoProvider = globalThis.crypto,
-  publicKey = PUBLIC_KEY,
+  publicKey = PUBLIC_KEYRING,
 } = {}) {
   let installationId = '';
   try {

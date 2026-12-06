@@ -14,15 +14,17 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   issue-code:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
       PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
       VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
     steps:
       - name: Checkout selected Android work branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -33,6 +35,17 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "22"
+
+      - name: Require a private repository before processing payment data or issuing a code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.private')"
+          if [ "$private" != "true" ]; then
+            echo "This workflow is disabled while the repository is public. Make the repository private before handling payment SMS or distributing activation artifacts."
+            exit 1
+          fi
 
       - name: Parse SMS and validate payment details
         id: parse
@@ -53,6 +66,9 @@ jobs:
           }
 
           const parsed = parseUpgradeSms(raw);
+          if (!parsed.trackingCode) {
+            throw new Error('payment_tracking_code_required_for_duplicate_order_protection');
+          }
           for (const value of Object.values(parsed)) {
             if (value) process.stdout.write('::add-mask::' + value + newline);
           }
@@ -96,6 +112,10 @@ jobs:
           }
 
           const expectedPublic = String(process.env.VITE_ACTIVATION_PUBLIC_KEY || '').trim();
+          const keyring = [expectedPublic, ...String(process.env.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\s]+/u)].filter(Boolean);
+          if (!expectedPublic || !keyring.includes(expectedPublic)) {
+            throw new Error('active_signing_public_key_must_be_present_in_verification_keyring');
+          }
           const actualPublic = createPublicKey(privateKey)
             .export({ format: 'der', type: 'spki' })
             .subarray(-32)
@@ -142,6 +162,23 @@ jobs:
             echo ""
             echo "The activation code is intentionally not printed in workflow logs or this summary."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Atomically record or reuse this activation order
+        if: steps.parse.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ORDER_LEDGER_ENCRYPTION_KEY: ${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
+          ORDER_LEDGER_HMAC_KEY: ${{ secrets.ORDER_LEDGER_HMAC_KEY }}
+          ORDER_INSTALLATION_ID: ${{ steps.parse.outputs.target_id }}
+          ORDER_PAYMENT_AMOUNT: ${{ steps.parse.outputs.payment_amount }}
+          ORDER_PAYMENT_DATETIME: ${{ steps.parse.outputs.payment_datetime }}
+          ORDER_CARD_LAST4: ${{ steps.parse.outputs.card_last4 }}
+          ORDER_TRACKING_CODE: ${{ steps.parse.outputs.tracking_code }}
+        run: |
+          set -euo pipefail
+          node scripts/activation-order-ledger.mjs --candidate=delivery/ACTIVATION-CODE.txt --output=delivery/ACTIVATION-CODE.txt
+          echo "Order recorded or an identical prior order/code safely reused. No raw payment details are committed."
 
       - name: Upload short-lived activation code artifact
         if: steps.parse.outcome == 'success'

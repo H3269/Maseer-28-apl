@@ -6,6 +6,9 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 const outputDirectory = process.argv[2];
 if (!outputDirectory) throw new Error('output_directory_required');
 fs.mkdirSync(outputDirectory, { recursive: true });
+for (const name of ['ACTIVATION_PRIVATE_KEY_PEM.txt', 'PAID_CONTENT_ENCRYPTION_KEY.txt', 'VITE_ACTIVATION_PUBLIC_KEY.txt', 'SETUP.txt']) {
+  if (fs.existsSync(path.join(outputDirectory, name))) throw new Error('refusing_to_overwrite_existing_key_material');
+}
 const privatePath = path.join(outputDirectory, 'ACTIVATION_PRIVATE_KEY_PEM.txt');
 const contentKeyPath = path.join(outputDirectory, 'PAID_CONTENT_ENCRYPTION_KEY.txt');
 const publicPath = path.join(outputDirectory, 'VITE_ACTIVATION_PUBLIC_KEY.txt');
@@ -24,7 +27,7 @@ fs.writeFileSync(path.join(outputDirectory, 'SETUP.txt'), [
   'Add PAID_CONTENT_ENCRYPTION_KEY.txt as repository Actions secret: PAID_CONTENT_ENCRYPTION_KEY.',
   'Add VITE_ACTIVATION_PUBLIC_KEY.txt as repository Actions variable: VITE_ACTIVATION_PUBLIC_KEY.',
   '',
-  'Do not commit these files. Keep the two secret values private. Do not rerun key generation unless intentionally rotating all activation keys and rebuilding the Android app.',
+  'Do not commit these files. Keep the two secret values private. This is a separate new keypair; it does not replace or revoke any existing key. Add the public key to VITE_ACTIVATION_PUBLIC_KEYS and build/test an APK before switching the issuer to the new private key.',
   '',
 ].join('\n'), { mode: 0o600, flag: 'wx' });
 process.stdout.write('Generated one Ed25519 signing keypair and one 256-bit paid-content key. Public verification key: ' + publicRaw + '\n');

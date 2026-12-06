@@ -32,6 +32,27 @@ export function normalizeActivationCodeInput(value){let t=String(value??'').trim
 export function encodeActivationCodeV2(payload,signature){return `${CURRENT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 export function encodeActivationCodeV3(payload,signature){return `${ENVELOPE_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
 export function encodeActivationCodeV4(payload,signature){return `${COMPACT_CODE_PREFIX}.${b32e(payload)}.${b32e(signature)}`;}
+
+function normalizeVerificationKeyring(value) {
+  const values = Array.isArray(value) ? value : [value];
+  const keys = values.flatMap((item) => typeof item === 'string' ? item.split(/[;,\s]+/u) : [])
+    .map((item) => item.trim()).filter(Boolean);
+  return [...new Set(keys)];
+}
+
+async function verifyEd25519WithKeyring(keyring, signature, message, cryptoProvider) {
+  let importedKeyCount = 0;
+  for (const encodedKey of keyring) {
+    try {
+      const keyBytes = base64UrlToBytes(encodedKey);
+      if (keyBytes.length !== 32) continue;
+      const key = await cryptoProvider.subtle.importKey('raw', keyBytes, { name: 'Ed25519' }, false, ['verify']);
+      importedKeyCount += 1;
+      if (await cryptoProvider.subtle.verify({ name: 'Ed25519' }, key, signature, message)) return 'valid';
+    } catch { /* Continue through the remaining verification keys. */ }
+  }
+  return importedKeyCount ? 'invalid_signature' : 'invalid_public_key';
+}
 function stablePayload(payload) {
   // Fixed property order is part of the signing format. Do not alphabetise or
   // otherwise transform this JSON after the signature has been generated.
@@ -92,7 +113,8 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
   const fail = (reason) => ({ valid: false, reason, entitlement: null });
   try {
     if (typeof code !== 'string' || code.length > MAX_CODE_LENGTH) return fail('invalid_code');
-    if (typeof publicKeyBase64Url !== 'string' || !publicKeyBase64Url) return fail('activation_not_configured');
+    const publicKeyring = normalizeVerificationKeyring(publicKeyBase64Url);
+    if (!publicKeyring.length) return fail('activation_not_configured');
     if (typeof targetId !== 'string' || !targetId.trim()) return fail('missing_target_id');
     if (!cryptoProvider?.subtle) return fail('crypto_unavailable');
 
@@ -110,11 +132,8 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
       // Compact binary envelope: v | 96-bit installation hash | issued seconds |
       // 64-bit code id | compressed P-256 ephemeral key | GCM nonce | wrapped AES key.
       if (payloadBytes.length !== 118 || payloadBytes[0] !== 4) return fail('invalid_compact_envelope');
-      const publicKeyBytes = base64UrlToBytes(publicKeyBase64Url);
-      if (publicKeyBytes.length !== 32) return fail('invalid_public_key');
-      const publicKey = await cryptoProvider.subtle.importKey('raw', publicKeyBytes, { name: 'Ed25519' }, false, ['verify']);
-      const verified = await cryptoProvider.subtle.verify({ name: 'Ed25519' }, publicKey, signatureBytes, payloadBytes);
-      if (!verified) return fail('invalid_signature');
+      const signatureStatus = await verifyEd25519WithKeyring(publicKeyring, signatureBytes, payloadBytes, cryptoProvider);
+      if (signatureStatus !== 'valid') return fail(signatureStatus);
       const targetDigest = new Uint8Array(await cryptoProvider.subtle.digest('SHA-256', new TextEncoder().encode(targetId.trim())));
       for (let i=0;i<12;i+=1) if (payloadBytes[1+i] !== targetDigest[i]) return fail('wrong_target');
       const issuedSeconds = new DataView(payloadBytes.buffer, payloadBytes.byteOffset, payloadBytes.byteLength).getUint32(13, false);
@@ -169,15 +188,8 @@ export async function verifyActivationCode(code, publicKeyBase64Url, {
       if (expiresAt <= now) return fail('code_expired');
     }
 
-    const publicKeyBytes = base64UrlToBytes(publicKeyBase64Url);
-    if (publicKeyBytes.length !== 32) return fail('invalid_public_key');
-    const publicKey = await cryptoProvider.subtle.importKey(
-      'raw', publicKeyBytes, { name: 'Ed25519' }, false, ['verify'],
-    );
-    const verified = await cryptoProvider.subtle.verify(
-      { name: 'Ed25519' }, publicKey, signatureBytes, payloadBytes,
-    );
-    if (!verified) return fail('invalid_signature');
+    const signatureStatus = await verifyEd25519WithKeyring(publicKeyring, signatureBytes, payloadBytes, cryptoProvider);
+    if (signatureStatus !== 'valid') return fail(signatureStatus);
 
     return {
       valid: true,

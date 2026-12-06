@@ -3,6 +3,8 @@ name: Full Browser Regression (No Deployment)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'support/private/orders/**'
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -11,6 +13,7 @@ on:
       - '.github/workflows/android-debug-apk.yml'
       - 'tests/**'
       - 'scripts/**'
+      - 'docs/**'
       - 'index.html'
       - '*.config.*'
       - 'src/**'
@@ -70,6 +73,9 @@ jobs:
 
       - name: Build test app
         # Preserve full-catalog regression coverage only in this non-deploying CI build.
+        env:
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
         run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true VITE_CONTENT_API_URL=http://127.0.0.1:8080 npm run build -- --base=./
 
       - name: Audit packaged content boundaries
