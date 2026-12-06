@@ -5,13 +5,14 @@ import { mergeDailyTextOverrides } from '../src/features/content/dailyTextOverri
 import { buildOfflineDailyAssistantTurn } from '../src/features/content/contentApi.js';
 import assistantExamples from '../src/features/assistant/sharedDailyAssistantExamples.v1.json' with { type: 'json' };
 import { getDailyAssistantPromptGroups } from '../src/features/assistant/dailyAssistantQuestions.js';
+import { getCanonicalTopicIdForCategory } from '../src/features/journey/relationshipSafetyGate.js';
 
 const base = JSON.parse(await readFile(new URL('../public/content/path-content.json', import.meta.url), 'utf8'));
 const overrides = JSON.parse(await readFile(new URL('../public/content/daily-text-overrides.v1.json', import.meta.url), 'utf8'));
 const merged = mergeDailyTextOverrides(base, overrides);
 const examplesByTopicDay = new Map(assistantExamples.records.map((record) => [record.topicId + ':' + record.day, record]));
 const fullCategories = Object.fromEntries(Object.entries(merged.categories).map(([topicKey, category]) => {
-  const topicId = category.days?.[0]?.topic_id;
+  const topicId = getCanonicalTopicIdForCategory(topicKey);
   return [topicKey, {
     ...category,
     days: category.days.map((day) => {
@@ -66,7 +67,8 @@ test('offline daily assistant resolves every prepared question for all 34 topics
     for (let day = 1; day <= 28; day += 1) {
       const dayRecord = category.days.find((item) => Number(item.day) === day);
       assert.ok(dayRecord && dayRecord.locked !== true, topicKey + ' day ' + day + ' must be unlocked in full package');
-      const groups = getDailyAssistantPromptGroups(day, dayRecord.topic_id);
+      const topicId = getCanonicalTopicIdForCategory(topicKey);
+      const groups = getDailyAssistantPromptGroups(day, topicId);
       assert.equal(groups.flatMap((group) => group.questions).length, 14, topicKey + ' day ' + day + ' question inventory');
       for (const questionId of questionIds) {
         const answer = buildOfflineDailyAssistantTurn({ topicKey, day, questionId, topicPayload });
