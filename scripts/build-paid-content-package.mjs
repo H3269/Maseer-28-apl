@@ -36,12 +36,55 @@ export function encryptPaidContentRecord({ contentId, plaintext, contentKey }) {
   };
 }
 
-export function buildPaidContentPackage({ content, overrides, topicsRegistry, books, contentKey }) {
+export function mergePaidAssistantExamples(mergedContent, topicsRegistry, assistantExamples) {
+  const records = assistantExamples?.records;
+  if (!mergedContent?.categories || !Array.isArray(topicsRegistry?.topics)
+    || !Array.isArray(records)) {
+    throw new Error('paid_assistant_examples_inputs_invalid');
+  }
+  const topicNames = new Map(topicsRegistry.topics.map((topic) => [topic.topic_id, topic.name]));
+  const expectedTopicIds = new Set(Array.from({ length: 24 }, (_, index) => 'T' + String(index + 11).padStart(2, '0')));
+  const seen = new Set();
+  const categories = { ...mergedContent.categories };
+
+  for (const record of records) {
+    const topicId = String(record?.topicId || '');
+    const dayNumber = Number(record?.day);
+    const key = topicId + ':' + dayNumber;
+    if (!expectedTopicIds.has(topicId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 28
+      || seen.has(key) || typeof record.exerciseExample !== 'string' || !record.exerciseExample.trim()
+      || typeof record.actionExample !== 'string' || !record.actionExample.trim()) {
+      throw new Error('paid_assistant_example_record_invalid:' + key);
+    }
+    const topicName = topicNames.get(topicId);
+    const category = categories[topicName];
+    const day = category?.days?.find((item) => Number(item?.day) === dayNumber);
+    if (!topicName || !day || record.topicName !== topicName
+      || record.exerciseSource !== day.exercise || record.actionSource !== day.actionText) {
+      throw new Error('paid_assistant_example_source_mismatch:' + key);
+    }
+    categories[topicName] = {
+      ...category,
+      days: category.days.map((item) => Number(item.day) === dayNumber
+        ? { ...item, exerciseExample: record.exerciseExample, actionExample: record.actionExample }
+        : item),
+    };
+    seen.add(key);
+  }
+
+  if (records.length !== 24 * 28 || seen.size !== 24 * 28
+    || [...expectedTopicIds].some((topicId) => Array.from({ length: 28 }, (_, index) => topicId + ':' + (index + 1)).some((key) => !seen.has(key)))) {
+    throw new Error('paid_assistant_examples_inventory_incomplete');
+  }
+  return { ...mergedContent, categories };
+}
+
+export function buildPaidContentPackage({ content, overrides, topicsRegistry, books, contentKey, assistantExamples }) {
   if (!content?.categories || !overrides?.categories || !Array.isArray(topicsRegistry?.topics)
     || !Array.isArray(books) || books.length !== 5) {
     throw new Error('paid_content_package_inputs_invalid');
   }
-  const merged = mergeDailyTextOverrides(content, overrides);
+  const merged = mergePaidAssistantExamples(mergeDailyTextOverrides(content, overrides), topicsRegistry, assistantExamples);
   const topicMap = new Map(topicsRegistry.topics.map((topic) => [topic.name, topic]));
   const records = [];
   const seenTopicIds = new Set();
@@ -145,6 +188,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     content: readJson('public/content/path-content.json'),
     overrides: readJson('public/content/daily-text-overrides.v1.json'),
     topicsRegistry: readJson('public/assistant/knowledge/topics.v1.json'),
+    assistantExamples: readJson('src/features/assistant/sharedDailyAssistantExamples.v1.json'),
     books,
     contentKey,
   });
