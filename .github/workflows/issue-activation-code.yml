@@ -60,9 +60,6 @@ jobs:
           }
 
           const parsed = parseUpgradeSms(raw);
-          if (!parsed.trackingCode) {
-            throw new Error('payment_tracking_code_required_for_duplicate_order_protection');
-          }
           for (const value of Object.values(parsed)) {
             if (value) process.stdout.write('::add-mask::' + value + newline);
           }
