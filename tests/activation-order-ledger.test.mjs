@@ -72,11 +72,12 @@ test('payment fingerprint includes amount, payment time, card suffix and trackin
   }
 });
 
-test('missing payment reference is rejected because duplicate prevention would be ambiguous', () => {
-  assert.throws(
-    () => createOrderFingerprints({ ...order, trackingCode: '' }, mac),
-    /payment_tracking_code_required_for_duplicate_protection/u,
-  );
+test('bank tracking reference is optional while payment time and card suffix still distinguish orders', () => {
+  const withoutReference = { ...order, trackingCode: '' };
+  const base = createOrderFingerprints(withoutReference, mac);
+  assert.equal(base.paymentFingerprint, createOrderFingerprints({ ...withoutReference }, mac).paymentFingerprint);
+  assert.notEqual(base.paymentFingerprint, createOrderFingerprints({ ...withoutReference, paidAt: '140509142357' }, mac).paymentFingerprint);
+  assert.notEqual(base.paymentFingerprint, createOrderFingerprints({ ...withoutReference, cardLast4: '9876' }, mac).paymentFingerprint);
 });
 
 
