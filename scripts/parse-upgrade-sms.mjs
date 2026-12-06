@@ -1,6 +1,6 @@
 import { createECDH } from 'node:crypto';
 
-export const EXPECTED_UPGRADE_AMOUNT = '2000000';
+export const EXPECTED_UPGRADE_AMOUNT = '3000000';
 
 function decodeCanonicalBase64Url(value, expectedLength, fieldName) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) {
