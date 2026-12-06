@@ -1,9 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { createOrderFingerprints, sealOrderLedger, openOrderLedger } from '../scripts/activation-order-ledger.mjs';
+import { createOrderFingerprints, sealOrderLedger, openOrderLedger, recordOrReuseOrder } from '../scripts/activation-order-ledger.mjs';
 const enc=randomBytes(32),mac=randomBytes(32),order={installationId:'a'.repeat(64),amount:'3000000',paidAt:'140509142356',cardLast4:'1234',trackingCode:'TXN_ABC123'};
 test('encrypted order ledger round-trips without exposing its contents',()=>{const x={version:1,orders:[{orderId:'x',activationCode:'p28a4.secret'}]},s=sealOrderLedger(x,enc);assert.match(s,/^P28OL1\./u);assert.equal(s.includes('secret'),false);assert.deepEqual(openOrderLedger(s,enc),x);});
 test('tampering and wrong encryption key are rejected',()=>{const p=sealOrderLedger({version:1,orders:[]},enc).split('.');p[3]=(p[3][0]==='A'?'B':'A')+p[3].slice(1);assert.throws(()=>openOrderLedger(p.join('.'),enc));assert.throws(()=>openOrderLedger(sealOrderLedger({version:1,orders:[]},enc),randomBytes(32)));});
 test('duplicate payment data has stable HMAC fingerprint',()=>{const a=createOrderFingerprints(order,mac);assert.equal(a.paymentFingerprint,createOrderFingerprints({...order},mac).paymentFingerprint);assert.notEqual(a.paymentFingerprint,createOrderFingerprints({...order,trackingCode:'TXN_OTHER'},mac).paymentFingerprint);});
 test('empty tracking code binds fingerprint to installation',()=>{const a=createOrderFingerprints({...order,trackingCode:''},mac);assert.notEqual(a.paymentFingerprint,createOrderFingerprints({...order,trackingCode:'',installationId:'b'.repeat(64)},mac).paymentFingerprint);});
+
+
+test('simultaneous duplicate order submissions converge on one committed code', async () => {
+  const previousFetch = globalThis.fetch;
+  let stored = null;
+  let sequence = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PUT') {
+      const payload = JSON.parse(options.body);
+      if (stored && payload.sha !== stored.sha) return new Response('{}', { status: 409 });
+      if (!stored && payload.sha) return new Response('{}', { status: 409 });
+      sequence += 1;
+      stored = { content: payload.content, sha: 'blob-' + sequence };
+      return new Response(JSON.stringify({ content: { sha: stored.sha } }), { status: 201 });
+    }
+    if (!stored) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify({ encoding: 'base64', content: stored.content, sha: stored.sha }), { status: 200 });
+  };
+  try {
+    const common = { order, encryptionKey, hmacKey, repo: 'owner/repo', token: 'test-token' };
+    const [first, second] = await Promise.all([
+      recordOrReuseOrder({ ...common, activationCode: 'p28a4.A.A' }),
+      recordOrReuseOrder({ ...common, activationCode: 'p28a4.B.B' }),
+    ]);
+    assert.equal(first.activationCode, second.activationCode);
+    assert.equal(stored !== null, true);
+    const ledger = openOrderLedger(Buffer.from(stored.content, 'base64').toString('utf8'), encryptionKey);
+    assert.equal(ledger.orders.length, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
