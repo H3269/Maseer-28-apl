@@ -195,26 +195,29 @@ function MainApp() {
     return unsubscribe;
   }, []);
 
-  // Recover an interrupted post-activation download automatically on every
-  // Android launch. The content API coalesces this with the upgrade screen's
-  // foreground sync so the same 39 records are never decrypted concurrently.
+  // Verify the actual Keystore records on every upgraded Android launch.
+  // The localStorage marker is never accepted as proof: it can be stale or
+  // survive a partial/corrupt vault. Repair missing records in the background.
   useEffect(() => {
+    let cancelled = false;
     if (globalThis.Capacitor?.isNativePlatform?.() !== true
       || accessSnapshot.status !== 'verified'
-      || !accessSnapshot.installationId) return undefined;
-    const readyKey = 'maseer28_offline_catalog_ready_v2:' + accessSnapshot.installationId;
-    try {
-      if (globalThis.localStorage?.getItem(readyKey) === '39') return undefined;
-    } catch { /* attempt recovery rather than trusting unreadable readiness state */ }
-    void syncPremiumCatalogOffline({
-      credentials: {
-        installationId: accessSnapshot.installationId,
-        activationCode: getStoredActivationCode(),
-      },
+      || !accessSnapshot.installationId) return () => { cancelled = true; };
+    void inspectPremiumCatalogOfflineReadiness().then((readiness) => {
+      if (cancelled || readiness.ready) return;
+      return syncPremiumCatalogOffline({
+        credentials: {
+          installationId: accessSnapshot.installationId,
+          activationCode: getStoredActivationCode(),
+        },
+        force: true,
+      }).catch((error) => {
+        if (!cancelled) console.warn('Offline catalogue recovery did not complete', error);
+      });
     }).catch((error) => {
-      console.warn('Offline catalogue recovery did not complete', error);
+      if (!cancelled) console.warn('Offline catalogue verification did not complete', error);
     });
-    return undefined;
+    return () => { cancelled = true; };
   }, [accessSnapshot.status, accessSnapshot.installationId]);
 
   useEffect(() => {
