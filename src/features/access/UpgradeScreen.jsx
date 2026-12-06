@@ -160,11 +160,6 @@ export default function UpgradeScreen({ onBack, onOfflineReady = null, notice = 
         onProgress: setSyncProgress,
       });
       setSyncProgress({ completed: result.completed, total: result.total, label: 'تکمیل شد', failed: 0 });
-      const readyKey = 'maseer28_offline_catalog_ready_v2:' + currentAccess.installationId;
-      globalThis.localStorage?.setItem(readyKey, '39');
-      if (globalThis.localStorage?.getItem(readyKey) !== '39') {
-        throw new Error('offline_catalog_readiness_persist_failed');
-      }
       const readiness = await inspectPremiumCatalogOfflineReadiness();
       if (!readiness.ready) {
         const firstFailure = readiness.failures?.[0]?.reason || readiness.reason || 'offline_readback_verification_failed';
@@ -193,12 +188,18 @@ export default function UpgradeScreen({ onBack, onOfflineReady = null, notice = 
 
   useEffect(() => {
     if (!isAndroidNative || access.status !== 'verified' || autoSyncStartedRef.current) return;
-    const readyKey = 'maseer28_offline_catalog_ready_v2:' + access.installationId;
-    try {
-      if (globalThis.localStorage?.getItem(readyKey) === '39') return;
-    } catch { /* attempt the sync rather than treating storage errors as readiness */ }
     autoSyncStartedRef.current = true;
-    void syncOfflineContent();
+    void inspectPremiumCatalogOfflineReadiness().then((readiness) => {
+      if (readiness.ready) {
+        setSyncProgress({ completed: readiness.total, total: readiness.total, label: 'تأیید کامل مخزن آفلاین', failed: 0 });
+        setMessage('دسترسی آفلاین فعال است. تمام محتوای خریداری‌شده از مخزن امن همین گوشی بازیابی و بررسی شد.');
+        onOfflineReady?.();
+        return;
+      }
+      return syncOfflineContent({ force: true });
+    }).catch((error) => {
+      setMessage('بررسی مخزن آفلاین کامل نشد: ' + String(error?.message || 'offline_readiness_check_failed'));
+    });
   }, [access.status, access.installationId, isAndroidNative]);
 
   return (
