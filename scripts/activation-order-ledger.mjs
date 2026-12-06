@@ -18,8 +18,7 @@ export function createOrderFingerprints({ amount, paidAt, cardLast4, trackingCod
   if (!/^\d{7}$/.test(amount) || !/^\d{12}$/.test(paidAt) || !/^\d{4}$/.test(cardLast4)) {
     throw new TypeError('order_fingerprint_fields_invalid');
   }
-  if (!trackingCode) throw new TypeError('payment_tracking_code_required_for_duplicate_protection');
-  if (!/^[A-Za-z0-9_-]{1,24}$/.test(trackingCode)) throw new TypeError('order_tracking_code_invalid');
+  if (!/^[A-Za-z0-9_-]{0,24}$/.test(trackingCode)) throw new TypeError('order_tracking_code_invalid');
   const legacyIdentity = { version: 1, amount, trackingCode: trackingCode.toUpperCase() };
   const identity = { version: 2, amount, paidAt, cardLast4, trackingCode: trackingCode.toUpperCase() };
   return {
