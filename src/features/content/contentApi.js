@@ -184,8 +184,10 @@ function assertCompletePaidContentPayload(payload, item) {
     const days = payload?.category?.days;
     if (payload?.topicKey !== item.key || payload?.category?.topic_id !== topicMatch[1]
       || !Array.isArray(days) || days.length !== 28
-      || days.some((day, index) => Number(day?.day) !== index + 1 || day?.locked === true)) {
-      throw new Error('paid_topic_record_incomplete:' + contentId);
+      || days.some((day, index) => Number(day?.day) !== index + 1 || day?.locked === true
+        || typeof day?.exerciseExample !== 'string' || !day.exerciseExample.trim()
+        || typeof day?.actionExample !== 'string' || !day.actionExample.trim())) {
+      throw new Error('paid_topic_record_or_daily_assistant_guide_incomplete:' + contentId);
     }
     return;
   }
