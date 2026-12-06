@@ -35,7 +35,7 @@ export function encodeActivationCodeV4(payload,signature){return `${COMPACT_CODE
 
 function normalizeVerificationKeyring(value) {
   const values = Array.isArray(value) ? value : [value];
-  const keys = values.flatMap((item) => typeof item === 'string' ? item.split(/[;,\\s]+/u) : [])
+  const keys = values.flatMap((item) => typeof item === 'string' ? item.split(/[;,\s]+/u) : [])
     .map((item) => item.trim()).filter(Boolean);
   return [...new Set(keys)];
 }
