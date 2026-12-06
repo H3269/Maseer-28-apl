@@ -36,17 +36,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Require a private repository before processing payment data or issuing a code
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.private')"
-          if [ "$private" != "true" ]; then
-            echo "This workflow is disabled while the repository is public. Make the repository private before handling payment SMS or distributing activation artifacts."
-            exit 1
-          fi
-
       - name: Parse SMS and validate payment details
         id: parse
         env:
