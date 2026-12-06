@@ -71,4 +71,4 @@ if (contentAgreementPublicKey) {
 }
 if (contentAgreementPublicKey && code.length > 306) throw new RangeError('compact_activation_code_exceeds_two_gsm7_parts');
 console.log(code);
-console.error(`Issued full-access code for installation ${targetId}; format ${contentAgreementPublicKey ? 'p28a4 compact P-256' : 'p28a3 legacy RSA'}; length ${code.length}`);
+console.error(`Issued full-access activation code; format ${contentAgreementPublicKey ? 'p28a4 compact P-256' : 'p28a3 legacy RSA'}; length ${code.length}`);
