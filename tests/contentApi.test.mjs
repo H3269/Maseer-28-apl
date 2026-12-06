@@ -209,7 +209,7 @@ test('Android full access reads encrypted bundled catalog and never calls a runt
             plaintext: JSON.stringify({
               topicKey: 'خشم',
               access: { tier: 'full' },
-              category: { topic_id: 'T01', days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'روز ' + (index + 1) })) },
+              category: { topic_id: 'T01', days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'روز ' + (index + 1), exerciseExample: 'نمونه تمرین ' + (index + 1), actionExample: 'نمونه اقدام ' + (index + 1) })) },
             }),
           };
           return { stored: true };
@@ -342,7 +342,7 @@ test('Android compact p28a4 activation envelope can prepare the complete offline
             ? {
               topicKey: input.contentId,
               access: { tier: 'full' },
-              category: { topic_id: input.contentId.slice(6), days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'تمرین ' + (index + 1) })) },
+              category: { topic_id: input.contentId.slice(6), days: Array.from({ length: 28 }, (_, index) => ({ day: index + 1, exercise: 'تمرین ' + (index + 1), exerciseExample: 'نمونه تمرین ' + (index + 1), actionExample: 'نمونه اقدام ' + (index + 1) })) },
             }
             : {
               bookId: Number(input.contentId.slice(5)),
