@@ -7,7 +7,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const configureScript = fileURLToPath(new URL('../scripts/configure-android-release-signing.mjs', import.meta.url));
-const keytoolAvailable = spawnSync('keytool', ['-help'], { stdio: 'ignore' }).status === 0;
+const keytoolAvailable = !spawnSync('keytool', ['-help'], { stdio: 'ignore' }).error;
 
 test('production signing config validates a dedicated PKCS12 key and binds only the release build type', {
   skip: !keytoolAvailable && 'keytool is unavailable in this test environment',
