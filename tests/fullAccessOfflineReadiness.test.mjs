@@ -8,6 +8,9 @@ test('verified full entitlement bypasses the free assistant quota on every app s
   const app = await read('src/App.jsx');
   assert.match(app, /const assistantAccessAllowed = hasFullCatalogAccess\(\)/);
   assert.match(app, /function hasFullCatalogAccess\(\)[\s\S]*?isFullAccessEntitlement\(accessSnapshot\.entitlement\)/);
+  assert.match(app, /fullAccess: hasFullCatalogAccess\(\)/);
+  const dialog = await read('src/features/assistant/GlobalAssistantDialog.jsx');
+  assert.match(dialog, /Number\(dailyContext\?\.day\) <= 3 && dailyContext\?\.fullAccess !== true/);
 });
 
 test('a verified full entitlement can never be redirected to payment/upgrade again', async () => {
