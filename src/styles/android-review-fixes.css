@@ -151,28 +151,43 @@
 /* Safe-area correction validated by reader-android-safe-area regression coverage. */
 
 
-/* The prepared-question dialog is nested inside the bounded assistant dialog.
-   Do not let the generic Android validation-card viewport limit size it beyond
-   that parent: the parent clips overflow, so the last questions become unreachable.
-   Keep the card within its overlay and make the options list the sole scroll area. */
-.app .libraryAssistantPromptModal {
+/* Prepared questions: this overlay is nested inside the assistant dialog.
+   Give the overlay a definite flex layout and the card a definite height.
+   A max-height alone is not a definite flex main size, so the options list can
+   retain its content height and be clipped instead of becoming scrollable. */
+.globalAssistantDialog > .libraryAssistantPromptModal {
   box-sizing: border-box;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
   min-height: 0;
+  padding: 12px !important;
   overflow: hidden !important;
-  -webkit-overflow-scrolling: auto;
 }
-.app .libraryAssistantPromptCard {
+.globalAssistantDialog > .libraryAssistantPromptModal > .libraryAssistantPromptCard {
   box-sizing: border-box;
+  display: flex !important;
+  flex: 0 1 680px;
+  flex-direction: column;
   width: min(100%, 480px);
-  max-height: calc(100% - 24px) !important;
+  height: 100%;
+  max-height: 100% !important;
+  min-width: 0;
   min-height: 0;
+  margin: 0;
   overflow: hidden !important;
 }
-.app .libraryAssistantPromptOptions {
+.globalAssistantDialog > .libraryAssistantPromptModal .libraryAssistantPromptOptions {
   box-sizing: border-box;
-  flex: 1 1 auto;
+  display: block;
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
-  max-height: 100%;
+  height: 0;
+  max-height: none;
   overflow-x: hidden;
   overflow-y: auto !important;
   overscroll-behavior-y: contain;
