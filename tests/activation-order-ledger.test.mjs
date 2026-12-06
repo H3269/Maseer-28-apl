@@ -11,19 +11,22 @@ test('missing payment reference is rejected because duplicate prevention would b
 
 test('simultaneous duplicate order submissions converge on one committed code', async () => {
   const previousFetch = globalThis.fetch;
-  let stored = null;
+  const stored = new Map();
   let sequence = 0;
   globalThis.fetch = async (url, options = {}) => {
+    const key = String(url).split('?')[0];
     if (options.method === 'PUT') {
       const payload = JSON.parse(options.body);
-      if (stored && payload.sha !== stored.sha) return new Response('{}', { status: 409 });
-      if (!stored && payload.sha) return new Response('{}', { status: 409 });
+      const current = stored.get(key);
+      if (current && payload.sha !== current.sha) return new Response('{}', { status: 409 });
+      if (!current && payload.sha) return new Response('{}', { status: 409 });
       sequence += 1;
-      stored = { content: payload.content, sha: 'blob-' + sequence };
-      return new Response(JSON.stringify({ content: { sha: stored.sha } }), { status: 201 });
+      stored.set(key, { content: payload.content, sha: 'blob-' + sequence });
+      return new Response(JSON.stringify({ content: { sha: 'blob-' + sequence } }), { status: 201 });
     }
-    if (!stored) return new Response('{}', { status: 404 });
-    return new Response(JSON.stringify({ encoding: 'base64', content: stored.content, sha: stored.sha }), { status: 200 });
+    const current = stored.get(key);
+    if (!current) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify({ encoding: 'base64', content: current.content, sha: current.sha }), { status: 200 });
   };
   try {
     const common = { order, encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
@@ -32,8 +35,9 @@ test('simultaneous duplicate order submissions converge on one committed code', 
       recordOrReuseOrder({ ...common, activationCode: 'p28a4.B.B' }),
     ]);
     assert.equal(first.activationCode, second.activationCode);
-    assert.equal(stored !== null, true);
-    const ledger = openOrderLedger(Buffer.from(stored.content, 'base64').toString('utf8'), enc);
+    assert.equal(stored.size, 1);
+    const serialized = Buffer.from([...stored.values()][0].content, 'base64').toString('utf8');
+    const ledger = openOrderLedger(serialized, enc);
     assert.equal(ledger.orders.length, 1);
   } finally {
     globalThis.fetch = previousFetch;
