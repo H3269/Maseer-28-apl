@@ -33,7 +33,7 @@ test('simultaneous duplicate order submissions converge on one committed code', 
     ]);
     assert.equal(first.activationCode, second.activationCode);
     assert.equal(stored !== null, true);
-    const ledger = openOrderLedger(Buffer.from(stored.content, 'base64').toString('utf8'), encryptionKey);
+    const ledger = openOrderLedger(Buffer.from(stored.content, 'base64').toString('utf8'), enc);
     assert.equal(ledger.orders.length, 1);
   } finally {
     globalThis.fetch = previousFetch;
