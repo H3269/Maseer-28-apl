@@ -19,8 +19,8 @@ function validPaymentDateTime(v){const m=asciiDigits(v).match(/^(\d{4})\/(\d{2})
 
 // Approved Android-specific upgrade form refinements are kept isolated here.
 const SUPPORT_PHONE = '09190889062';
-const UPGRADE_PRICE = '۲۰۰۰۰۰۰';
-const UPGRADE_PRICE_LABEL = '۲٬۰۰۰٬۰۰۰ تومان';
+const UPGRADE_PRICE = '۳۰۰۰۰۰۰';
+const UPGRADE_PRICE_LABEL = '۳٬۰۰۰٬۰۰۰ تومان';
 
 const ERROR_MESSAGES = {
   activation_not_configured: 'فعالسازی هنوز برای این نسخه پیکربندی نشده است.',
@@ -247,7 +247,7 @@ export default function UpgradeScreen({ onBack, onOfflineReady = null, notice = 
           <input id="upgradePayerCard" type="text" inputMode="numeric" maxLength={4} value={payerCardLast4} onChange={(event) => setPayerCardLast4(persianDigits(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 4)))} placeholder="مثلاً ۱۲۳۴" dir="ltr" autoComplete="off" />
           <p className="muted">برای امنیت، شماره کامل کارت، رمز، CVV2 یا رمز یک‌بارمصرف را پیامک نکن.</p>
           <label htmlFor="upgradeTrackingCode">شماره پیگیری یا شناسه تراکنش (در صورت وجود)</label>
-          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(asciiDigits(event.target.value).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" maxLength={24} />
+          <input id="upgradeTrackingCode" type="text" value={trackingCode} onChange={(event) => setTrackingCode(persianDigits(asciiDigits(event.target.value).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)))} placeholder="شماره پیگیری درج‌شده در رسید بانکی" autoComplete="off" maxLength={24} />
           <a className={`primary accessUpgradeSms${paymentDetailsReady ? '' : ' is-disabled'}`} href={paymentDetailsReady ? smsHref : undefined} aria-disabled={!paymentDetailsReady} onClick={(event) => { if (!paymentDetailsReady) event.preventDefault(); }}>
             <span className="accessUpgradeSmsIcon"><AppIcon name="message" size={17} className="buttonIcon" /></span><span className="accessUpgradeSmsDivider" aria-hidden="true" /><span>ارسال پیامک درخواست ارتقا</span>
           </a>
