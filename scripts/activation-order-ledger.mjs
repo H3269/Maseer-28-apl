@@ -8,7 +8,7 @@ export function createOrderFingerprints({amount,paidAt,cardLast4,trackingCode=''
  if(!/^\d{7}$/.test(amount)||!/^\d{12}$/.test(paidAt)||!/^\d{4}$/.test(cardLast4))throw new TypeError('order_fingerprint_fields_invalid');
  if(!trackingCode)throw new TypeError('payment_tracking_code_required_for_duplicate_protection');
  if(!/^[A-Za-z0-9_-]{1,24}$/.test(trackingCode))throw new TypeError('order_tracking_code_invalid');
- const identity={version:1,amount,trackingCode:trackingCode.toUpperCase()};
+ const identity={version:2,amount,paidAt,cardLast4,trackingCode:trackingCode.toUpperCase()};
  return {paymentFingerprint:createHmac('sha256',hmacKey).update(JSON.stringify(identity)).digest('base64url'),installationFingerprint:createHmac('sha256',hmacKey).update('installation:'+installationId).digest('base64url')};
 }
 export function sealOrderLedger(ledger,key){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from('path28-order-ledger-v1'));const body=Buffer.concat([c.update(JSON.stringify(ledger),'utf8'),c.final()]);return ['P28OL1',iv.toString('base64url'),c.getAuthTag().toString('base64url'),body.toString('base64url')].join('.');}
@@ -22,12 +22,12 @@ export async function recordOrReuseOrder({activationCode,order,encryptionKey,hma
  const fp=createOrderFingerprints(order,hmacKey);
  const shard=createHash('sha256').update(fp.paymentFingerprint).digest('hex').slice(0,2);
  const path=LEDGER_DIRECTORY+'/'+shard+'.enc';
- for(let n=0;n<8;n++){const cur=await readLedger(repo,token,encryptionKey,path),old=cur.ledger.orders.find(x=>x.paymentFingerprint===fp.paymentFingerprint);
+ for(let n=0;n<12;n++){const cur=await readLedger(repo,token,encryptionKey,path),old=cur.ledger.orders.find(x=>x.paymentFingerprint===fp.paymentFingerprint);
   if(old){if(old.installationFingerprint!==fp.installationFingerprint)throw new Error('payment_already_used_for_different_installation');if(typeof old.activationCode!=='string'||!old.activationCode)throw new Error('existing_order_has_no_recoverable_activation_code');return{created:false,orderId:old.orderId,codeId:old.codeId||'',activationCode:old.activationCode};}
   const record={orderId:randomUUID(),paymentFingerprint:fp.paymentFingerprint,installationFingerprint:fp.installationFingerprint,status:'issued',codeId:getCodeId(activationCode),activationCode:activationCode.trim(),createdAt:now};
   const data={message:'Record encrypted Path28 activation order',content:Buffer.from(sealOrderLedger({version:1,orders:[...cur.ledger.orders,record]},encryptionKey),'utf8').toString('base64'),branch:'main',...(cur.sha?{sha:cur.sha}:{})};
   const{response}=await gh('https://api.github.com/repos/'+repo+'/contents/'+path,token,{method:'PUT',body:JSON.stringify(data)});
-  if(response.ok)return{created:true,orderId:record.orderId,codeId:record.codeId,activationCode:record.activationCode};if(response.status===409||response.status===422)continue;throw new Error('order_ledger_write_failed_http_'+response.status);
+  if(response.ok)return{created:true,orderId:record.orderId,codeId:record.codeId,activationCode:record.activationCode};if(response.status===409||response.status===422){if(n<11)await new Promise(resolve=>setTimeout(resolve,Math.min(25*2**n,800)+(randomBytes(1)[0]%40)));continue;}throw new Error('order_ledger_write_failed_http_'+response.status);
  }
  throw new Error('order_ledger_concurrent_update_retry_exhausted');
 }
