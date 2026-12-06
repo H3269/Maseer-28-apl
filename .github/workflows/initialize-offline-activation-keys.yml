@@ -43,7 +43,7 @@ jobs:
           node-version: '22'
 
       - name: Generate a separate next keypair without overwriting existing files
-        run: node scripts/generate-offline-activation-secrets.mjs "$RUNNER_TEMP/path28-next-key"
+        run: node scripts/generate-activation-signing-keypair.mjs "$RUNNER_TEMP/path28-next-key"
 
       - name: Upload next-key setup artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
