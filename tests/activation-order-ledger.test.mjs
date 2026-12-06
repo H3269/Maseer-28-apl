@@ -200,12 +200,12 @@ test('a different installation cannot reuse a paid order without support transfe
   const mock = installFetchMock();
   try {
     const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
-    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.OLD.CODE' });
+    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.A.A' });
     await assert.rejects(
       recordOrReuseOrder({
         ...common,
         order: { ...order, installationId: 'c'.repeat(64) },
-        activationCode: 'p28a4.NEW.CODE',
+        activationCode: 'p28a4.B.B',
       }),
       /payment_already_used_for_different_installation/u,
     );
@@ -218,28 +218,28 @@ test('one support-authorized transfer rebinds the existing paid order and is ide
   const mock = installFetchMock();
   try {
     const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
-    const first = await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.OLD.CODE' });
+    const first = await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.A.A' });
     const newOrder = { ...order, installationId: 'd'.repeat(64) };
     const transferred = await recordOrReuseOrder({
       ...common,
       order: newOrder,
-      activationCode: 'p28a4.NEW.CODE',
+      activationCode: 'p28a4.B.B',
       transferConfirmed: true,
       now: '2026-12-07T10:00:00.000Z',
     });
     assert.equal(transferred.created, false);
     assert.equal(transferred.transferred, true);
     assert.equal(transferred.orderId, first.orderId);
-    assert.equal(transferred.activationCode, 'p28a4.NEW.CODE');
+    assert.equal(transferred.activationCode, 'p28a4.B.B');
 
     const retry = await recordOrReuseOrder({
       ...common,
       order: newOrder,
-      activationCode: 'p28a4.DIFFERENT.CANDIDATE',
+      activationCode: 'p28a4.C.C',
       transferConfirmed: true,
     });
     assert.equal(retry.transferred, false);
-    assert.equal(retry.activationCode, 'p28a4.NEW.CODE');
+    assert.equal(retry.activationCode, 'p28a4.B.B');
 
     const serialized = Buffer.from([...mock.stored.values()][0].content, 'base64').toString('utf8');
     const ledger = openOrderLedger(serialized, enc);
@@ -258,18 +258,18 @@ test('a paid order cannot be transferred a second time', async () => {
   const mock = installFetchMock();
   try {
     const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
-    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.FIRST.CODE' });
+    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.A.A' });
     await recordOrReuseOrder({
       ...common,
       order: { ...order, installationId: 'e'.repeat(64) },
-      activationCode: 'p28a4.SECOND.CODE',
+      activationCode: 'p28a4.B.B',
       transferConfirmed: true,
     });
     await assert.rejects(
       recordOrReuseOrder({
         ...common,
         order: { ...order, installationId: 'f'.repeat(64) },
-        activationCode: 'p28a4.THIRD.CODE',
+        activationCode: 'p28a4.C.C',
         transferConfirmed: true,
       }),
       /payment_transfer_limit_reached/u,
@@ -283,18 +283,18 @@ test('concurrent transfer attempts to different new installations allow only one
   const mock = installFetchMock();
   try {
     const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
-    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.OLD.CODE' });
+    await recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.A.A' });
     const attempts = await Promise.allSettled([
       recordOrReuseOrder({
         ...common,
         order: { ...order, installationId: '1'.repeat(64) },
-        activationCode: 'p28a4.NEW1.CODE',
+        activationCode: 'p28a4.B.B',
         transferConfirmed: true,
       }),
       recordOrReuseOrder({
         ...common,
         order: { ...order, installationId: '2'.repeat(64) },
-        activationCode: 'p28a4.NEW2.CODE',
+        activationCode: 'p28a4.C.C',
         transferConfirmed: true,
       }),
     ]);
