@@ -26,7 +26,7 @@ test('simultaneous duplicate order submissions converge on one committed code', 
     return new Response(JSON.stringify({ encoding: 'base64', content: stored.content, sha: stored.sha }), { status: 200 });
   };
   try {
-    const common = { order, encryptionKey, hmacKey, repo: 'owner/repo', token: 'test-token' };
+    const common = { order, encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
     const [first, second] = await Promise.all([
       recordOrReuseOrder({ ...common, activationCode: 'p28a4.A.A' }),
       recordOrReuseOrder({ ...common, activationCode: 'p28a4.B.B' }),
