@@ -3,6 +3,8 @@ name: Android Debug APK (No Deployment)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'support/private/order-ledger.enc'
   workflow_dispatch:
   pull_request:
     branches: [main]
