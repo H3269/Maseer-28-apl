@@ -1,0 +1,150 @@
+name: Android Production Release APK (No Deployment)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-production-release
+  cancel-in-progress: false
+
+jobs:
+  build-production-release-apk:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install locked web dependencies
+        run: npm ci
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Validate the 34-topic content catalogue
+        run: npm run validate:content
+
+      - name: Build encrypted full paid-content package
+        env:
+          PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ]; then
+            echo "PAID_CONTENT_ENCRYPTION_KEY repository secret is required."
+            exit 1
+          fi
+          npm run content:build-paid-package
+
+      - name: Prepare production application mode
+        run: npm run prepare:production
+
+      - name: Audit packaged paid-content boundary
+        env:
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
+        run: |
+          if [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
+            echo "VITE_ACTIVATION_PUBLIC_KEY repository variable is required."
+            exit 1
+          fi
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          npm run audit:build-content
+
+      - name: Install pinned Capacitor toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+
+      - name: Generate Android project and sync web assets
+        env:
+          VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
+        run: |
+          VITE_ANDROID_BUILD=true npm run build -- --base=./
+          npx cap add android
+          node scripts/install-android-offline-vault.mjs
+          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+          npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output android/app/src/main/res/drawable-nodpi/ic_launcher_art.png --format png resize 432 432 --fit contain --background "#ffffff"
+          cat > android/app/src/main/res/drawable/ic_launcher_foreground_inset.xml <<'XML'
+          <inset xmlns:android="http://schemas.android.com/apk/res/android"
+            android:drawable="@drawable/ic_launcher_art"
+            android:inset="16.6667%" />
+          XML
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${spec%%:*}"; pixels="${spec##*:}"; mkdir -p "android/app/src/main/res/mipmap-${density}";
+            npx --yes --package=sharp-cli@6.1.0 -- sharp --input public/assets/splash-logo.webp --output "android/app/src/main/res/mipmap-${density}/ic_launcher.png" --format png resize "${pixels}" "${pixels}" --fit contain --background "#ffffff";
+            cp "android/app/src/main/res/mipmap-${density}/ic_launcher.png" "android/app/src/main/res/mipmap-${density}/ic_launcher_round.png";
+          done
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <resources>
+            <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
+          </adaptive-icon>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background" />
+            <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
+          </adaptive-icon>
+          XML
+          npx cap sync android
+          python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
+
+      - name: Configure and verify production release signing
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: node scripts/configure-android-release-signing.mjs
+
+      - name: Build signed production release APK
+        working-directory: android
+        env:
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Validate production APK signature and install identity
+        env:
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: node scripts/validate-android-release-apk.mjs
+
+      - name: Prepare production delivery artifact
+        run: |
+          mkdir -p delivery
+          cp android/app/build/outputs/apk/release/app-release.apk delivery/Maseer-28-release.apk
+          keytool -printcert -jarfile android/app/build/outputs/apk/release/app-release.apk > delivery/SIGNING-CERTIFICATE.txt
+          printf '%s\n' 'Build profile: Android production release APK.' 'Package ID: ir.maseer28.mobile.' "Android versionCode: ${GITHUB_RUN_NUMBER}" 'Signing: dedicated Path28 production release key; certificate fingerprint verified.' 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'This artifact is for review; test installation, activation, updates, and offline paid-content access before distribution.' > delivery/BUILD-NOTES.txt
+
+      - name: Upload production APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: maseer-28-android-production-release
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 90
