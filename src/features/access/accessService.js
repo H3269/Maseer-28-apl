@@ -4,7 +4,7 @@ import { getInstallationIdentity } from './nativeOfflineVault.js';
 export const ACTIVATION_STORAGE_KEY = 'maseer28_signed_activation_v1';
 const ACTIVE_PUBLIC_KEY = import.meta.env?.VITE_ACTIVATION_PUBLIC_KEY || '';
 const PUBLIC_KEYRING = [
-  ...(import.meta.env?.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\\s]+/u).filter(Boolean),
+  ...(import.meta.env?.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\s]+/u).filter(Boolean),
   ACTIVE_PUBLIC_KEY,
 ].filter((value, index, values) => value && values.indexOf(value) === index);
 
