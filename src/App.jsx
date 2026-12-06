@@ -7,7 +7,7 @@ import { legacySourceLabel } from './features/library/legacyLibraryMeta.js';
 import { ensureSeedBookContent, purgeLegacySeedBookContent, useLibrary } from './features/library/useLibrary.js';
 import { createVersionRecord, normalizeBookContent } from './features/library/bookUtils.js';
 import { libraryRepository } from './features/library/libraryRepository.js';
-import { fetchFreeBookPreviewContent, fetchFreeTopicPreviewContent, fetchPremiumBookContent, fetchPremiumTopicContent, syncPremiumCatalogOffline } from './features/content/contentApi.js';
+import { fetchFreeBookPreviewContent, fetchFreeTopicPreviewContent, fetchPremiumBookContent, fetchPremiumTopicContent, inspectPremiumCatalogOfflineReadiness, syncPremiumCatalogOffline } from './features/content/contentApi.js';
 import {
   APP_CONFIG,
   COPYRIGHT_KEY,
@@ -156,6 +156,7 @@ function MainApp() {
 
   const [offlineCatalogRevision, setOfflineCatalogRevision] = useState(0);
   const [offlineStatus, setOfflineStatus] = useState('checking');
+  const [offlineCatalogStatus, setOfflineCatalogStatus] = useState('checking');
   const [offlineContentWarning, setOfflineContentWarning] = useState('');
 
   const [journey, setJourney] = useState(initial.state);
@@ -224,6 +225,28 @@ function MainApp() {
     window.addEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
     return () => window.removeEventListener('path28-offline-catalog-ready', handleOfflineCatalogReady);
   }, []);
+
+  // A localStorage counter is only a hint, never proof of premium offline
+  // readiness. Re-open every encrypted record from Android Keystore and
+  // validate its revision and complete payload before showing the full badge.
+  useEffect(() => {
+    let cancelled = false;
+    if (globalThis.Capacitor?.isNativePlatform?.() !== true) {
+      setOfflineCatalogStatus('not-applicable');
+      return () => { cancelled = true; };
+    }
+    if (accessSnapshot.status !== 'verified' || !accessSnapshot.installationId) {
+      setOfflineCatalogStatus('not-entitled');
+      return () => { cancelled = true; };
+    }
+    setOfflineCatalogStatus('checking');
+    inspectPremiumCatalogOfflineReadiness().then((result) => {
+      if (!cancelled) setOfflineCatalogStatus(result.ready ? 'ready' : 'incomplete');
+    }).catch(() => {
+      if (!cancelled) setOfflineCatalogStatus('incomplete');
+    });
+    return () => { cancelled = true; };
+  }, [accessSnapshot.status, accessSnapshot.installationId, offlineCatalogRevision]);
 
   // Production metadata is written only by the explicit Publish action.
   // Preview builds may show their own release notes; production builds accept production metadata only.
@@ -613,6 +636,12 @@ function MainApp() {
   }, [readerState, offlineCatalogRevision, accessSnapshot]);
 
   function requestUpgrade() {
+    // A verified full entitlement must never be sent back through payment or
+    // activation. If content is missing, report a content-recovery problem.
+    if (hasFullCatalogAccess()) {
+      setOfflineContentWarning('دسترسی کامل این نصب معتبر است؛ محتوای لازم برای این بخش هنوز آماده یا بازیابی نشده است. صفحه ارتقا لازم نیست.');
+      return;
+    }
     setUpgradeReturnScreen(screen === 'upgrade' ? 'dashboard' : screen);
     setUpgradeMessage('در حال حاضر از نسخه رایگان استفاده می‌کنی. برای دسترسی به تمامی امکانات اپلیکیشن، درخواست ارتقا ثبت کن.');
     navigate('upgrade');
@@ -1260,7 +1289,8 @@ function navigate(next) {
   const navVisible = onboardingComplete;
   // Keep the existing day/library behavior; expose page help during onboarding only.
   const assistantVisible = navVisible || ['home', 'howWorks', 'about', 'profile', 'pathSetup', 'assessment'].includes(screen);
-  const assistantAccessAllowed = (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
+  const assistantAccessAllowed = hasFullCatalogAccess()
+    || (APP_CONFIG.TEST_MODE && import.meta.env.VITE_ACCESS_TEST_FULL_ENTITLEMENT === 'true')
     || (screen === 'day'
       ? hasResourceAccess({ type: 'assistant-day', topicKey: journey.profileData?.problem, day: currentDay })
       : screen === 'books'
@@ -1274,7 +1304,8 @@ function navigate(next) {
   return (
     <div className="app">
       <Header activeDay={headerDay} />
-      {offlineStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">محتوای پایه نصب‌شده برای استفاده آفلاین آماده است.</div>}
+      {offlineCatalogStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">دسترسی آفلاین فعال است.</div>}
+      {offlineCatalogStatus !== 'ready' && offlineStatus === 'ready' && <div role="status" aria-live="polite" className="offlineReadyNotice">محتوای پایه نصب‌شده برای استفاده آفلاین آماده است.</div>}
       {offlineContentWarning && <div role="status" aria-live="polite" className="feedback offlineContentWarning">{offlineContentWarning}</div>}
       {screen === 'home' && <Home onStart={start} onHow={() => navigate('howWorks')} onAbout={() => navigate('about')} />}
       {screen === 'howWorks' && <HowWorks onBack={() => navigate('home')} />}
@@ -1297,7 +1328,7 @@ function navigate(next) {
       {screen === 'done' && <Done journey={journey} onReport={() => navigate('report')} onBooks={() => openBooks('done')} onSupport={() => openSupport('done')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} />}
       {screen === 'report' && (category ? <Report journey={journey} userProfile={userProfile} content={content} onBooks={() => openBooks('report')} onSupport={() => openSupport('report')} onDashboard={() => navigate('dashboard')} onArchive={() => navigate('archive')} onNew={startNewPathFromArchive} /> : <section className="card" role="status"><h2>در حال آماده‌سازی گزارش</h2><p>{topicLoadState.error || 'عنوان روزهای مسیر در حال دریافت است…'}</p></section>)}
       {screen === 'archive' && <Archive journey={journey} content={content} onLoadTopic={loadTopicForScreen} onDeleteArchive={deleteSingleArchive} onBack={() => navigate('dashboard')} onNew={startNewPathFromArchive} />}
-      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen notice={upgradeMessage} onBack={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} /></Suspense>}
+      {screen === 'upgrade' && <Suspense fallback={<section className="card"><p>در حال آماده‌سازی صفحه ارتقا…</p></section>}><UpgradeScreen notice={upgradeMessage} onOfflineReady={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} onBack={() => navigate(upgradeReturnScreen || (onboardingComplete ? 'dashboard' : 'home'))} /></Suspense>}
       <div className="appBottomDock" aria-label="پایین صفحه برنامه">
         {navVisible && <BottomNav screen={screen} onHome={() => navigate('dashboard')} onProfile={() => openProfileEditor(screen)} onBooks={() => openBooks(screen)} onSupport={() => openSupport(screen)} onArchive={() => navigate('archive')} />}
         <VersionFooter />
