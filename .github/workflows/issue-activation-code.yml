@@ -98,7 +98,7 @@ jobs:
           }
 
           const expectedPublic = String(process.env.VITE_ACTIVATION_PUBLIC_KEY || '').trim();
-          const keyring = [expectedPublic, ...String(process.env.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\\s]+/u)].filter(Boolean);
+          const keyring = [expectedPublic, ...String(process.env.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\s]+/u)].filter(Boolean);
           if (!expectedPublic || !keyring.includes(expectedPublic)) {
             throw new Error('active_signing_public_key_must_be_present_in_verification_keyring');
           }
