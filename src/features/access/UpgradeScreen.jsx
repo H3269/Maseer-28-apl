@@ -8,7 +8,7 @@ import {
   subscribeAccessState,
 } from './accessService.js';
 import { buildUpgradeSmsBody } from './upgradeSms.js';
-import { syncPremiumCatalogOffline } from '../content/contentApi.js';
+import { inspectPremiumCatalogOfflineReadiness, syncPremiumCatalogOffline } from '../content/contentApi.js';
 import { normalizeActivationCodeInput } from './activationCode.js';
 import AppIcon from '../../shared/components/AppIcon.jsx';
 const asciiDigits=v=>String(v??'').replace(/[۰-۹٠-٩]/g,d=>{const i='۰۱۲۳۴۵۶۷۸۹'.indexOf(d);return String(i>=0?i:'٠١٢٣٤٥٦٧٨٩'.indexOf(d));});
@@ -43,7 +43,7 @@ const ERROR_MESSAGES = {
   android_installation_identity_timeout: 'بخش امن اندروید در زمان مقرر پاسخ نداد. ساخت شناسه نصب متوقف شد؛ دوباره تلاش کن.',
 };
 
-export default function UpgradeScreen({ onBack, notice = '' }) {
+export default function UpgradeScreen({ onBack, onOfflineReady = null, notice = '' }) {
   const [access, setAccess] = useState(getAccessSnapshot);
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('در حال بررسی وضعیت دسترسی…');
@@ -149,6 +149,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
     setSyncBusy(true);
     setSyncProgress({ completed: 0, total: 39, label: 'آماده‌سازی دریافت محتوا', failed: 0 });
     setMessage('دسترسی کامل فعال است. در حال آماده‌سازی آفلاین ۳۴ موضوع و پنج کتاب در پس‌زمینه؛ استفاده از برنامه در این مدت آزاد است.');
+    let offlineReady = false;
     try {
       const result = await syncPremiumCatalogOffline({
         force,
@@ -164,8 +165,14 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
       if (globalThis.localStorage?.getItem(readyKey) !== '39') {
         throw new Error('offline_catalog_readiness_persist_failed');
       }
+      const readiness = await inspectPremiumCatalogOfflineReadiness();
+      if (!readiness.ready) {
+        const firstFailure = readiness.failures?.[0]?.reason || readiness.reason || 'offline_readback_verification_failed';
+        throw new Error('offline_catalog_readback_failed:' + firstFailure);
+      }
       window.dispatchEvent(new Event('path28-offline-catalog-ready'));
-      setMessage('آماده‌سازی آفلاین هر ۳۴ موضوع و پنج کتاب کامل شد. دسترسی کامل از زمان تأیید کد فعال بوده و اکنون همه محتوا نیز برای استفاده آفلاین ذخیره شده است.');
+      setMessage('دسترسی آفلاین فعال است. تمام ۳۴ موضوع و پنج کتاب از مخزن امن همین گوشی بازیابی و بررسی شدند.');
+      offlineReady = true;
     } catch (error) {
       const failed = Array.isArray(error?.failures) ? error.failures : [];
       setSyncProgress((previous) => ({ completed: previous?.completed || 0, total: 39, label: 'ذخیره آفلاین کامل نشد', failed: failed.length || 1 }));
@@ -180,6 +187,7 @@ export default function UpgradeScreen({ onBack, notice = '' }) {
           : 'ذخیره آفلاین کامل نشد. علت فنی ثبت‌شده: ' + reason + '.');
     } finally {
       setSyncBusy(false);
+      if (offlineReady) onOfflineReady?.();
     }
   };
 
