@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createDecipheriv, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { buildPaidContentPackage } from '../scripts/build-paid-content-package.mjs';
+import assistantExamples from '../src/features/assistant/sharedDailyAssistantExamples.v1.json' with { type: 'json' };
 
 const readJson = async (path) => JSON.parse(await readFile(new URL('../' + path, import.meta.url), 'utf8'));
 const decode = (value) => Buffer.from(value, 'base64url');
@@ -19,6 +20,7 @@ test('paid package contains encrypted full records for 34 topics and five books'
     content: await readJson('public/content/path-content.json'),
     overrides: await readJson('public/content/daily-text-overrides.v1.json'),
     topicsRegistry: await readJson('public/assistant/knowledge/topics.v1.json'),
+    assistantExamples,
     books,
     contentKey,
   });
@@ -27,6 +29,20 @@ test('paid package contains encrypted full records for 34 topics and five books'
   assert.equal(built.manifest.records.filter((item) => item.type === 'topic').length, 34);
   assert.equal(built.manifest.records.filter((item) => item.type === 'book').length, 5);
 
+  const decryptPayload = (record) => {
+    const decipher = createDecipheriv('aes-256-gcm', contentKey, decode(record.encrypted.iv));
+    decipher.setAAD(Buffer.from('maseer28|paid-bundle|' + record.contentId + '|' + record.revision));
+    const ciphertext = decode(record.encrypted.ciphertext);
+    decipher.setAuthTag(ciphertext.subarray(-16));
+    return JSON.parse(Buffer.concat([decipher.update(ciphertext.subarray(0, -16)), decipher.final()]).toString('utf8'));
+  };
+  const fullTopicExamples = decryptPayload(built.records.find((record) => record.contentId === 'topic:T11'));
+  assert.ok(fullTopicExamples.category.days[3].exerciseExample?.trim(),
+    'paid topic package must include the day-four exercise example inside ciphertext');
+  assert.ok(fullTopicExamples.category.days[3].actionExample?.trim(),
+    'paid topic package must include the day-four action example inside ciphertext');
+  assert.equal(fullTopicExamples.category.days[3].exerciseExample,
+    assistantExamples.records.find((record) => record.topicId === 'T11' && record.day === 4).exerciseExample);
   for (const record of [built.records[0], built.records[34]]) {
     const decipher = createDecipheriv('aes-256-gcm', contentKey, decode(record.encrypted.iv));
     decipher.setAAD(Buffer.from('maseer28|paid-bundle|' + record.contentId + '|' + record.revision));
@@ -57,6 +73,7 @@ test('encrypted paid bundle ciphertext does not contain readable source text', a
     content: await readJson('public/content/path-content.json'),
     overrides: await readJson('public/content/daily-text-overrides.v1.json'),
     topicsRegistry: await readJson('public/assistant/knowledge/topics.v1.json'),
+    assistantExamples,
     books,
     contentKey: Buffer.alloc(32, 23),
   });
