@@ -13,6 +13,7 @@ on:
       - '.github/workflows/android-debug-apk.yml'
       - 'tests/**'
       - 'scripts/**'
+      - 'docs/**'
       - 'index.html'
       - '*.config.*'
       - 'src/**'
