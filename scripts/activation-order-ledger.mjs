@@ -6,8 +6,9 @@ function decodeKey(value,name){if(typeof value!=='string'||!/^[A-Za-z0-9_-]+$/u.
 export function createOrderFingerprints({amount,paidAt,cardLast4,trackingCode='',installationId},hmacKey){
  if([amount,paidAt,cardLast4,installationId].some(v=>typeof v!=='string'||!v))throw new TypeError('order_fingerprint_fields_required');
  if(!/^\d{7}$/.test(amount)||!/^\d{12}$/.test(paidAt)||!/^\d{4}$/.test(cardLast4))throw new TypeError('order_fingerprint_fields_invalid');
- if(trackingCode&&!/^[A-Za-z0-9_-]{1,24}$/.test(trackingCode))throw new TypeError('order_tracking_code_invalid');
- const identity=trackingCode?{version:1,amount,paidAt,cardLast4,trackingCode}:{version:1,amount,paidAt,cardLast4,installationId};
+ if(!trackingCode)throw new TypeError('payment_tracking_code_required_for_duplicate_protection');
+ if(!/^[A-Za-z0-9_-]{1,24}$/.test(trackingCode))throw new TypeError('order_tracking_code_invalid');
+ const identity={version:1,amount,trackingCode:trackingCode.toUpperCase()};
  return {paymentFingerprint:createHmac('sha256',hmacKey).update(JSON.stringify(identity)).digest('base64url'),installationFingerprint:createHmac('sha256',hmacKey).update('installation:'+installationId).digest('base64url')};
 }
 export function sealOrderLedger(ledger,key){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from('path28-order-ledger-v1'));const body=Buffer.concat([c.update(JSON.stringify(ledger),'utf8'),c.final()]);return ['P28OL1',iv.toString('base64url'),c.getAuthTag().toString('base64url'),body.toString('base64url')].join('.');}
