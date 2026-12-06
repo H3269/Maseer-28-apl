@@ -15,6 +15,9 @@ try {
   let blockEntryModule = true;
   let blockedModuleRequests = 0;
   let mainFrameNavigations = 0;
+  let holdFirstProbe = true;
+  let releaseFirstProbe;
+  const firstProbeGate = new Promise((resolve) => { releaseFirstProbe = resolve; });
 
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) mainFrameNavigations += 1;
@@ -33,14 +36,16 @@ try {
   assert.ok(blockedModuleRequests > 0, 'The test must block the actual entry module request');
   const navigationCountBeforeReconnect = mainFrameNavigations;
 
-  // Allow multiple passive probes and prove none of them reloads the document.
+  // Keep the passive probe pending beyond the interval at which another probe would run.
   await page.waitForTimeout(5500);
   assert.equal(mainFrameNavigations, navigationCountBeforeReconnect,
-    'Passive reconnect probes must never reload the Telegram WebView');
+    'Passive reconnect probes must never reload the app WebView');
 
-  // Restore the network in the same page/session and use the visible retry action.
+  // Restore the entry module and click while the passive probe is still pending.
+  // Explicit recovery must proceed independently instead of being discarded.
   blockEntryModule = false;
   await page.locator('#path28-boot-retry').click();
+  releaseFirstProbe();
   await page.waitForFunction(() => !document.getElementById('path28-boot-recovery'), null, { timeout: 45000 });
   assert.ok(mainFrameNavigations > navigationCountBeforeReconnect,
     'The explicit retry should reload the same WebView after the entry module is reachable');
