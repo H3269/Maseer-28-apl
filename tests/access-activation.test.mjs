@@ -245,3 +245,26 @@ test('p28a4 compact P-256 activation code fits two GSM-7 SMS parts and decrypts 
   assert.equal(wrongTarget.reason, 'wrong_target');
 });
 
+
+
+test('activation verification keyring preserves old codes and accepts codes signed by a rotated key', async () => {
+  const targetId = '12345678-1234-4234-8234-123456789abc';
+  const next = generateKeyPairSync('ed25519');
+  const nextPublicDer = next.publicKey.export({ type: 'spki', format: 'der' });
+  const nextPublic = nextPublicDer.subarray(nextPublicDer.length - 32).toString('base64url');
+  const keyring = [nextPublic, publicKeyBase64Url];
+
+  const oldCode = issueCode({ targetId });
+  const oldResult = await verifyActivationCode(oldCode, keyring, { targetId, cryptoProvider: webcrypto });
+  assert.equal(oldResult.valid, true);
+
+  const payload = createActivationPayload({ targetId, codeId: randomUUID(), issuedAt: new Date().toISOString() });
+  const bytes = Buffer.from(serializeActivationPayload(payload), 'utf8');
+  const newCode = 'p28a1.' + bytes.toString('base64url') + '.' + sign(null, bytes, next.privateKey).toString('base64url');
+  const newResult = await verifyActivationCode(newCode, keyring, { targetId, cryptoProvider: webcrypto });
+  assert.equal(newResult.valid, true);
+
+  const invalid = await verifyActivationCode(newCode, [publicKeyBase64Url], { targetId, cryptoProvider: webcrypto });
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.reason, 'invalid_signature');
+});
