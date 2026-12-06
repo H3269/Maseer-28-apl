@@ -98,6 +98,10 @@ export function buildPaidContentPackage({ content, overrides, topicsRegistry, bo
       if (Number(day?.day) !== index + 1 || day.locked === true) {
         throw new Error('paid_topic_day_invalid:' + key + ':' + (index + 1));
       }
+      if (typeof day.exerciseExample !== 'string' || !day.exerciseExample.trim()
+        || typeof day.actionExample !== 'string' || !day.actionExample.trim()) {
+        throw new Error('paid_topic_assistant_guide_incomplete:' + key + ':' + (index + 1));
+      }
     });
     const contentId = 'topic:' + topic.topic_id;
     const payload = {
