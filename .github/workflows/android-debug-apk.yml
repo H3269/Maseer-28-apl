@@ -17,6 +17,7 @@ on:
       - 'src/**'
       - 'public/**'
       - 'scripts/**'
+      - 'docs/**'
       - 'server/content-api/**'
       - 'package.json'
       - 'package-lock.json'
