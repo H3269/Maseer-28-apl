@@ -204,6 +204,65 @@ function assertCompletePaidContentPayload(payload, item) {
   throw new Error('paid_bundle_content_id_invalid');
 }
 
+export async function inspectPremiumCatalogOfflineReadiness({ fetchImpl = globalThis.fetch } = {}) {
+  const snapshot = getAccessSnapshot();
+  const total = 39;
+  if (globalThis.Capacitor?.isNativePlatform?.() !== true) {
+    return { ready: false, reason: 'android_offline_vault_required', completed: 0, total, failures: [] };
+  }
+  if (snapshot.status !== 'verified' || !snapshot.installationId) {
+    return { ready: false, reason: 'verified_full_access_required', completed: 0, total, failures: [] };
+  }
+  try {
+    const entitlement = snapshot.entitlement;
+    if (!(typeof entitlement?.wrappedContentKey === 'string' && entitlement.wrappedContentKey)
+      && !entitlement?.contentKeyEnvelope) {
+      return { ready: false, reason: 'offline_content_key_unavailable', completed: 0, total, failures: [] };
+    }
+    const manifest = await loadPaidBundleManifest(fetchImpl);
+    const preflight = await validateOfflineContentKeyEnvelope({
+      contentKeyEnvelope: entitlement.contentKeyEnvelope,
+      expectedContentKeyFingerprint: manifest.contentKeyFingerprint,
+    });
+    if (preflight?.valid !== true) {
+      return { ready: false, reason: 'offline_content_key_preflight_failed', completed: 0, total, failures: [] };
+    }
+    let completed = 0;
+    const failures = [];
+    for (const item of manifest.records) {
+      try {
+        const stored = await readEncryptedOfflineRecord({ contentId: item.contentId, revision: item.revision });
+        if (!stored || stored.revision !== item.revision || typeof stored.plaintext !== 'string') {
+          throw new Error('offline_record_revision_or_payload_mismatch');
+        }
+        const payload = JSON.parse(stored.plaintext);
+        assertCompletePaidContentPayload(payload, item);
+        completed += 1;
+      } catch (error) {
+        failures.push({
+          contentId: item.contentId,
+          reason: String(error?.message || error?.code || 'offline_record_unavailable').slice(0, 240),
+        });
+      }
+    }
+    return {
+      ready: failures.length === 0 && completed === total,
+      reason: failures.length ? 'offline_catalog_incomplete' : null,
+      completed,
+      total,
+      failures,
+    };
+  } catch (error) {
+    return {
+      ready: false,
+      reason: String(error?.message || error?.code || 'offline_catalog_verification_failed').slice(0, 240),
+      completed: 0,
+      total,
+      failures: [],
+    };
+  }
+}
+
 async function loadOfflinePremiumRecordOnce(contentId, {
   fetchImpl = globalThis.fetch,
   entitlement = getAccessSnapshot().entitlement,
