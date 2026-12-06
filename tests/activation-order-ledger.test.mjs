@@ -308,3 +308,25 @@ test('concurrent transfer attempts to different new installations allow only one
     mock.restore();
   }
 });
+
+
+test('transfer approval cannot silently create a new order when no matching prior payment exists', async () => {
+  const mock = installFetchMock();
+  try {
+    await assert.rejects(
+      recordOrReuseOrder({
+        activationCode: 'p28a4.A.A',
+        order,
+        encryptionKey: enc,
+        hmacKey: mac,
+        repo: 'owner/repo',
+        token: 'test-token',
+        transferConfirmed: true,
+      }),
+      /transfer_requested_but_existing_order_not_found/u,
+    );
+    assert.equal(mock.stored.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
