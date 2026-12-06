@@ -149,3 +149,33 @@
   flex: 0 0 auto !important;
 }
 /* Safe-area correction validated by reader-android-safe-area regression coverage. */
+
+
+/* The prepared-question dialog is nested inside the bounded assistant dialog.
+   Do not let the generic Android validation-card viewport limit size it beyond
+   that parent: the parent clips overflow, so the last questions become unreachable.
+   Keep the card within its overlay and make the options list the sole scroll area. */
+.app .libraryAssistantPromptModal {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden !important;
+  -webkit-overflow-scrolling: auto;
+}
+.app .libraryAssistantPromptCard {
+  box-sizing: border-box;
+  width: min(100%, 480px);
+  max-height: calc(100% - 24px) !important;
+  min-height: 0;
+  overflow: hidden !important;
+}
+.app .libraryAssistantPromptOptions {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
