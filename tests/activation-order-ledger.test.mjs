@@ -1,15 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createOrderFingerprints, sealOrderLedger, openOrderLedger, recordOrReuseOrder } from '../scripts/activation-order-ledger.mjs';
-const enc=randomBytes(32),mac=randomBytes(32),order={installationId:'a'.repeat(64),amount:'3000000',paidAt:'140509142356',cardLast4:'1234',trackingCode:'TXN_ABC123'};
-test('encrypted order ledger round-trips without exposing its contents',()=>{const x={version:1,orders:[{orderId:'x',activationCode:'p28a4.secret'}]},s=sealOrderLedger(x,enc);assert.match(s,/^P28OL1\./u);assert.equal(s.includes('secret'),false);assert.deepEqual(openOrderLedger(s,enc),x);});
-test('tampering and wrong encryption key are rejected',()=>{const p=sealOrderLedger({version:1,orders:[]},enc).split('.');p[3]=(p[3][0]==='A'?'B':'A')+p[3].slice(1);assert.throws(()=>openOrderLedger(p.join('.'),enc));assert.throws(()=>openOrderLedger(sealOrderLedger({version:1,orders:[]},enc),randomBytes(32)));});
-test('payment reference is the stable deduplication key even if other SMS fields differ',()=>{const a=createOrderFingerprints(order,mac);assert.equal(a.paymentFingerprint,createOrderFingerprints({...order,paidAt:'140509142357',cardLast4:'9876'},mac).paymentFingerprint);assert.notEqual(a.paymentFingerprint,createOrderFingerprints({...order,trackingCode:'TXN_OTHER'},mac).paymentFingerprint);});
-test('missing payment reference is rejected because duplicate prevention would be ambiguous',()=>{assert.throws(()=>createOrderFingerprints({...order,trackingCode:''},mac),/payment_tracking_code_required_for_duplicate_protection/);});
 
+const enc = randomBytes(32);
+const mac = randomBytes(32);
+const order = {
+  installationId: 'a'.repeat(64),
+  amount: '3000000',
+  paidAt: '140509142356',
+  cardLast4: '1234',
+  trackingCode: 'TXN_ABC123',
+};
 
-test('simultaneous duplicate order submissions converge on one committed code', async () => {
+function installFetchMock() {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   let sequence = 0;
@@ -21,13 +26,103 @@ test('simultaneous duplicate order submissions converge on one committed code', 
       if (current && payload.sha !== current.sha) return new Response('{}', { status: 409 });
       if (!current && payload.sha) return new Response('{}', { status: 409 });
       sequence += 1;
-      stored.set(key, { content: payload.content, sha: 'blob-' + sequence });
-      return new Response(JSON.stringify({ content: { sha: 'blob-' + sequence } }), { status: 201 });
+      const sha = 'blob-' + sequence;
+      stored.set(key, { content: payload.content, sha });
+      return new Response(JSON.stringify({ content: { sha } }), { status: 201 });
     }
     const current = stored.get(key);
     if (!current) return new Response('{}', { status: 404 });
-    return new Response(JSON.stringify({ encoding: 'base64', content: current.content, sha: current.sha }), { status: 200 });
+    return new Response(JSON.stringify({
+      encoding: 'base64',
+      content: current.content,
+      sha: current.sha,
+    }), { status: 200 });
   };
+  return {
+    stored,
+    restore() { globalThis.fetch = previousFetch; },
+  };
+}
+
+test('encrypted order ledger round-trips without exposing its contents', () => {
+  const value = { version: 1, orders: [{ orderId: 'x', activationCode: 'p28a4.secret' }] };
+  const serialized = sealOrderLedger(value, enc);
+  assert.match(serialized, /^P28OL1\./u);
+  assert.equal(serialized.includes('secret'), false);
+  assert.deepEqual(openOrderLedger(serialized, enc), value);
+});
+
+test('tampering and wrong encryption key are rejected', () => {
+  const parts = sealOrderLedger({ version: 1, orders: [] }, enc).split('.');
+  parts[3] = (parts[3][0] === 'A' ? 'B' : 'A') + parts[3].slice(1);
+  assert.throws(() => openOrderLedger(parts.join('.'), enc));
+  assert.throws(() => openOrderLedger(sealOrderLedger({ version: 1, orders: [] }, enc), randomBytes(32)));
+});
+
+test('payment fingerprint includes amount, payment time, card suffix and tracking reference', () => {
+  const base = createOrderFingerprints(order, mac);
+  assert.equal(base.paymentFingerprint, createOrderFingerprints({ ...order }, mac).paymentFingerprint);
+  for (const change of [
+    { paidAt: '140509142357' },
+    { cardLast4: '9876' },
+    { amount: '2000000' },
+    { trackingCode: 'TXN_OTHER' },
+  ]) {
+    assert.notEqual(base.paymentFingerprint, createOrderFingerprints({ ...order, ...change }, mac).paymentFingerprint);
+  }
+});
+
+test('missing payment reference is rejected because duplicate prevention would be ambiguous', () => {
+  assert.throws(
+    () => createOrderFingerprints({ ...order, trackingCode: '' }, mac),
+    /payment_tracking_code_required_for_duplicate_protection/u,
+  );
+});
+
+
+test('existing version-1 order records are reused after fingerprint hardening', async () => {
+  const mock = installFetchMock();
+  try {
+    const fingerprints = createOrderFingerprints(order, mac);
+    const legacyIdentity = { version: 1, amount: order.amount, trackingCode: order.trackingCode.toUpperCase() };
+    const legacyFingerprint = (await import('node:crypto')).createHmac('sha256', mac)
+      .update(JSON.stringify(legacyIdentity)).digest('base64url');
+    const shard = createHash('sha256').update(legacyFingerprint).digest('hex').slice(0, 2);
+    const path = 'https://api.github.com/repos/owner/repo/contents/support/private/orders/' + shard + '.enc';
+    const serialized = sealOrderLedger({
+      version: 1,
+      orders: [{
+        orderId: 'legacy-order',
+        paymentFingerprint: legacyFingerprint,
+        installationFingerprint: fingerprints.installationFingerprint,
+        status: 'issued',
+        codeId: 'legacy-code-id',
+        activationCode: 'p28a4.LEGACY.CODE',
+        createdAt: '2026-12-01T10:00:00.000Z',
+      }],
+    }, enc);
+    mock.stored.set(path, {
+      content: Buffer.from(serialized, 'utf8').toString('base64'),
+      sha: 'legacy-blob',
+    });
+    const result = await recordOrReuseOrder({
+      activationCode: 'p28a4.NEW.CANDIDATE',
+      order,
+      encryptionKey: enc,
+      hmacKey: mac,
+      repo: 'owner/repo',
+      token: 'test-token',
+    });
+    assert.equal(result.created, false);
+    assert.equal(result.orderId, 'legacy-order');
+    assert.equal(result.activationCode, 'p28a4.LEGACY.CODE');
+  } finally {
+    mock.restore();
+  }
+});
+
+test('simultaneous duplicate submissions for the same installation reuse one committed code', async () => {
+  const mock = installFetchMock();
   try {
     const common = { order, encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
     const [first, second] = await Promise.all([
@@ -35,11 +130,67 @@ test('simultaneous duplicate order submissions converge on one committed code', 
       recordOrReuseOrder({ ...common, activationCode: 'p28a4.B.B' }),
     ]);
     assert.equal(first.activationCode, second.activationCode);
-    assert.equal(stored.size, 1);
-    const serialized = Buffer.from([...stored.values()][0].content, 'base64').toString('utf8');
-    const ledger = openOrderLedger(serialized, enc);
-    assert.equal(ledger.orders.length, 1);
+    assert.equal(mock.stored.size, 1);
+    const serialized = Buffer.from([...mock.stored.values()][0].content, 'base64').toString('utf8');
+    assert.equal(openOrderLedger(serialized, enc).orders.length, 1);
   } finally {
-    globalThis.fetch = previousFetch;
+    mock.restore();
   }
+});
+
+test('the same payment cannot be committed concurrently for two different installations', async () => {
+  const mock = installFetchMock();
+  try {
+    const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
+    const results = await Promise.allSettled([
+      recordOrReuseOrder({ ...common, order, activationCode: 'p28a4.A.A' }),
+      recordOrReuseOrder({
+        ...common,
+        order: { ...order, installationId: 'b'.repeat(64) },
+        activationCode: 'p28a4.B.B',
+      }),
+    ]);
+    assert.equal(results.filter(x => x.status === 'fulfilled').length, 1);
+    const rejected = results.find(x => x.status === 'rejected');
+    assert.match(String(rejected.reason), /payment_already_used_for_different_installation/u);
+    const serialized = Buffer.from([...mock.stored.values()][0].content, 'base64').toString('utf8');
+    assert.equal(openOrderLedger(serialized, enc).orders.length, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('concurrent distinct payments colliding into one shard do not overwrite each other', async () => {
+  const mock = installFetchMock();
+  try {
+    const first = { ...order, trackingCode: 'TXN_SHARD_A' };
+    const firstFp = createOrderFingerprints(first, mac).paymentFingerprint;
+    const firstShard = createHash('sha256').update(firstFp).digest('hex').slice(0, 2);
+    let second;
+    for (let i = 0; i < 20000; i += 1) {
+      const candidate = { ...order, trackingCode: 'TXN_SHARD_' + i };
+      const fp = createOrderFingerprints(candidate, mac).paymentFingerprint;
+      if (createHash('sha256').update(fp).digest('hex').slice(0, 2) === firstShard) {
+        second = candidate;
+        break;
+      }
+    }
+    assert.ok(second, 'a second payment should be found in the same shard');
+    const common = { encryptionKey: enc, hmacKey: mac, repo: 'owner/repo', token: 'test-token' };
+    await Promise.all([
+      recordOrReuseOrder({ ...common, order: first, activationCode: 'p28a4.A.A' }),
+      recordOrReuseOrder({ ...common, order: second, activationCode: 'p28a4.B.B' }),
+    ]);
+    assert.equal(mock.stored.size, 1);
+    const serialized = Buffer.from([...mock.stored.values()][0].content, 'base64').toString('utf8');
+    assert.equal(openOrderLedger(serialized, enc).orders.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('activation issuer logs never include the expanded installation identifier', () => {
+  const source = readFileSync(new URL('../scripts/issue-activation-code.mjs', import.meta.url), 'utf8');
+  assert.match(source, /Issued full-access activation code/u);
+  assert.doesNotMatch(source, /installation \$\{targetId\}/u);
 });
