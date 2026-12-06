@@ -13,7 +13,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /normalizeActivationCodeInput\(event\.target\.value\)/);
   assert.match(screen, /۳۴ موضوع تخصصی/);
   assert.match(screen, /پنج کتاب اختصاصی/);
-  assert.match(screen, /۲٬۰۰۰٬۰۰۰ تومان/);
+  assert.match(screen, /۳٬۰۰۰٬۰۰۰ تومان/);
   assert.match(screen, /بدون تاریخ انقضا صادر می‌شود/);
   assert.match(screen, /دسترسی روی همین گوشی دائمی است/);
   assert.match(screen, /۶۲۱۹ ۸۶۱۰ ۹۰۵۲ ۰۱۳۰/);
@@ -22,6 +22,7 @@ test('upgrade screen presents the approved three-step payment and activation flo
   assert.match(screen, /09190889062/);
   assert.match(screen, /چهار رقم آخر کارت مبدأ/);
   assert.match(screen, /شماره پیگیری/);
+  assert.match(screen, /setTrackingCode\(persianDigits\(asciiDigits\(event\.target\.value\)/);
   assert.match(screen, /encodeURIComponent\(smsBody\)/);
   assert.match(screen, /ارسال پیامک با تأیید خودت انجام می‌شود/);
   assert.match(screen, /buildUpgradeSmsBody/);
