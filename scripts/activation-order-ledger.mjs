@@ -219,6 +219,8 @@ export async function recordOrReuseOrder({
       throw new Error('order_ledger_write_failed_http_' + response.status);
     }
 
+    if (transferConfirmed) throw new Error('transfer_requested_but_existing_order_not_found');
+
     const record = {
       orderId: randomUUID(),
       paymentFingerprint: fingerprints.paymentFingerprint,
