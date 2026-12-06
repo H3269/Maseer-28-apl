@@ -408,7 +408,7 @@ export default function GlobalAssistantDialog({ screen, visible = false, dailyCo
       let turn;
       let isLibraryTurn = false;
       if (screen === 'day' && isTopicDailyPromptContext) {
-        if (Number(dailyContext?.day) <= 3) {
+        if (Number(dailyContext?.day) <= 3 && dailyContext?.fullAccess !== true) {
           const preparedAnswer = buildFreeDailyAssistantAnswer({
             topicId: activeDailyTopicId,
             topicName: dailyProblemText,
