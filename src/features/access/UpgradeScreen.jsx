@@ -200,7 +200,7 @@ export default function UpgradeScreen({ onBack, onOfflineReady = null, notice = 
     }).catch((error) => {
       setMessage('بررسی مخزن آفلاین کامل نشد: ' + String(error?.message || 'offline_readiness_check_failed'));
     });
-  }, [access.status, access.installationId, isAndroidNative]);
+  }, [access.status, access.installationId, isAndroidNative, onOfflineReady]);
 
   return (
     <main className="card accessUpgradeCard" aria-labelledby="accessUpgradeTitle">
