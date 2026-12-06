@@ -9,7 +9,7 @@ function makeSms(overrides = {}) {
   const values = {
     compactInstallationId: Buffer.alloc(32, 7).toString('base64url'),
     contentAgreementPublicKey: device.getPublicKey(null, 'compressed').toString('base64url'),
-    amount: '2000000',
+    amount: '3000000',
     paidAt: '140509142356',
     cardLast4: '1234',
     trackingCode: '1234',
@@ -23,7 +23,7 @@ test('parses all P28R2 SMS fields and preserves the compact installation ID', ()
   const parsed = parseUpgradeSms(makeSms());
   assert.equal(parsed.protocol, 'P28R2');
   assert.equal(parsed.compactInstallationId, Buffer.alloc(32, 7).toString('base64url'));
-  assert.equal(parsed.amount, '2000000');
+  assert.equal(parsed.amount, '3000000');
   assert.equal(parsed.paidAt, '140509142356');
   assert.equal(parsed.cardLast4, '1234');
   assert.equal(parsed.trackingCode, '1234');
@@ -47,7 +47,7 @@ test('rejects malformed or non-canonical installation IDs and public keys', () =
 });
 
 test('rejects wrong payment amount and malformed payment fields', () => {
-  assert.throws(() => parseUpgradeSms(makeSms({ amount: '1999000' })), /upgrade_payment_amount_mismatch/);
+  assert.throws(() => parseUpgradeSms(makeSms({ amount: '2000000' })), /upgrade_payment_amount_mismatch/);
   assert.throws(() => parseUpgradeSms(makeSms({ paidAt: '140513252399' })), /invalid_payment_datetime/);
   assert.throws(() => parseUpgradeSms(makeSms({ cardLast4: '12A4' })), /invalid_card_last4/);
   assert.throws(() => parseUpgradeSms(makeSms({ trackingCode: 'x'.repeat(25) })), /invalid_payment_tracking_code/);
