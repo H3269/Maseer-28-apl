@@ -79,6 +79,48 @@ test('missing payment reference is rejected because duplicate prevention would b
   );
 });
 
+
+test('existing version-1 order records are reused after fingerprint hardening', async () => {
+  const mock = installFetchMock();
+  try {
+    const fingerprints = createOrderFingerprints(order, mac);
+    const legacyIdentity = { version: 1, amount: order.amount, trackingCode: order.trackingCode.toUpperCase() };
+    const legacyFingerprint = (await import('node:crypto')).createHmac('sha256', mac)
+      .update(JSON.stringify(legacyIdentity)).digest('base64url');
+    const shard = createHash('sha256').update(legacyFingerprint).digest('hex').slice(0, 2);
+    const path = 'https://api.github.com/repos/owner/repo/contents/support/private/orders/' + shard + '.enc';
+    const serialized = sealOrderLedger({
+      version: 1,
+      orders: [{
+        orderId: 'legacy-order',
+        paymentFingerprint: legacyFingerprint,
+        installationFingerprint: fingerprints.installationFingerprint,
+        status: 'issued',
+        codeId: 'legacy-code-id',
+        activationCode: 'p28a4.LEGACY.CODE',
+        createdAt: '2026-12-01T10:00:00.000Z',
+      }],
+    }, enc);
+    mock.stored.set(path, {
+      content: Buffer.from(serialized, 'utf8').toString('base64'),
+      sha: 'legacy-blob',
+    });
+    const result = await recordOrReuseOrder({
+      activationCode: 'p28a4.NEW.CANDIDATE',
+      order,
+      encryptionKey: enc,
+      hmacKey: mac,
+      repo: 'owner/repo',
+      token: 'test-token',
+    });
+    assert.equal(result.created, false);
+    assert.equal(result.orderId, 'legacy-order');
+    assert.equal(result.activationCode, 'p28a4.LEGACY.CODE');
+  } finally {
+    mock.restore();
+  }
+});
+
 test('simultaneous duplicate submissions for the same installation reuse one committed code', async () => {
   const mock = installFetchMock();
   try {
