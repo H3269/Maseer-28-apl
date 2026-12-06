@@ -73,6 +73,7 @@ jobs:
       - name: Audit packaged paid-content boundary
         env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
         run: |
           if [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
             echo "VITE_ACTIVATION_PUBLIC_KEY repository variable is required."
@@ -87,6 +88,7 @@ jobs:
       - name: Generate Android project and sync web assets
         env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+          VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_COMPARISON_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
