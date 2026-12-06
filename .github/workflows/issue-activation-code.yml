@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: false
+      transfer_confirmed:
+        description: "For an existing paid order only: support confirms the previous installation has been released by the customer. This does not remotely revoke an offline old installation."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -55,9 +60,6 @@ jobs:
           }
 
           const parsed = parseUpgradeSms(raw);
-          if (!parsed.trackingCode) {
-            throw new Error('payment_tracking_code_required_for_duplicate_order_protection');
-          }
           for (const value of Object.values(parsed)) {
             if (value) process.stdout.write('::add-mask::' + value + newline);
           }
@@ -164,10 +166,11 @@ jobs:
           ORDER_PAYMENT_DATETIME: ${{ steps.parse.outputs.payment_datetime }}
           ORDER_CARD_LAST4: ${{ steps.parse.outputs.card_last4 }}
           ORDER_TRACKING_CODE: ${{ steps.parse.outputs.tracking_code }}
+          ORDER_TRANSFER_CONFIRMED: ${{ inputs.transfer_confirmed }}
         run: |
           set -euo pipefail
           node scripts/activation-order-ledger.mjs --candidate=delivery/ACTIVATION-CODE.txt --output=delivery/ACTIVATION-CODE.txt
-          echo "Order recorded or an identical prior order/code safely reused. No raw payment details are committed."
+          echo "Order recorded, identical prior code reused, or one support-authorized transfer recorded. No raw payment details are committed."
 
       - name: Upload short-lived activation code artifact
         if: steps.parse.outcome == 'success'
