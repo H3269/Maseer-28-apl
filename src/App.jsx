@@ -1345,6 +1345,7 @@ function navigate(next) {
         onAccessDenied={() => requestUpgrade('دستیار هوشمند این بخش')}
         dailyContext={screen === 'day' && activeDay ? {
           day: currentDay,
+          fullAccess: hasFullCatalogAccess(),
           problem: journey.profileData?.problem || '',
           // Attach the canonical topic identity from the selected profile key.
           // Some legacy daily records predate topic_id; safety classification must
