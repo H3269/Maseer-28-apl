@@ -24,6 +24,7 @@ html,body{margin:0;min-height:100%;width:100%;background:transparent}#root{width
   let mounted = false;
   let fallbackVisible = false;
   let probeRunning = false;
+  let recoveryRunning = false;
 
   const showFallback = (reason) => {
     if (mounted || fallbackVisible) return;
@@ -70,8 +71,9 @@ html,body{margin:0;min-height:100%;width:100%;background:transparent}#root{width
   };
 
   const recover = async () => {
-    if (probeRunning || mounted) return;
-    probeRunning = true;
+    // A slow passive probe must never consume or discard the user's explicit retry.
+    if (recoveryRunning || mounted) return;
+    recoveryRunning = true;
     const button = document.getElementById('path28-boot-retry');
     const detail = document.getElementById('path28-boot-detail');
     if (button) { button.disabled = true; button.textContent = 'در حال بررسی اتصال…'; }
@@ -80,36 +82,38 @@ html,body{margin:0;min-height:100%;width:100%;background:transparent}#root{width
       // Updating is safe; unregistering would unnecessarily remove the app's
       // offline controller and is not required for a network-first shell reload.
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        if (registration) {
-          await Promise.race([
-            registration.update(),
-            new Promise(resolve => setTimeout(resolve, 1800)),
-          ]);
-        }
+        await Promise.race([
+          (async () => {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration) await registration.update();
+          })(),
+          new Promise(resolve => setTimeout(resolve, 1800)),
+        ]);
       } catch (_) { /* A restricted Service Worker API must not block recovery. */ }
       if (detail) detail.textContent = 'اتصال برقرار شد؛ برنامه در حال بارگذاری دوباره است.';
       location.reload();
     } catch (_) {
       if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
       if (detail) detail.textContent = 'اتصال یا فایل اصلی برنامه هنوز آماده نیست؛ کمی بعد دوباره تلاش کن.';
-      probeRunning = false;
+      recoveryRunning = false;
+      if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
+      if (detail) detail.textContent = 'اتصال یا فایل اصلی برنامه هنوز آماده نیست؛ کمی بعد دوباره تلاش کن.';
     }
   };
 
   const probe = async () => {
-    if (!fallbackVisible || probeRunning || mounted) return;
+    if (!fallbackVisible || probeRunning || recoveryRunning || mounted) return;
     probeRunning = true;
     const button = document.getElementById('path28-boot-retry');
     const detail = document.getElementById('path28-boot-detail');
     try {
       await inspectModuleAvailability();
-      if (detail) detail.textContent = 'اتصال برقرار است؛ برای بارگذاری دوباره، دکمه تلاش مجدد را بزن.';
+      if (!recoveryRunning && detail) detail.textContent = 'اتصال برقرار است؛ برای بارگذاری دوباره، دکمه تلاش مجدد را بزن.';
     } catch (_) {
-      if (detail) detail.textContent = 'هنوز اتصال آماده نیست؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+      if (!recoveryRunning && detail) detail.textContent = 'هنوز اتصال آماده نیست؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
     } finally {
       probeRunning = false;
-      if (button) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
+      if (button && !recoveryRunning) { button.disabled = false; button.textContent = 'تلاش مجدد'; }
     }
   };
 
