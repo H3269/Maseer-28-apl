@@ -27,15 +27,15 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      ACTIVATION_PRIVATE_KEY_PEM: \${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
-      PAID_CONTENT_ENCRYPTION_KEY: \${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
-      VITE_ACTIVATION_PUBLIC_KEY: \${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
-      VITE_ACTIVATION_PUBLIC_KEYS: \${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
+      ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
+      PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
     steps:
       - name: دریافت کدهای مخزن شاخه اصلی
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - name: آماده‌سازی Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -45,8 +45,8 @@ jobs:
       - name: دریافت و اعتبارسنجی پیامک و تأیید پرداخت
         id: parse
         env:
-          UPGRADE_SMS: \${{ inputs.upgrade_sms }}
-          PAYMENT_CONFIRMED: \${{ inputs.payment_confirmed }}
+          UPGRADE_SMS: ${{ inputs.upgrade_sms }}
+          PAYMENT_CONFIRMED: ${{ inputs.payment_confirmed }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -139,17 +139,17 @@ jobs:
         id: ledger
         if: steps.parse.outcome == 'success'
         env:
-          GITHUB_TOKEN: \${{ github.token }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          ORDER_LEDGER_ENCRYPTION_KEY: \${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
-          ORDER_LEDGER_HMAC_KEY: \${{ secrets.ORDER_LEDGER_HMAC_KEY }}
-          ORDER_INSTALLATION_ID: \${{ steps.parse.outputs.target_id }}
-          ORDER_DEVICE_PUBLIC_KEY: \${{ steps.parse.outputs.content_agreement_public_key }}
-          ORDER_PAYMENT_AMOUNT: \${{ steps.parse.outputs.payment_amount }}
-          ORDER_PAYMENT_DATETIME: \${{ steps.parse.outputs.payment_datetime }}
-          ORDER_CARD_LAST4: \${{ steps.parse.outputs.card_last4 }}
-          ORDER_TRACKING_CODE: \${{ steps.parse.outputs.tracking_code }}
-          ORDER_TRANSFER_CONFIRMED: \${{ inputs.transfer_confirmed }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ORDER_LEDGER_ENCRYPTION_KEY: ${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
+          ORDER_LEDGER_HMAC_KEY: ${{ secrets.ORDER_LEDGER_HMAC_KEY }}
+          ORDER_INSTALLATION_ID: ${{ steps.parse.outputs.target_id }}
+          ORDER_DEVICE_PUBLIC_KEY: ${{ steps.parse.outputs.content_agreement_public_key }}
+          ORDER_PAYMENT_AMOUNT: ${{ steps.parse.outputs.payment_amount }}
+          ORDER_PAYMENT_DATETIME: ${{ steps.parse.outputs.payment_datetime }}
+          ORDER_CARD_LAST4: ${{ steps.parse.outputs.card_last4 }}
+          ORDER_TRACKING_CODE: ${{ steps.parse.outputs.tracking_code }}
+          ORDER_TRANSFER_CONFIRMED: ${{ inputs.transfer_confirmed }}
         run: |
           set -euo pipefail
           mkdir -p delivery
@@ -168,7 +168,7 @@ jobs:
         if: steps.ledger.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: path28-activation-code-\${{ github.run_id }}
+          name: path28-activation-code-${{ github.run_id }}
           path: delivery/
           if-no-files-found: error
           retention-days: 1
