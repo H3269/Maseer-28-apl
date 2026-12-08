@@ -1,19 +1,19 @@
-name: Issue Manual Android Activation Code
+name: مسیر۲۸ | ممیزی و صدور کد فعال‌سازی
 
 on:
   workflow_dispatch:
     inputs:
       upgrade_sms:
-        description: "Paste the complete P28R2 SMS received from the user"
+        description: "متن کامل پیامک ارتقای دریافتی از کاربر را بدون تغییر وارد کنید."
         required: true
         type: string
       payment_confirmed:
-        description: "Confirm that support has independently verified the payment"
+        description: "تأیید پرداخت توسط پشتیبانی؛ برای تمام درخواست‌های صدور یا بازیابی کد الزامی است."
         required: true
         type: boolean
         default: false
       transfer_confirmed:
-        description: "For an existing paid order only: support confirms the previous installation has been released by the customer. This does not remotely revoke an offline old installation."
+        description: "تأیید پشتیبانی مبنی بر آزادسازی گوشی قبلی برای انتقال یک‌باره. این گزینه فقط مجوز انتقال است؛ نوع درخواست را خود ممیزی سیستم تشخیص می‌دهد."
         required: true
         type: boolean
         default: false
@@ -23,29 +23,30 @@ permissions:
 
 jobs:
   issue-code:
+    name: ممیزی و صدور کد فعال‌سازی مسیر۲۸
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      ACTIVATION_PRIVATE_KEY_PEM: ${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
-      PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
-      VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
-      VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
+      ACTIVATION_PRIVATE_KEY_PEM: \${{ secrets.ACTIVATION_PRIVATE_KEY_PEM }}
+      PAID_CONTENT_ENCRYPTION_KEY: \${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEY: \${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
+      VITE_ACTIVATION_PUBLIC_KEYS: \${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
     steps:
-      - name: Checkout selected Android work branch
+      - name: دریافت کدهای مخزن شاخه اصلی
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          ref: \${{ github.sha }}
 
-      - name: Setup Node.js
+      - name: آماده‌سازی Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "22"
 
-      - name: Parse SMS and validate payment details
+      - name: دریافت و اعتبارسنجی پیامک و تأیید پرداخت
         id: parse
         env:
-          UPGRADE_SMS: ${{ inputs.upgrade_sms }}
-          PAYMENT_CONFIRMED: ${{ inputs.payment_confirmed }}
+          UPGRADE_SMS: \${{ inputs.upgrade_sms }}
+          PAYMENT_CONFIRMED: \${{ inputs.payment_confirmed }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -55,34 +56,49 @@ jobs:
           const newline = String.fromCharCode(10);
           const raw = String(process.env.UPGRADE_SMS || '');
           process.stdout.write('::add-mask::' + raw.replaceAll(newline, '').replaceAll(String.fromCharCode(13), '') + newline);
-          if (String(process.env.PAYMENT_CONFIRMED).toLowerCase() !== 'true') {
-            throw new Error('support_must_confirm_payment_before_issuing_code');
+          const messages = {
+            support_must_confirm_payment_before_issuing_code: 'تأیید پرداخت توسط پشتیبانی الزامی است؛ هیچ کدی صادر یا تحویل نشد.',
+            upgrade_sms_must_be_one_line: 'متن پیامک نامعتبر است؛ پیام باید کامل و در یک خط وارد شود.',
+            unsupported_upgrade_sms_format: 'ساختار پیامک پشتیبانی نمی‌شود یا تعداد فیلدهای آن صحیح نیست.',
+            upgrade_payment_amount_mismatch: 'مبلغ پرداخت با مبلغ مصوب ارتقای مسیر۲۸ مطابقت ندارد.',
+            invalid_payment_datetime: 'تاریخ یا ساعت پرداخت معتبر نیست.',
+            invalid_card_last4: 'چهار رقم آخر کارت بانکی معتبر نیست.',
+            invalid_payment_tracking_code: 'کد پیگیری پرداخت معتبر نیست.',
+            invalid_compact_installation_id: 'شناسه نصب معتبر نیست.',
+            device_public_key_is_not_a_valid_p256_point: 'کلید عمومی دستگاه معتبر نیست.',
+          };
+          try {
+            if (String(process.env.PAYMENT_CONFIRMED).toLowerCase() !== 'true') {
+              throw new Error('support_must_confirm_payment_before_issuing_code');
+            }
+            const parsed = parseUpgradeSms(raw);
+            for (const value of Object.values(parsed)) {
+              if (value) process.stdout.write('::add-mask::' + value + newline);
+            }
+            const output = [
+              'target_id=' + parsed.compactInstallationId,
+              'content_agreement_public_key=' + parsed.contentAgreementPublicKey,
+              'payment_amount=' + parsed.amount,
+              'payment_datetime=' + parsed.paidAt,
+              'card_last4=' + parsed.cardLast4,
+              'tracking_code=' + parsed.trackingCode,
+            ].join(newline) + newline;
+            appendFileSync(process.env.GITHUB_OUTPUT, output);
+          } catch (error) {
+            const code = String(error?.message || 'upgrade_sms_validation_failed');
+            const report = messages[code] || 'اعتبارسنجی پیامک ناموفق بود؛ هیچ کدی صادر یا تحویل نشد. جزئیات: ' + code;
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## گزارش ممیزی مسیر۲۸: عدم صدور کد\n\n' + report + '\n');
+            process.stderr.write('::error::' + report + newline);
+            process.exitCode = 1;
           }
-
-          const parsed = parseUpgradeSms(raw);
-          for (const value of Object.values(parsed)) {
-            if (value) process.stdout.write('::add-mask::' + value + newline);
-          }
-          const output = [
-            'target_id=' + parsed.compactInstallationId,
-            'content_agreement_public_key=' + parsed.contentAgreementPublicKey,
-            'payment_amount=' + parsed.amount,
-            'payment_datetime=' + parsed.paidAt,
-            'card_last4=' + parsed.cardLast4,
-            'tracking_code=' + parsed.trackingCode,
-          ].join(newline) + newline;
-          appendFileSync(process.env.GITHUB_OUTPUT, output);
           NODE
 
-      - name: Generate installation-bound permanent activation code
+      - name: اعتبارسنجی کلید امضای فعال‌سازی
         if: steps.parse.outcome == 'success'
-        env:
-          TARGET_ID: ${{ steps.parse.outputs.target_id }}
-          CONTENT_AGREEMENT_PUBLIC_KEY: ${{ steps.parse.outputs.content_agreement_public_key }}
         run: |
           set -euo pipefail
-          if [ -z "${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "${PAID_CONTENT_ENCRYPTION_KEY:-}" ] || [ -z "${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
-            echo "Required activation Actions secrets or repository variable are missing."
+          if [ -z "\${ACTIVATION_PRIVATE_KEY_PEM:-}" ] || [ -z "\${PAID_CONTENT_ENCRYPTION_KEY:-}" ] || [ -z "\${VITE_ACTIVATION_PUBLIC_KEY:-}" ]; then
+            echo "::error::کلیدهای لازم برای صدور کد فعال‌سازی در تنظیمات مخزن کامل نیستند."
             exit 1
           fi
 
@@ -91,92 +107,72 @@ jobs:
           import { createPrivateKey, createPublicKey } from 'node:crypto';
 
           const raw = String(process.env.ACTIVATION_PRIVATE_KEY_PEM || '').trim();
-          const pem = raw.replace(/\\\\r\\\\n/g, '\\n').replace(/\\\\n/g, '\\n').replace(/^[\"']|[\"']$/g, '');
+          const pem = raw.replace(/\\\\r\\\\n/g, '\\n').replace(/\\\\n/g, '\\n').replace(/^["']|["']$/g, '');
           let privateKey;
           try {
             privateKey = createPrivateKey(pem);
           } catch {
-            throw new Error('activation_private_key_secret_is_not_valid_pkcs8_pem');
+            throw new Error('کلید خصوصی فعال‌سازی در قالب معتبر PKCS8 نیست.');
           }
           if (privateKey.asymmetricKeyType !== 'ed25519') {
-            throw new Error('activation_private_key_must_be_ed25519');
+            throw new Error('نوع کلید خصوصی فعال‌سازی باید Ed25519 باشد.');
           }
 
           const expectedPublic = String(process.env.VITE_ACTIVATION_PUBLIC_KEY || '').trim();
-          const keyring = [expectedPublic, ...String(process.env.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\s]+/u)].filter(Boolean);
+          const keyring = [expectedPublic, ...String(process.env.VITE_ACTIVATION_PUBLIC_KEYS || '').split(/[;,\\s]+/u)].filter(Boolean);
           if (!expectedPublic || !keyring.includes(expectedPublic)) {
-            throw new Error('active_signing_public_key_must_be_present_in_verification_keyring');
+            throw new Error('کلید عمومی فعال‌سازی فعال در فهرست کلیدهای تأیید وجود ندارد.');
           }
           const actualPublic = createPublicKey(privateKey)
             .export({ format: 'der', type: 'spki' })
             .subarray(-32)
             .toString('base64url');
-          if (!expectedPublic || actualPublic !== expectedPublic) {
-            throw new Error('activation_private_key_does_not_match_repository_public_key');
+          if (actualPublic !== expectedPublic) {
+            throw new Error('کلید خصوصی فعال‌سازی با کلید عمومی مخزن مطابقت ندارد.');
           }
 
           fs.writeFileSync(process.env.RUNNER_TEMP + '/activation-private.pem', pem, { mode: 0o600 });
           NODE
-
           chmod 600 "$RUNNER_TEMP/activation-private.pem"
-          trap 'rm -f "$RUNNER_TEMP/activation-private.pem" "$RUNNER_TEMP/activation-code.txt"' EXIT
 
-          node scripts/issue-activation-code.mjs --private-key="$RUNNER_TEMP/activation-private.pem" --target-id="$TARGET_ID" "--content-agreement-public-key=$CONTENT_AGREEMENT_PUBLIC_KEY" > "$RUNNER_TEMP/activation-code.txt"
-
-          ACTIVATION_CODE="$(cat "$RUNNER_TEMP/activation-code.txt")"
-          if [ -z "$ACTIVATION_CODE" ]; then
-            echo "Activation-code generator returned an empty result."
-            exit 1
-          fi
-          if [ "${#ACTIVATION_CODE}" -gt 306 ]; then
-            echo "Compact activation code exceeds the two-part GSM-7 limit."
-            exit 1
-          fi
-          echo "::add-mask::$ACTIVATION_CODE"
-
-          mkdir -p delivery
-          cat > delivery/README.txt <<'EOF'
-          This activation code is permanently bound to the installation ID submitted in the P28R2 SMS.
-          The code contains the wrapped offline content key for the device public key in that SMS.
-          Send the code manually only to the same user after independently confirming payment.
-          EOF
-          cp "$RUNNER_TEMP/activation-code.txt" delivery/ACTIVATION-CODE.txt
-
-          {
-            echo "## Activation code generated"
-            echo ""
-            echo "- SMS format: P28R2 (parsed and validated)"
-            echo "- Payment: manually confirmed by support"
-            echo "- Device public key: valid compressed P-256 point"
-            echo "- Access expiry: none (permanent)"
-            echo "- Delivery: download the short-lived artifact and send the code manually"
-            echo ""
-            echo "The activation code is intentionally not printed in workflow logs or this summary."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Atomically record or reuse this activation order
+      - name: ممیزی کامل سوابق و تعیین خودکار نوع درخواست
+        id: ledger
         if: steps.parse.outcome == 'success'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          ORDER_LEDGER_ENCRYPTION_KEY: ${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
-          ORDER_LEDGER_HMAC_KEY: ${{ secrets.ORDER_LEDGER_HMAC_KEY }}
-          ORDER_INSTALLATION_ID: ${{ steps.parse.outputs.target_id }}
-          ORDER_PAYMENT_AMOUNT: ${{ steps.parse.outputs.payment_amount }}
-          ORDER_PAYMENT_DATETIME: ${{ steps.parse.outputs.payment_datetime }}
-          ORDER_CARD_LAST4: ${{ steps.parse.outputs.card_last4 }}
-          ORDER_TRACKING_CODE: ${{ steps.parse.outputs.tracking_code }}
-          ORDER_TRANSFER_CONFIRMED: ${{ inputs.transfer_confirmed }}
+          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
+          ORDER_LEDGER_ENCRYPTION_KEY: \${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
+          ORDER_LEDGER_HMAC_KEY: \${{ secrets.ORDER_LEDGER_HMAC_KEY }}
+          ORDER_INSTALLATION_ID: \${{ steps.parse.outputs.target_id }}
+          ORDER_DEVICE_PUBLIC_KEY: \${{ steps.parse.outputs.content_agreement_public_key }}
+          ORDER_PAYMENT_AMOUNT: \${{ steps.parse.outputs.payment_amount }}
+          ORDER_PAYMENT_DATETIME: \${{ steps.parse.outputs.payment_datetime }}
+          ORDER_CARD_LAST4: \${{ steps.parse.outputs.card_last4 }}
+          ORDER_TRACKING_CODE: \${{ steps.parse.outputs.tracking_code }}
+          ORDER_TRANSFER_CONFIRMED: \${{ inputs.transfer_confirmed }}
         run: |
           set -euo pipefail
-          node scripts/activation-order-ledger.mjs --candidate=delivery/ACTIVATION-CODE.txt --output=delivery/ACTIVATION-CODE.txt
-          echo "Order recorded, identical prior code reused, or one support-authorized transfer recorded. No raw payment details are committed."
+          mkdir -p delivery
+          node scripts/activation-order-ledger.mjs \
+            --private-key="$RUNNER_TEMP/activation-private.pem" \
+            --output=delivery/ACTIVATION-CODE.txt
 
-      - name: Upload short-lived activation code artifact
-        if: steps.parse.outcome == 'success'
+          cat > delivery/README.txt <<'EOF'
+          این کد فعال‌سازی دائمی و مخصوص شناسه نصب و کلید عمومی دستگاه ثبت‌شده در پیامک است.
+          کد فقط پس از تأیید پرداخت و ممیزی سوابق توسط پشتیبانی تحویل داده شود.
+          گزارش نتیجه ممیزی در خلاصه اجرای Workflow ثبت شده است.
+          EOF
+          echo "گزارش فارسی ممیزی در خلاصه اجرای Workflow ثبت شد."
+
+      - name: آماده‌سازی فایل کوتاه‌مدت تحویل کد
+        if: steps.ledger.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: path28-activation-code-${{ github.run_id }}
+          name: path28-activation-code-\${{ github.run_id }}
           path: delivery/
           if-no-files-found: error
           retention-days: 1
+
+      - name: پاک‌سازی فایل کلید خصوصی
+        if: always()
+        run: rm -f "$RUNNER_TEMP/activation-private.pem"

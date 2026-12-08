@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const LEDGER_DIRECTORY = 'support/private/orders';
+const MASTER_LEDGER_PATH = LEDGER_DIRECTORY + '/ledger.enc';
 
 function decodeKey(value, name) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/u.test(value)) throw new Error(name + '_must_be_base64url');
@@ -11,20 +13,39 @@ function decodeKey(value, name) {
   return bytes;
 }
 
-export function createOrderFingerprints({ amount, paidAt, cardLast4, trackingCode = '', installationId }, hmacKey) {
-  if ([amount, paidAt, cardLast4, installationId].some((value) => typeof value !== 'string' || !value)) {
+function hmac(value, key) {
+  return createHmac('sha256', key).update(value).digest('base64url');
+}
+
+export function createOrderFingerprints({ amount, paidAt, cardLast4, trackingCode = '', installationId, contentAgreementPublicKey }, hmacKey) {
+  if ([amount, paidAt, cardLast4, installationId, contentAgreementPublicKey]
+    .some((value) => typeof value !== 'string' || !value)) {
     throw new TypeError('order_fingerprint_fields_required');
   }
   if (!/^\d{7}$/.test(amount) || !/^\d{12}$/.test(paidAt) || !/^\d{4}$/.test(cardLast4)) {
     throw new TypeError('order_fingerprint_fields_invalid');
   }
   if (!/^[A-Za-z0-9_-]{0,24}$/.test(trackingCode)) throw new TypeError('order_tracking_code_invalid');
-  const legacyIdentity = { version: 1, amount, trackingCode: trackingCode.toUpperCase() };
-  const identity = { version: 2, amount, paidAt, cardLast4, trackingCode: trackingCode.toUpperCase() };
+  const publicKeyBytes = Buffer.from(contentAgreementPublicKey, 'base64url');
+  if (publicKeyBytes.length !== 33 || publicKeyBytes.toString('base64url') !== contentAgreementPublicKey
+    || ![2, 3].includes(publicKeyBytes[0])) {
+    throw new TypeError('order_device_public_key_invalid');
+  }
+
+  const normalizedTrackingCode = trackingCode.toUpperCase();
+  const paymentIdentity = {
+    version: 2, amount, paidAt, cardLast4, trackingCode: normalizedTrackingCode,
+  };
+  const paymentCoreIdentity = { version: 1, amount, paidAt, cardLast4 };
   return {
-    paymentFingerprint: createHmac('sha256', hmacKey).update(JSON.stringify(identity)).digest('base64url'),
-    legacyPaymentFingerprint: createHmac('sha256', hmacKey).update(JSON.stringify(legacyIdentity)).digest('base64url'),
-    installationFingerprint: createHmac('sha256', hmacKey).update('installation:' + installationId).digest('base64url'),
+    paymentFingerprint: hmac(JSON.stringify(paymentIdentity), hmacKey),
+    legacyPaymentFingerprint: hmac(JSON.stringify({
+      version: 1, amount, trackingCode: normalizedTrackingCode,
+    }), hmacKey),
+    paymentCoreFingerprint: hmac(JSON.stringify(paymentCoreIdentity), hmacKey),
+    trackingFingerprint: normalizedTrackingCode ? hmac('tracking:' + normalizedTrackingCode, hmacKey) : '',
+    installationFingerprint: hmac('installation:' + installationId, hmacKey),
+    devicePublicKeyFingerprint: hmac('device-public-key:' + contentAgreementPublicKey, hmacKey),
   };
 }
 
@@ -99,66 +120,117 @@ async function githubRequest(url, token, options = {}) {
   return { response, body: await response.json().catch(() => ({})) };
 }
 
-async function readLedger(repo, token, key, path) {
+async function readLedgerFile(repo, token, encryptionKey, path) {
   const { response, body } = await githubRequest(
     'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=main',
     token,
   );
-  if (response.status === 404) return { ledger: { version: 1, orders: [] }, sha: null };
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error('order_ledger_read_failed_http_' + response.status);
   if (body.encoding !== 'base64' || typeof body.content !== 'string' || typeof body.sha !== 'string') {
     throw new Error('order_ledger_remote_file_invalid');
   }
   return {
-    ledger: openOrderLedger(Buffer.from(body.content.replace(/\s/g, ''), 'base64').toString('utf8'), key),
+    ledger: openOrderLedger(Buffer.from(body.content.replace(/\s/g, ''), 'base64').toString('utf8'), encryptionKey),
     sha: body.sha,
   };
 }
 
-function resolveExistingOrder({ existing, activationCode, installationFingerprint, transferConfirmed, now }) {
-  if (existing.installationFingerprint === installationFingerprint) {
-    if (typeof existing.activationCode !== 'string' || !existing.activationCode) {
-      throw new Error('existing_order_has_no_recoverable_activation_code');
+async function readLedgerState(repo, token, encryptionKey) {
+  const master = await readLedgerFile(repo, token, encryptionKey, MASTER_LEDGER_PATH);
+  if (master) return master;
+
+  // One-time, lossless migration of the existing two-character encrypted shards.
+  const { response, body } = await githubRequest(
+    'https://api.github.com/repos/' + repo + '/contents/' + LEDGER_DIRECTORY + '?ref=main',
+    token,
+  );
+  if (response.status === 404) return { ledger: { version: 1, orders: [] }, sha: null };
+  if (!response.ok || !Array.isArray(body)) {
+    throw new Error('order_ledger_directory_read_failed_http_' + response.status);
+  }
+
+  const legacyFiles = body.filter((item) => item?.type === 'file' && /^[a-f0-9]{2}\.enc$/u.test(item.name));
+  const byId = new Map();
+  for (const item of legacyFiles) {
+    const legacy = await readLedgerFile(repo, token, encryptionKey, LEDGER_DIRECTORY + '/' + item.name);
+    for (const order of legacy?.ledger.orders || []) {
+      const identity = order.orderId || [order.paymentFingerprint, order.installationFingerprint].join(':');
+      byId.set(identity, order);
     }
-    return { kind: 'reuse', record: existing };
   }
-  if (!transferConfirmed) throw new Error('payment_already_used_for_different_installation');
-  const transferCount = Number.isSafeInteger(existing.transferCount) && existing.transferCount >= 0
-    ? existing.transferCount
-    : 0;
-  if (transferCount >= 1) throw new Error('payment_transfer_limit_reached');
-  if (existing.status !== 'issued' || typeof existing.activationCode !== 'string' || !existing.activationCode) {
-    throw new Error('existing_order_not_eligible_for_transfer');
-  }
-  return {
-    kind: 'transfer',
-    record: {
-      ...existing,
-      previousInstallationFingerprint: existing.installationFingerprint,
-      installationFingerprint,
-      activationCode: activationCode.trim(),
-      codeId: getCodeId(activationCode),
-      transferCount: transferCount + 1,
-      transferredAt: now,
-    },
-  };
+  return { ledger: { version: 1, orders: [...byId.values()] }, sha: null };
 }
 
-async function writeLedger({ repo, token, encryptionKey, path, current, orders }) {
+async function writeLedger({ repo, token, encryptionKey, current, orders }) {
   const data = {
-    message: 'Record encrypted Path28 activation order',
+    message: 'Record encrypted Path28 activation order ledger',
     content: Buffer.from(sealOrderLedger({ version: 1, orders }, encryptionKey), 'utf8').toString('base64'),
     branch: 'main',
     ...(current.sha ? { sha: current.sha } : {}),
   };
-  return githubRequest('https://api.github.com/repos/' + repo + '/contents/' + path, token, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
+  return githubRequest(
+    'https://api.github.com/repos/' + repo + '/contents/' + MASTER_LEDGER_PATH,
+    token,
+    { method: 'PUT', body: JSON.stringify(data) },
+  );
+}
+
+function classifyOrder(orders, fingerprints, transferConfirmed) {
+  const exactPayment = orders.filter((item) => item.paymentFingerprint === fingerprints.paymentFingerprint);
+  if (exactPayment.length > 1) throw new Error('duplicate_payment_records_are_ambiguous');
+
+  if (exactPayment.length === 1) {
+    const existing = exactPayment[0];
+    // Old records never stored the public-key fingerprint. Reusing or transferring
+    // them would pretend to have verified data that the old ledger did not retain.
+    if (!existing.devicePublicKeyFingerprint) {
+      throw new Error('legacy_order_device_public_key_unverifiable');
+    }
+    const sameInstallation = existing.installationFingerprint === fingerprints.installationFingerprint;
+    const samePublicKey = existing.devicePublicKeyFingerprint === fingerprints.devicePublicKeyFingerprint;
+
+    if (sameInstallation && samePublicKey) {
+      if (typeof existing.activationCode !== 'string' || !existing.activationCode) {
+        throw new Error('existing_order_has_no_recoverable_activation_code');
+      }
+      return { kind: 'reuse', record: existing };
+    }
+
+    if (sameInstallation !== samePublicKey) {
+      throw new Error('device_identity_partial_mismatch');
+    }
+    if (!transferConfirmed) throw new Error('transfer_confirmation_required');
+    const transferCount = Number.isSafeInteger(existing.transferCount) && existing.transferCount >= 0
+      ? existing.transferCount : 0;
+    if (transferCount >= 1) throw new Error('payment_transfer_limit_reached');
+    if (existing.status !== 'issued' || typeof existing.activationCode !== 'string' || !existing.activationCode) {
+      throw new Error('existing_order_not_eligible_for_transfer');
+    }
+    return { kind: 'transfer', record: existing };
+  }
+
+  const legacyPaymentMatch = orders.some((item) => item.paymentFingerprint === fingerprints.legacyPaymentFingerprint);
+  if (legacyPaymentMatch) throw new Error('legacy_payment_record_insufficient_detail');
+
+  const deviceConflict = orders.some((item) =>
+    item.installationFingerprint === fingerprints.installationFingerprint
+    || (item.devicePublicKeyFingerprint
+      && item.devicePublicKeyFingerprint === fingerprints.devicePublicKeyFingerprint));
+  if (deviceConflict) throw new Error('device_identity_already_registered_with_different_payment');
+
+  const partialPaymentConflict = orders.some((item) =>
+    (item.paymentCoreFingerprint && item.paymentCoreFingerprint === fingerprints.paymentCoreFingerprint)
+    || (fingerprints.trackingFingerprint && item.trackingFingerprint
+      && item.trackingFingerprint === fingerprints.trackingFingerprint));
+  if (partialPaymentConflict) throw new Error('payment_details_partially_match_existing_order');
+
+  return { kind: 'new' };
 }
 
 export async function recordOrReuseOrder({
   activationCode,
+  createActivationCode,
   order,
   encryptionKey,
   hmacKey,
@@ -167,78 +239,82 @@ export async function recordOrReuseOrder({
   transferConfirmed = false,
   now = new Date().toISOString(),
 }) {
-  if (typeof activationCode !== 'string' || !activationCode.trim()) throw new TypeError('activation_code_required');
-  if (!/^[^/]+\/[^/]+$/.test(repo || '') || !token) throw new Error('github_order_ledger_credentials_missing');
+  if (typeof activationCode !== 'string' && typeof createActivationCode !== 'function') {
+    throw new TypeError('activation_code_factory_required');
+  }
+  if (typeof activationCode === 'string' && !activationCode.trim()) throw new TypeError('activation_code_required');
+  if (!/^[^/]+\/[^/]+$/u.test(repo || '') || !token) throw new Error('github_order_ledger_credentials_missing');
   if (typeof transferConfirmed !== 'boolean') throw new TypeError('transfer_confirmation_must_be_boolean');
 
   const fingerprints = createOrderFingerprints(order, hmacKey);
-  const shard = createHash('sha256').update(fingerprints.paymentFingerprint).digest('hex').slice(0, 2);
-  const path = LEDGER_DIRECTORY + '/' + shard + '.enc';
-  const legacyShard = createHash('sha256').update(fingerprints.legacyPaymentFingerprint).digest('hex').slice(0, 2);
-  const legacyPath = LEDGER_DIRECTORY + '/' + legacyShard + '.enc';
 
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const legacy = await readLedger(repo, token, encryptionKey, legacyPath);
-    const legacyIndex = legacy.ledger.orders.findIndex((item) => item.paymentFingerprint === fingerprints.legacyPaymentFingerprint);
-    if (legacyIndex >= 0) {
-      const existing = legacy.ledger.orders[legacyIndex];
-      const decision = resolveExistingOrder({
-        existing, activationCode, installationFingerprint: fingerprints.installationFingerprint, transferConfirmed, now,
-      });
-      if (decision.kind === 'reuse') {
-        return { created: false, transferred: false, orderId: existing.orderId, codeId: existing.codeId || '', activationCode: existing.activationCode };
-      }
-      const orders = legacy.ledger.orders.slice();
-      orders[legacyIndex] = decision.record;
-      const { response } = await writeLedger({ repo, token, encryptionKey, path: legacyPath, current: legacy, orders });
-      if (response.ok) {
-        return { created: false, transferred: true, orderId: decision.record.orderId, codeId: decision.record.codeId || '', activationCode: decision.record.activationCode };
-      }
-      if (response.status === 409 || response.status === 422) continue;
-      throw new Error('order_ledger_write_failed_http_' + response.status);
+    const current = await readLedgerState(repo, token, encryptionKey);
+    const decision = classifyOrder(current.ledger.orders, fingerprints, transferConfirmed);
+
+    if (decision.kind === 'reuse') {
+      return {
+        created: false, transferred: false, reused: true,
+        orderId: decision.record.orderId, codeId: decision.record.codeId || '',
+        activationCode: decision.record.activationCode,
+      };
     }
 
-    const current = legacyPath === path ? legacy : await readLedger(repo, token, encryptionKey, path);
-    const currentIndex = current.ledger.orders.findIndex((item) => item.paymentFingerprint === fingerprints.paymentFingerprint);
-    if (currentIndex >= 0) {
-      const existing = current.ledger.orders[currentIndex];
-      const decision = resolveExistingOrder({
-        existing, activationCode, installationFingerprint: fingerprints.installationFingerprint, transferConfirmed, now,
-      });
-      if (decision.kind === 'reuse') {
-        return { created: false, transferred: false, orderId: existing.orderId, codeId: existing.codeId || '', activationCode: existing.activationCode };
-      }
-      const orders = current.ledger.orders.slice();
-      orders[currentIndex] = decision.record;
-      const { response } = await writeLedger({ repo, token, encryptionKey, path, current, orders });
-      if (response.ok) {
-        return { created: false, transferred: true, orderId: decision.record.orderId, codeId: decision.record.codeId || '', activationCode: decision.record.activationCode };
-      }
-      if (response.status === 409 || response.status === 422) continue;
-      throw new Error('order_ledger_write_failed_http_' + response.status);
+    let candidate = activationCode;
+    if (typeof createActivationCode === 'function') candidate = await createActivationCode();
+    if (typeof candidate !== 'string' || !candidate.trim()) throw new Error('activation_code_generation_failed');
+    candidate = candidate.trim();
+
+    let record;
+    let orders;
+    if (decision.kind === 'transfer') {
+      const existing = decision.record;
+      record = {
+        ...existing,
+        previousInstallationFingerprint: existing.installationFingerprint,
+        previousDevicePublicKeyFingerprint: existing.devicePublicKeyFingerprint,
+        installationFingerprint: fingerprints.installationFingerprint,
+        devicePublicKeyFingerprint: fingerprints.devicePublicKeyFingerprint,
+        activationCode: candidate,
+        codeId: getCodeId(candidate),
+        transferCount: (Number.isSafeInteger(existing.transferCount) ? existing.transferCount : 0) + 1,
+        transferredAt: now,
+      };
+      orders = current.ledger.orders.map((item) => item.orderId === existing.orderId ? record : item);
+    } else {
+      record = {
+        orderId: randomUUID(),
+        paymentFingerprint: fingerprints.paymentFingerprint,
+        paymentCoreFingerprint: fingerprints.paymentCoreFingerprint,
+        trackingFingerprint: fingerprints.trackingFingerprint,
+        installationFingerprint: fingerprints.installationFingerprint,
+        devicePublicKeyFingerprint: fingerprints.devicePublicKeyFingerprint,
+        status: 'issued',
+        codeId: getCodeId(candidate),
+        activationCode: candidate,
+        transferCount: 0,
+        createdAt: now,
+      };
+      orders = [...current.ledger.orders, record];
     }
 
-    if (transferConfirmed) throw new Error('transfer_requested_but_existing_order_not_found');
-
-    const record = {
-      orderId: randomUUID(),
-      paymentFingerprint: fingerprints.paymentFingerprint,
-      installationFingerprint: fingerprints.installationFingerprint,
-      status: 'issued',
-      codeId: getCodeId(activationCode),
-      activationCode: activationCode.trim(),
-      transferCount: 0,
-      createdAt: now,
-    };
-    const { response } = await writeLedger({
-      repo, token, encryptionKey, path, current,
-      orders: [...current.ledger.orders, record],
-    });
+    const { response } = await writeLedger({ repo, token, encryptionKey, current, orders });
     if (response.ok) {
-      return { created: true, transferred: false, orderId: record.orderId, codeId: record.codeId, activationCode: record.activationCode };
+      return {
+        created: decision.kind === 'new',
+        transferred: decision.kind === 'transfer',
+        reused: false,
+        orderId: record.orderId,
+        codeId: record.codeId || '',
+        activationCode: candidate,
+      };
     }
     if (response.status === 409 || response.status === 422) {
-      if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, Math.min(25 * 2 ** attempt, 800) + (randomBytes(1)[0] % 40)));
+      if (attempt < 11) {
+        await new Promise((resolve) => setTimeout(
+          resolve, Math.min(25 * 2 ** attempt, 800) + (randomBytes(1)[0] % 40),
+        ));
+      }
       continue;
     }
     throw new Error('order_ledger_write_failed_http_' + response.status);
@@ -246,34 +322,99 @@ export async function recordOrReuseOrder({
   throw new Error('order_ledger_concurrent_update_retry_exhausted');
 }
 
+export function toPersianReport(errorCode) {
+  const messages = {
+    support_must_confirm_payment_before_issuing_code: 'صدور یا تحویل کد متوقف شد: تأیید دستی پرداخت توسط پشتیبانی الزامی است.',
+    upgrade_sms_must_be_one_line: 'متن پیامک نامعتبر است: پیام باید کامل و در یک خط وارد شود.',
+    unsupported_upgrade_sms_format: 'ساختار پیامک پشتیبانی نمی‌شود یا تعداد فیلدهای آن صحیح نیست.',
+    upgrade_payment_amount_mismatch: 'مبلغ پرداخت با مبلغ مصوب ارتقای مسیر۲۸ مطابقت ندارد.',
+    invalid_payment_datetime: 'تاریخ یا ساعت پرداخت معتبر نیست.',
+    invalid_card_last4: 'چهار رقم آخر کارت بانکی معتبر نیست.',
+    invalid_payment_tracking_code: 'کد پیگیری پرداخت معتبر نیست.',
+    invalid_payment_tracking_code: 'کد پیگیری پرداخت معتبر نیست.',
+    invalid_compact_installation_id: 'شناسه نصب معتبر نیست.',
+    device_public_key_is_not_a_valid_p256_point: 'کلید عمومی دستگاه معتبر نیست.',
+    device_public_key_must_be_compressed_p256: 'قالب کلید عمومی دستگاه معتبر نیست.',
+    order_fingerprint_fields_required: 'یکی از اطلاعات ضروری سفارش وارد نشده است.',
+    order_fingerprint_fields_invalid: 'قالب مبلغ، تاریخ پرداخت یا چهار رقم کارت معتبر نیست.',
+    order_device_public_key_invalid: 'کلید عمومی دستگاه قابل ممیزی نیست.',
+    duplicate_payment_records_are_ambiguous: 'چند سابقه برای اطلاعات پرداخت پیدا شد؛ برای جلوگیری از تحویل اشتباه، هیچ کدی صادر یا تحویل نشد. بررسی دستی لازم است.',
+    legacy_order_device_public_key_unverifiable: 'این سفارش در دفتر سوابق قدیمی ثبت شده، اما اثر انگشت کلید عمومی دستگاه در آن ذخیره نشده است؛ تطبیق کامل ممکن نیست و برای جلوگیری از تحویل کد اشتباه، کدی تحویل نشد. بررسی دستی لازم است.',
+    legacy_payment_record_insufficient_detail: 'یک سابقه قدیمی با بخشی از اطلاعات پرداخت تطبیق دارد، اما اطلاعات ذخیره‌شده برای تأیید کامل یکسان بودن سفارش کافی نیست؛ کدی صادر نشد و بررسی دستی لازم است.',
+    existing_order_has_no_recoverable_activation_code: 'سفارش قبلی پیدا شد، اما کد قبلی در سوابق قابل بازیابی نیست؛ کدی تحویل داده نشد.',
+    device_identity_partial_mismatch: 'شناسه نصب و کلید عمومی دستگاه هر دو با سابقه قبلی تغییر نکرده‌اند یا فقط یکی از آن‌ها تغییر کرده است. انتقال فقط با تغییر هم‌زمان هر دو مورد مجاز است؛ کدی صادر نشد.',
+    transfer_confirmation_required: 'این درخواست به‌عنوان انتقال یک‌باره تشخیص داده شد، اما تأیید دستی آزادسازی گوشی قبلی ثبت نشده است؛ کد جدید صادر نشد.',
+    payment_transfer_limit_reached: 'سقف انتقال یک‌باره این سفارش قبلاً استفاده شده است؛ انتقال مجدد مجاز نیست.',
+    existing_order_not_eligible_for_transfer: 'سفارش قبلی شرایط لازم برای انتقال را ندارد؛ کد جدید صادر نشد.',
+    device_identity_already_registered_with_different_payment: 'شناسه نصب یا کلید عمومی دستگاه قبلاً با اطلاعات پرداخت دیگری ثبت شده است؛ احتمال تعارض یا استفاده مجدد وجود دارد و کدی صادر نشد.',
+    payment_details_partially_match_existing_order: 'بخشی از اطلاعات پرداخت با یک سفارش قبلی تطبیق دارد، اما تمام اطلاعات یکسان نیست؛ کدی صادر نشد.',
+    activation_code_generation_failed: 'ممیزی سفارش انجام شد، اما تولید کد فعال‌سازی با خطای فنی مواجه شد.',
+    order_ledger_concurrent_update_retry_exhausted: 'دفتر سوابق هم‌زمان تغییر کرده است و ثبت امن سفارش انجام نشد؛ لطفاً Workflow را دوباره اجرا کنید.',
+    existing_order_not_eligible_for_transfer: 'سفارش قبلی شرایط لازم برای انتقال را ندارد؛ کد جدید صادر نشد.',
+  };
+  if (messages[errorCode]) return messages[errorCode];
+  if (/order_ledger_read_failed_http_403/u.test(errorCode)) {
+    return 'دسترسی خواندن دفتر سوابق از GitHub ممکن نیست؛ مجوز دسترسی مخزن یا توکن Actions را بررسی کنید.';
+  }
+  if (/order_ledger_write_failed_http_403/u.test(errorCode)) {
+    return 'ثبت دفتر سوابق در GitHub مجاز نیست؛ مجوز contents: write و دسترسی Actions را بررسی کنید.';
+  }
+  if (/order_ledger_(read|write|directory)_failed_http_/u.test(errorCode)) {
+    return 'ارتباط با دفتر سوابق GitHub با خطا مواجه شد. هیچ کدی تحویل داده نشد. کد خطا: ' + errorCode;
+  }
+  return 'Workflow نتوانست درخواست را با اطمینان تأیید کند؛ هیچ کدی تحویل داده نشد. جزئیات فنی: ' + errorCode;
+}
+
+function appendSummary(report) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n');
+}
+
 async function main() {
   const args = Object.fromEntries(process.argv.slice(2).map((value) => {
     const match = value.match(/^--([^=]+)=(.*)$/u);
     return match ? [match[1], match[2]] : [value.replace(/^--/u, ''), true];
   }));
-  if (!args.candidate || !args.output) throw new Error('usage_candidate_and_output_paths_required');
+  if (!args['private-key'] || !args.output) {
+    throw new Error('usage_private_key_and_output_paths_required');
+  }
+
   const encryptionKey = decodeKey(process.env.ORDER_LEDGER_ENCRYPTION_KEY, 'ORDER_LEDGER_ENCRYPTION_KEY');
   const hmacKey = decodeKey(process.env.ORDER_LEDGER_HMAC_KEY, 'ORDER_LEDGER_HMAC_KEY');
-  const candidate = readFileSync(args.candidate, 'utf8').trim();
+  const order = {
+    installationId: process.env.ORDER_INSTALLATION_ID || '',
+    contentAgreementPublicKey: process.env.ORDER_DEVICE_PUBLIC_KEY || '',
+    amount: process.env.ORDER_PAYMENT_AMOUNT || '',
+    paidAt: process.env.ORDER_PAYMENT_DATETIME || '',
+    cardLast4: process.env.ORDER_CARD_LAST4 || '',
+    trackingCode: process.env.ORDER_TRACKING_CODE || '',
+  };
+
   const result = await recordOrReuseOrder({
-    activationCode: candidate,
-    order: {
-      installationId: process.env.ORDER_INSTALLATION_ID || '',
-      amount: process.env.ORDER_PAYMENT_AMOUNT || '',
-      paidAt: process.env.ORDER_PAYMENT_DATETIME || '',
-      cardLast4: process.env.ORDER_CARD_LAST4 || '',
-      trackingCode: process.env.ORDER_TRACKING_CODE || '',
-    },
+    createActivationCode: () => execFileSync(process.execPath, [
+      'scripts/issue-activation-code.mjs',
+      '--private-key=' + args['private-key'],
+      '--target-id=' + order.installationId,
+      '--content-agreement-public-key=' + order.contentAgreementPublicKey,
+    ], { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }).trim(),
+    order,
     encryptionKey,
     hmacKey,
     repo: process.env.GITHUB_REPOSITORY || '',
     token: process.env.GITHUB_TOKEN || '',
     transferConfirmed: process.env.ORDER_TRANSFER_CONFIRMED === 'true',
   });
+
   writeFileSync(args.output, result.activationCode + '\n', { mode: 0o600 });
+  const report = result.created
+    ? '## گزارش ممیزی مسیر۲۸: نصب جدید\n\nتمام اطلاعات سفارش با سوابق قابل ممیزی تعارض نداشت. پرداخت به‌صورت دستی تأیید شده است. کد فعال‌سازی جدید تولید و سابقه آن ثبت شد.'
+    : result.transferred
+      ? '## گزارش ممیزی مسیر۲۸: انتقال یک‌باره موفق\n\nاطلاعات پرداخت با سفارش قبلی کاملاً یکسان بود و فقط شناسه نصب و کلید عمومی دستگاه تغییر کرده بودند. تأیید دستی انتقال ثبت شد؛ کد جدید برای دستگاه جدید تولید و شمارنده انتقال یک‌بار افزایش یافت.'
+      : '## گزارش ممیزی مسیر۲۸: بازیابی کد قبلی\n\nتمام اطلاعات درخواست با سابقه سفارش قبلی کاملاً یکسان بود. هیچ کد جدیدی تولید نشد؛ دقیقاً همان کد فعال‌سازی قبلی بازیابی و برای تحویل آماده شد.';
+  appendSummary(report);
   process.stdout.write(JSON.stringify({
     created: result.created,
     transferred: result.transferred,
+    reused: result.reused,
     orderId: result.orderId,
     codeId: result.codeId || 'unavailable',
   }) + '\n');
@@ -281,7 +422,11 @@ async function main() {
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   main().catch((error) => {
-    process.stderr.write(String(error?.message || 'order_ledger_failed') + '\n');
+    const code = String(error?.message || 'order_ledger_failed');
+    const report = '## گزارش ممیزی مسیر۲۸: عدم صدور یا تحویل کد\n\n' + toPersianReport(code);
+    appendSummary(report);
+    const safe = report.replace(/%/gu, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    process.stderr.write('::error::' + safe + '\n');
     process.exitCode = 1;
   });
 }
