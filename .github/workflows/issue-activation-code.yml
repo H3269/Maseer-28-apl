@@ -3,9 +3,14 @@ name: مسیر۲۸ | ممیزی و صدور کد فعال‌سازی
 on:
   workflow_dispatch:
     inputs:
+      diagnostic_only:
+        description: "فقط آزمون امن مجوز ساخت و بستن PR؛ هیچ سفارش یا کدی پردازش نمی‌شود."
+        required: false
+        type: boolean
+        default: false
       upgrade_sms:
         description: "متن کامل پیامک ارتقای دریافتی از کاربر را بدون تغییر وارد کنید."
-        required: true
+        required: false
         type: string
       payment_confirmed:
         description: "تأیید پرداخت توسط پشتیبانی؛ برای تمام درخواست‌های صدور یا بازیابی کد الزامی است."
