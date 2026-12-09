@@ -34,6 +34,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failMerge =
   const branchFiles = new Map();
   const branchCommits = new Map();
   const runs = [];
+  const checkRuns = [];
   let sequence = 0;
   let mainSha = 'main-base';
   let pullNumber = 0;
@@ -108,10 +109,17 @@ function installFetchMock({ failDispatch = false, failCheck = false, failMerge =
       const name = workflow === 'browser-regression.yml'
         ? 'Full Browser Regression (No Deployment)'
         : 'Android Debug APK (No Deployment)';
+      const headSha = branchCommits.get(payload.ref);
       runs.push({
         name,
-        head_sha: branchCommits.get(payload.ref),
+        head_sha: headSha,
         event: 'workflow_dispatch',
+        status: 'completed',
+        conclusion: failCheck ? 'failure' : 'success',
+      });
+      checkRuns.push({
+        name: workflow === 'browser-regression.yml' ? 'browser-regression' : 'build-debug-apk',
+        head_sha: headSha,
         status: 'completed',
         conclusion: failCheck ? 'failure' : 'success',
       });
@@ -119,6 +127,9 @@ function installFetchMock({ failDispatch = false, failCheck = false, failMerge =
     }
     if (method === 'GET' && path === '/actions/runs') {
       return json({ workflow_runs: runs });
+    }
+    if (method === 'GET' && /^\\/commits\\/[^/]+\\/check-runs$/u.test(path)) {
+      return json({ check_runs: checkRuns });
     }
     if (method === 'PUT' && /^\/pulls\/(\d+)\/merge$/u.test(path)) {
       const pullId = Number(path.match(/^\/pulls\/(\d+)\/merge$/u)[1]);
