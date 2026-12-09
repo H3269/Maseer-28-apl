@@ -120,6 +120,68 @@ async function githubRequest(url, token, options = {}) {
   return { response, body: await response.json().catch(() => ({})) };
 }
 
+export async function verifyLedgerPrPermission({ repo, token }) {
+  if (!repo || !token) throw new Error('ledger_pr_diagnostic_repository_or_token_missing');
+  const api = 'https://api.github.com/repos/' + repo;
+  const runId = String(process.env.GITHUB_RUN_ID || 'manual');
+  const attempt = String(process.env.GITHUB_RUN_ATTEMPT || '1');
+  const suffix = randomUUID().slice(0, 8);
+  const branch = 'activation-ledger-pr-diagnostic-' + runId + '-' + attempt + '-' + suffix;
+  const path = 'tmp/path28-ledger-pr-diagnostic-' + suffix + '.txt';
+  const mainRef = await githubRequest(api + '/git/ref/heads/main', token);
+  if (!mainRef.response.ok || typeof mainRef.body?.object?.sha !== 'string') {
+    throw new Error('ledger_pr_diagnostic_main_ref_failed_http_' + mainRef.response.status);
+  }
+  const created = await githubRequest(api + '/git/refs', token, {
+    method: 'POST',
+    body: JSON.stringify({ ref: 'refs/heads/' + branch, sha: mainRef.body.object.sha }),
+  });
+  if (!created.response.ok) {
+    throw new Error('ledger_pr_diagnostic_branch_failed_http_' + created.response.status + ':' + String(created.body?.message || 'no_api_message').replace(/[\r\n]+/gu, ' ').slice(0, 180));
+  }
+  let pullNumber = null;
+  let cleanupOk = true;
+  try {
+    const file = await githubRequest(api + '/contents/' + path, token, {
+      method: 'PUT',
+      body: JSON.stringify({
+        message: 'Temporary Path28 ledger PR permission diagnostic',
+        content: Buffer.from('Temporary diagnostic only; never merge.\n').toString('base64'),
+        branch,
+      }),
+    });
+    if (!file.response.ok) {
+      throw new Error('ledger_pr_diagnostic_file_failed_http_' + file.response.status + ':' + String(file.body?.message || 'no_api_message').replace(/[\r\n]+/gu, ' ').slice(0, 180));
+    }
+    const pull = await githubRequest(api + '/pulls', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '[temporary diagnostic] Path28 ledger PR token permission',
+        head: branch,
+        base: 'main',
+        body: 'Automated permission diagnostic only. This PR must be closed without merging; it contains no production data or ledger changes.',
+      }),
+    });
+    if (!pull.response.ok || !Number.isInteger(pull.body?.number)) {
+      throw new Error('ledger_pr_diagnostic_create_failed_http_' + pull.response.status + ':' + String(pull.body?.message || 'no_api_message').replace(/[\r\n]+/gu, ' ').slice(0, 180));
+    }
+    pullNumber = pull.body.number;
+  } finally {
+    if (pullNumber) {
+      const close = await githubRequest(api + '/pulls/' + pullNumber, token, {
+        method: 'PATCH',
+        body: JSON.stringify({ state: 'closed' }),
+      });
+      if (!close.response.ok) cleanupOk = false;
+    }
+    const remove = await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
+    if (!remove.response.ok && remove.response.status !== 404) cleanupOk = false;
+    if (!cleanupOk) throw new Error('ledger_pr_diagnostic_cleanup_incomplete');
+  }
+  appendSummary('## تشخیص امن مجوز ساخت PR\n\nساخت شاخه موقت، ثبت فایل آزمایشی، ایجاد PR و بستن/پاک‌سازی آن با موفقیت انجام شد. دفتر سفارش و صدور کد دست‌نخورده ماندند.');
+  process.stdout.write(JSON.stringify({ diagnostic: 'passed', pullRequestCreatedAndClosed: true }) + '\n');
+}
+
 async function readLedgerFile(repo, token, encryptionKey, path) {
   const { response, body } = await githubRequest(
     'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=main',
@@ -577,6 +639,10 @@ async function main() {
     const match = value.match(/^--([^=]+)=(.*)$/u);
     return match ? [match[1], match[2]] : [value.replace(/^--/u, ''), true];
   }));
+  if (args['diagnostic-only']) {
+    await verifyLedgerPrPermission({ repo: process.env.GITHUB_REPOSITORY || '', token: process.env.GITHUB_TOKEN || '' });
+    return;
+  }
   if (!args['private-key'] || !args.output) {
     throw new Error('usage_private_key_and_output_paths_required');
   }
