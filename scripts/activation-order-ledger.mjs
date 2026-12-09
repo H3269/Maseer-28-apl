@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 
 const LEDGER_DIRECTORY = 'support/private/orders';
 const MASTER_LEDGER_PATH = LEDGER_DIRECTORY + '/ledger.enc';
+// Keep durable order writes off protected main; this branch is the dedicated encrypted ledger store.
+const LEDGER_BRANCH = 'activation-ledger';
 
 function decodeKey(value, name) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/u.test(value)) throw new Error(name + '_must_be_base64url');
@@ -120,9 +122,9 @@ async function githubRequest(url, token, options = {}) {
   return { response, body: await response.json().catch(() => ({})) };
 }
 
-async function readLedgerFile(repo, token, encryptionKey, path) {
+async function readLedgerFile(repo, token, encryptionKey, path, ref = 'main') {
   const { response, body } = await githubRequest(
-    'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=main',
+    'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=' + encodeURIComponent(ref),
     token,
   );
   if (response.status === 404) return null;
@@ -137,7 +139,7 @@ async function readLedgerFile(repo, token, encryptionKey, path) {
 }
 
 async function readLedgerState(repo, token, encryptionKey) {
-  const master = await readLedgerFile(repo, token, encryptionKey, MASTER_LEDGER_PATH);
+  const master = await readLedgerFile(repo, token, encryptionKey, MASTER_LEDGER_PATH, LEDGER_BRANCH);
   if (master) return master;
 
   // One-time, lossless migration of the existing two-character encrypted shards.
@@ -166,7 +168,7 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
   const data = {
     message: 'Record encrypted Path28 activation order ledger',
     content: Buffer.from(sealOrderLedger({ version: 1, orders }, encryptionKey), 'utf8').toString('base64'),
-    branch: 'main',
+    branch: LEDGER_BRANCH,
     ...(current.sha ? { sha: current.sha } : {}),
   };
   return githubRequest(
