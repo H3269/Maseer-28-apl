@@ -92,11 +92,11 @@ function installFetchMock({ failDispatch = false, failMerge = false } = {}) {
       return json({ number: pullNumber }, 201);
     }
     const pullIdText = path.startsWith('/pulls/') && !path.endsWith('/merge') ? path.slice(7) : '';
-    if (/^\\d+$/u.test(pullIdText) && method === 'GET') {
+    if (/^\d+$/u.test(pullIdText) && method === 'GET') {
       const pull = pullRequests.get(Number(pullIdText));
       return pull ? json(pull) : json({}, 404);
     }
-    if (/^\\d+$/u.test(pullIdText) && method === 'PATCH') {
+    if (/^\d+$/u.test(pullIdText) && method === 'PATCH') {
       const pull = pullRequests.get(Number(pullIdText));
       if (!pull) return json({}, 404);
       pull.state = payload.state || pull.state;
