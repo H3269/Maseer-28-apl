@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin main:refs/remotes/origin/main
           changed_files="$(git diff --name-only origin/main...HEAD)"
-          if [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet -E '^(support/private/orders/|\.github/workflows/browser-regression\.yml$)'; then
+          if [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet -E '^(support/private/orders/|\.github/workflows/(browser-regression|android-debug-apk)\.yml$)'; then
             echo "fast_path=true" >> "$GITHUB_OUTPUT"
             echo "Only ledger data or this CI workflow changed; retaining unit tests and skipping unrelated app/browser work."
           else
