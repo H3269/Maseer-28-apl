@@ -22,6 +22,7 @@ permissions:
   contents: write
   pull-requests: write
   actions: write
+  checks: read
 
 concurrency:
   group: path28-activation-code-issuance
