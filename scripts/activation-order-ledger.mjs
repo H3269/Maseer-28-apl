@@ -273,6 +273,35 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     }
     if (!checksComplete) throw new Error('order_ledger_required_checks_timeout');
 
+    // Confirm the exact job contexts enforced by the protected-main ruleset,
+    // not only the parent workflow conclusions.
+    const requiredContexts = ['browser-regression', 'build-debug-apk'];
+    let contextsComplete = false;
+    for (let poll = 0; poll < 900; poll += 1) {
+      const listed = await githubRequest(
+        api + '/commits/' + encodeURIComponent(commitSha) + '/check-runs?per_page=100',
+        token,
+      );
+      if (!listed.response.ok || !Array.isArray(listed.body?.check_runs)) {
+        throw new Error('order_ledger_required_context_status_read_failed');
+      }
+      const contexts = new Map();
+      for (const check of listed.body.check_runs) {
+        if (check.head_sha === commitSha && requiredContexts.includes(check.name)) {
+          contexts.set(check.name, check);
+        }
+      }
+      const found = requiredContexts.map((name) => contexts.get(name));
+      const failed = found.find((check) => check?.status === 'completed'
+        && check.conclusion !== 'success');
+      if (failed) throw new Error('order_ledger_required_contexts_failed');
+      contextsComplete = found.every((check) => check?.status === 'completed'
+        && check.conclusion === 'success');
+      if (contextsComplete) break;
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+    }
+    if (!contextsComplete) throw new Error('order_ledger_required_contexts_timeout');
+
     const beforeMerge = await githubRequest(
       api + '/contents/' + MASTER_LEDGER_PATH + '?ref=main', token,
     );
