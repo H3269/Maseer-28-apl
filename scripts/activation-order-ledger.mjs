@@ -306,8 +306,36 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
     return { response: new Response(JSON.stringify({ merged: true }), { status: 201 }), body: { merged: true } };
   } catch (error) {
-    if (!pullNumber && !merged) {
-      await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
+    // A failed transaction must not leave an open ledger PR or an orphan branch.
+    // First confirm the PR was not merged: a lost merge response must never cause
+    // cleanup to delete a branch that GitHub has already merged.
+    let safeToDeleteBranch = !pullNumber;
+    if (pullNumber && !merged) {
+      try {
+        const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
+        if (pullState.response.ok) {
+          const wasMerged = pullState.body?.merged === true || Boolean(pullState.body?.merged_at);
+          if (wasMerged) {
+            merged = true;
+          } else {
+            const close = await githubRequest(api + '/pulls/' + pullNumber, token, {
+              method: 'PATCH',
+              body: JSON.stringify({ state: 'closed' }),
+            });
+            safeToDeleteBranch = close.response.ok
+              || (close.response.status === 422 && pullState.body?.state === 'closed');
+          }
+        }
+      } catch {
+        // Preserve the branch if GitHub's merge state cannot be established.
+      }
+    }
+    if (safeToDeleteBranch && !merged) {
+      try {
+        await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
+      } catch {
+        // Keep the original transaction error as the reported failure.
+      }
     }
     throw error;
   }
