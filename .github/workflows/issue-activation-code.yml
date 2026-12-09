@@ -20,9 +20,16 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: path28-activation-code-issuance
+  cancel-in-progress: false
 
 jobs:
   issue-code:
+    timeout-minutes: 180
     name: ممیزی و صدور کد فعال‌سازی مسیر۲۸
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
