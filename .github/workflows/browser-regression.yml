@@ -54,12 +54,12 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin main:refs/remotes/origin/main
           changed_files="$(git diff --name-only origin/main...HEAD)"
-          if [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet -E '^(support/private/orders/|\.github/workflows/(browser-regression|android-debug-apk)\.yml$)'; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet -E '^support/private/orders/'; then
             echo "fast_path=true" >> "$GITHUB_OUTPUT"
-            echo "Only ledger data or this CI workflow changed; retaining unit tests and skipping unrelated app/browser work."
+            echo "Manual ledger transaction only; retaining unit tests and skipping unrelated app/browser work."
           else
             echo "fast_path=false" >> "$GITHUB_OUTPUT"
-            echo "Application, test, script, or other workflow changes detected; full regression remains required."
+            echo "Full regression required for pull requests, workflow changes, and all non-ledger transactions."
           fi
 
       - name: Install dependencies
