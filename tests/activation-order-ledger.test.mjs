@@ -28,7 +28,7 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock() {
+function installFetchMock({ failDispatch = false, failMerge = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   const branchFiles = new Map();
@@ -37,6 +37,7 @@ function installFetchMock() {
   let sequence = 0;
   let mainSha = 'main-base';
   let pullNumber = 0;
+  const pullRequests = new Map();
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(String(url));
@@ -87,9 +88,22 @@ function installFetchMock() {
     }
     if (method === 'POST' && path === '/pulls') {
       pullNumber += 1;
+      pullRequests.set(pullNumber, { number: pullNumber, branch: payload.head, state: 'open', merged: false });
       return json({ number: pullNumber }, 201);
     }
+    const pullMatch = path.match(/^\\/pulls\\/(\\d+)$/u);
+    if (pullMatch && method === 'GET') {
+      const pull = pullRequests.get(Number(pullMatch[1]));
+      return pull ? json(pull) : json({}, 404);
+    }
+    if (pullMatch && method === 'PATCH') {
+      const pull = pullRequests.get(Number(pullMatch[1]));
+      if (!pull) return json({}, 404);
+      pull.state = payload.state || pull.state;
+      return json(pull);
+    }
     if (method === 'POST' && path.startsWith('/actions/workflows/') && path.endsWith('/dispatches')) {
+      if (failDispatch) return json({ message: 'dispatch rejected' }, 403);
       const workflow = path.split('/').at(-2);
       const name = workflow === 'browser-regression.yml'
         ? 'Full Browser Regression (No Deployment)'
@@ -106,12 +120,19 @@ function installFetchMock() {
     if (method === 'GET' && path === '/actions/runs') {
       return json({ workflow_runs: runs });
     }
-    if (method === 'PUT' && /^\/pulls\/\d+\/merge$/.test(path)) {
-      const branch = [...branchFiles.keys()].at(-1);
+    if (method === 'PUT' && /^\/pulls\/(\d+)\/merge$/u.test(path)) {
+      const pullId = Number(path.match(/^\/pulls\/(\d+)\/merge$/u)[1]);
+      const pull = pullRequests.get(pullId);
+      if (!pull) return json({}, 404);
+      if (failMerge) return json({ message: 'protected branch rejected merge' }, 405);
+      const branch = pull.branch;
       const next = branchFiles.get(branch);
       stored.clear();
       for (const [key, value] of next) stored.set(key, value);
       mainSha = 'merged-main-' + sequence;
+      pull.state = 'closed';
+      pull.merged = true;
+      pull.merged_at = '2026-12-10T00:00:00Z';
       return json({ merged: true, sha: mainSha });
     }
     if (method === 'DELETE' && path.startsWith('/git/refs/heads/')) {
@@ -123,7 +144,7 @@ function installFetchMock() {
     return json({}, 404);
   };
   return {
-    stored,
+    stored, branchFiles, pullRequests,
     restore() { globalThis.fetch = previousFetch; },
   };
 }
@@ -300,6 +321,39 @@ test('an exact duplicate does not overwrite the encrypted order ledger', async (
     });
     const after = [...mock.stored.values()][0].content;
     assert.equal(after, before);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('failed required-check dispatch closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failDispatch: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_check_dispatch_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('a rejected protected-main merge closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failMerge: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_protected_main_merge_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
   } finally {
     mock.restore();
   }
