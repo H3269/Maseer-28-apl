@@ -28,7 +28,7 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock({ failDispatch = false, failCheck = false, failMerge = false } = {}) {
+function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   const branchFiles = new Map();
@@ -121,7 +121,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failMerge =
         name: workflow === 'browser-regression.yml' ? 'browser-regression' : 'build-debug-apk',
         head_sha: headSha,
         status: 'completed',
-        conclusion: failCheck ? 'failure' : 'success',
+        conclusion: failContext ? 'failure' : 'success',
       });
       return new Response(null, { status: 204 });
     }
@@ -378,6 +378,23 @@ test('a failed required check closes its PR and deletes the temporary branch', a
       ...common(newOrder()),
       createActivationCode: async () => 'p28a4.A.FAIL',
     }), /order_ledger_required_checks_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('a failed protected-main check context prevents ledger merge and cleans up', async () => {
+  const mock = installFetchMock({ failContext: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_contexts_failed/u);
     assert.equal(mock.stored.size, 0);
     assert.equal(mock.pullRequests.size, 1);
     assert.equal([...mock.pullRequests.values()][0].state, 'closed');
