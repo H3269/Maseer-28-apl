@@ -33,15 +33,18 @@ function installFetchMock() {
   const stored = new Map();
   let sequence = 0;
   globalThis.fetch = async (url, options = {}) => {
-    const key = String(url).split('?')[0];
-    if (key.endsWith('/contents/support/private/orders') && options.method !== 'PUT') {
-      const files = [...stored.keys()].filter((item) => item.startsWith(key + '/')).map((item) => ({
-        type: 'file', name: item.slice((key + '/').length),
-      }));
+    const parsedUrl = new URL(String(url));
+    const payload = options.method === 'PUT' ? JSON.parse(options.body) : null;
+    const ref = payload?.branch || parsedUrl.searchParams.get('ref') || 'main';
+    const key = parsedUrl.pathname + '?ref=' + ref;
+    if (parsedUrl.pathname.endsWith('/contents/support/private/orders') && options.method !== 'PUT') {
+      const prefix = parsedUrl.pathname + '/';
+      const files = [...stored.keys()]
+        .filter((item) => item.startsWith(prefix) && item.endsWith('?ref=' + ref))
+        .map((item) => ({ type: 'file', name: item.slice(prefix.length, item.lastIndexOf('?ref=')) }));
       return new Response(JSON.stringify(files), { status: 200 });
     }
     if (options.method === 'PUT') {
-      const payload = JSON.parse(options.body);
       const current = stored.get(key);
       if (current && payload.sha !== current.sha) return new Response('{}', { status: 409 });
       if (!current && payload.sha) return new Response('{}', { status: 409 });
@@ -67,6 +70,22 @@ function common(order) {
     order, encryptionKey, hmacKey, repo: 'owner/repo', token: 'test-token',
   };
 }
+
+
+test('durable ledger reads and writes use the dedicated branch, not protected main', async () => {
+  const mock = installFetchMock();
+  try {
+    await recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.BRANCH',
+    });
+    const keys = [...mock.stored.keys()];
+    assert.ok(keys.some((key) => key.endsWith('/support/private/orders/ledger.enc?ref=activation-ledger')));
+    assert.equal(keys.some((key) => key.endsWith('/support/private/orders/ledger.enc?ref=main')), false);
+  } finally {
+    mock.restore();
+  }
+});
 
 test('encrypted order ledger round-trips without exposing its contents', () => {
   const value = { version: 1, orders: [{ orderId: 'x', activationCode: 'p28a4.secret' }] };
