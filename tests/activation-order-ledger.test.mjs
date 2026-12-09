@@ -128,7 +128,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
     if (method === 'GET' && path === '/actions/runs') {
       return json({ workflow_runs: runs });
     }
-    if (method === 'GET' && /^\\/commits\\/[^/]+\\/check-runs$/u.test(path)) {
+    if (method === 'GET' && /^\/commits\/[^/]+\/check-runs$/u.test(path)) {
       return json({ check_runs: checkRuns });
     }
     if (method === 'PUT' && /^\/pulls\/(\d+)\/merge$/u.test(path)) {
