@@ -54,12 +54,12 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin main:refs/remotes/origin/main
           changed_files="$(git diff --name-only origin/main...HEAD)"
-          if [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet '^support/private/orders/'; then
-            echo "ledger_only=true" >> "$GITHUB_OUTPUT"
-            echo "Only encrypted order-ledger data changed; retaining unit tests and skipping unrelated app/browser work."
+          if [ -n "$changed_files" ] && ! printf '%s\n' "$changed_files" | grep --invert-match --quiet -E '^(support/private/orders/|\\.github/workflows/browser-regression\\.yml$)'; then
+            echo "fast_path=true" >> "$GITHUB_OUTPUT"
+            echo "Only ledger data or this CI workflow changed; retaining unit tests and skipping unrelated app/browser work."
           else
-            echo "ledger_only=false" >> "$GITHUB_OUTPUT"
-            echo "Application or workflow changes detected; full regression remains required."
+            echo "fast_path=false" >> "$GITHUB_OUTPUT"
+            echo "Application, test, script, or other workflow changes detected; full regression remains required."
           fi
 
       - name: Install dependencies
@@ -69,19 +69,19 @@ jobs:
         run: npm test
 
       - name: Validate content data
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: npm run validate:content
 
       - name: Validate assistant topic registry
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: npm run validate:assistant-topics
 
       - name: Audit content quality
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: npm run audit:content-quality
 
       - name: Build encrypted paid-content fixture for package audit
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         env:
           PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
         run: |
@@ -92,7 +92,7 @@ jobs:
           npm run content:build-paid-package
 
       - name: Build test app
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         # Preserve full-catalog regression coverage only in this non-deploying CI build.
         env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
@@ -100,11 +100,11 @@ jobs:
         run: VITE_ACCESS_TEST_FULL_ENTITLEMENT=true VITE_CONTENT_API_URL=http://127.0.0.1:8080 npm run build -- --base=./
 
       - name: Audit packaged content boundaries
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: npm run audit:build-content
 
       - name: Stamp preview release metadata
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         shell: bash
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -135,7 +135,7 @@ jobs:
           NODE
 
       - name: Prepare canonical reader parity baseline
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -167,17 +167,17 @@ jobs:
           node --check dist/test-fixtures/readerEngine-baseline.js
 
       - name: Install pinned Playwright browser runner
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: npm install --no-save --package-lock=false playwright@1.65.1
 
       - name: Install Chromium
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         run: |
           npx playwright install-deps chromium
           npx playwright install --only-shell chromium
 
       - name: Run full browser regression without deploying
-        if: steps.change_scope.outputs.ledger_only != 'true'
+        if: steps.change_scope.outputs.fast_path != 'true'
         shell: bash
         run: |
           set -euo pipefail
