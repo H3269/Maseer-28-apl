@@ -28,7 +28,7 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock({ failDispatch = false, failMerge = false } = {}) {
+function installFetchMock({ failDispatch = false, failCheck = false, failMerge = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   const branchFiles = new Map();
@@ -113,7 +113,7 @@ function installFetchMock({ failDispatch = false, failMerge = false } = {}) {
         head_sha: branchCommits.get(payload.ref),
         event: 'workflow_dispatch',
         status: 'completed',
-        conclusion: 'success',
+        conclusion: failCheck ? 'failure' : 'success',
       });
       return new Response(null, { status: 204 });
     }
@@ -350,6 +350,23 @@ test('a rejected protected-main merge closes its PR and deletes the temporary br
       ...common(newOrder()),
       createActivationCode: async () => 'p28a4.A.FAIL',
     }), /order_ledger_protected_main_merge_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('a failed required check closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failCheck: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_checks_failed/u);
     assert.equal(mock.stored.size, 0);
     assert.equal(mock.pullRequests.size, 1);
     assert.equal([...mock.pullRequests.values()][0].state, 'closed');
