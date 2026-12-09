@@ -1,6 +1,9 @@
 name: مسیر۲۸ | ممیزی و صدور کد فعال‌سازی
 
 on:
+  push:
+    branches:
+      - fix/safe-ledger-pr-permission-diagnostic
   workflow_dispatch:
     inputs:
       diagnostic_only:
@@ -34,6 +37,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnose-pr-token:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/safe-ledger-pr-permission-diagnostic'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: دریافت کد برای آزمون تشخیصی
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: آماده‌سازی Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - name: آزمون واقعی ساخت و بستن PR با GITHUB_TOKEN
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/activation-order-ledger.mjs --diagnostic-only
+
   issue-code:
     timeout-minutes: 180
     name: ممیزی و صدور کد فعال‌سازی مسیر۲۸
