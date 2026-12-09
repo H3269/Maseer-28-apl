@@ -31,30 +31,96 @@ function newOrder(device = newDevice(), overrides = {}) {
 function installFetchMock() {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
+  const branchFiles = new Map();
+  const branchCommits = new Map();
+  const runs = [];
   let sequence = 0;
+  let mainSha = 'main-base';
+  let pullNumber = 0;
+  const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
   globalThis.fetch = async (url, options = {}) => {
-    const key = String(url).split('?')[0];
-    if (key.endsWith('/contents/support/private/orders') && options.method !== 'PUT') {
-      const files = [...stored.keys()].filter((item) => item.startsWith(key + '/')).map((item) => ({
-        type: 'file', name: item.slice((key + '/').length),
-      }));
-      return new Response(JSON.stringify(files), { status: 200 });
+    const parsed = new URL(String(url));
+    const path = parsed.pathname.replace('/repos/owner/repo', '');
+    const method = options.method || 'GET';
+    const payload = options.body ? JSON.parse(options.body) : {};
+    if (method === 'GET' && path === '/git/ref/heads/main') {
+      return json({ object: { sha: mainSha } });
     }
-    if (options.method === 'PUT') {
-      const payload = JSON.parse(options.body);
-      const current = stored.get(key);
-      if (current && payload.sha !== current.sha) return new Response('{}', { status: 409 });
-      if (!current && payload.sha) return new Response('{}', { status: 409 });
-      sequence += 1;
-      const sha = 'blob-' + sequence;
-      stored.set(key, { content: payload.content, sha });
-      return new Response(JSON.stringify({ content: { sha } }), { status: 201 });
+    if (method === 'POST' && path === '/git/refs') {
+      const branch = payload.ref.replace('refs/heads/', '');
+      branchFiles.set(branch, new Map(stored));
+      return json({ ref: payload.ref }, 201);
     }
-    const current = stored.get(key);
-    if (!current) return new Response('{}', { status: 404 });
-    return new Response(JSON.stringify({
-      encoding: 'base64', content: current.content, sha: current.sha,
-    }), { status: 200 });
+    if (path.startsWith('/contents/')) {
+      const filePath = path.slice('/contents/'.length);
+      const ref = parsed.searchParams.get('ref') || 'main';
+      const target = ref === 'main' ? stored : branchFiles.get(ref);
+      if (filePath === 'support/private/orders' && method === 'GET') {
+        const files = [...(target || new Map()).keys()]
+          .filter((item) => item.startsWith(filePath + '/'))
+          .map((item) => ({ type: 'file', name: item.slice((filePath + '/').length) }));
+        return json(files);
+      }
+      if (method === 'GET') {
+        const current = target?.get(filePath);
+        if (!current) return json({}, 404);
+        return json({ encoding: 'base64', content: current.content, sha: current.sha });
+      }
+      if (method === 'PUT') {
+        const branch = payload.branch;
+        const branchStore = branchFiles.get(branch);
+        if (!branchStore) return json({}, 404);
+        const current = branchStore.get(filePath);
+        if ((current && payload.sha !== current.sha) || (!current && payload.sha)) {
+          return json({}, 409);
+        }
+        sequence += 1;
+        const blobSha = 'blob-' + sequence;
+        const commitSha = 'commit-' + sequence;
+        branchStore.set(filePath, { content: payload.content, sha: blobSha });
+        branchCommits.set(branch, commitSha);
+        return json({
+          content: { sha: blobSha },
+          commit: { sha: commitSha },
+        }, current ? 200 : 201);
+      }
+    }
+    if (method === 'POST' && path === '/pulls') {
+      pullNumber += 1;
+      return json({ number: pullNumber }, 201);
+    }
+    if (method === 'POST' && path.startsWith('/actions/workflows/') && path.endsWith('/dispatches')) {
+      const workflow = path.split('/').at(-2);
+      const name = workflow === 'browser-regression.yml'
+        ? 'Full Browser Regression (No Deployment)'
+        : 'Android Debug APK (No Deployment)';
+      runs.push({
+        name,
+        head_sha: branchCommits.get(payload.ref),
+        event: 'workflow_dispatch',
+        status: 'completed',
+        conclusion: 'success',
+      });
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'GET' && path === '/actions/runs') {
+      return json({ workflow_runs: runs });
+    }
+    if (method === 'PUT' && /^\/pulls\/\d+\/merge$/.test(path)) {
+      const branch = [...branchFiles.keys()].at(-1);
+      const next = branchFiles.get(branch);
+      stored.clear();
+      for (const [key, value] of next) stored.set(key, value);
+      mainSha = 'merged-main-' + sequence;
+      return json({ merged: true, sha: mainSha });
+    }
+    if (method === 'DELETE' && path.startsWith('/git/refs/heads/')) {
+      const branch = path.slice('/git/refs/heads/'.length);
+      branchFiles.delete(branch);
+      branchCommits.delete(branch);
+      return new Response(null, { status: 204 });
+    }
+    return json({}, 404);
   };
   return {
     stored,
