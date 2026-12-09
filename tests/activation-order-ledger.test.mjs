@@ -28,36 +28,134 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock() {
+function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
+  const branchFiles = new Map();
+  const branchCommits = new Map();
+  const runs = [];
+  const checkRuns = [];
   let sequence = 0;
+  let mainSha = 'main-base';
+  let pullNumber = 0;
+  const pullRequests = new Map();
+  const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
   globalThis.fetch = async (url, options = {}) => {
-    const key = String(url).split('?')[0];
-    if (key.endsWith('/contents/support/private/orders') && options.method !== 'PUT') {
-      const files = [...stored.keys()].filter((item) => item.startsWith(key + '/')).map((item) => ({
-        type: 'file', name: item.slice((key + '/').length),
-      }));
-      return new Response(JSON.stringify(files), { status: 200 });
+    const parsed = new URL(String(url));
+    const path = parsed.pathname.replace('/repos/owner/repo', '');
+    const method = options.method || 'GET';
+    const payload = options.body ? JSON.parse(options.body) : {};
+    if (method === 'GET' && path === '/git/ref/heads/main') {
+      return json({ object: { sha: mainSha } });
     }
-    if (options.method === 'PUT') {
-      const payload = JSON.parse(options.body);
-      const current = stored.get(key);
-      if (current && payload.sha !== current.sha) return new Response('{}', { status: 409 });
-      if (!current && payload.sha) return new Response('{}', { status: 409 });
-      sequence += 1;
-      const sha = 'blob-' + sequence;
-      stored.set(key, { content: payload.content, sha });
-      return new Response(JSON.stringify({ content: { sha } }), { status: 201 });
+    if (method === 'POST' && path === '/git/refs') {
+      const branch = payload.ref.replace('refs/heads/', '');
+      branchFiles.set(branch, new Map(stored));
+      return json({ ref: payload.ref }, 201);
     }
-    const current = stored.get(key);
-    if (!current) return new Response('{}', { status: 404 });
-    return new Response(JSON.stringify({
-      encoding: 'base64', content: current.content, sha: current.sha,
-    }), { status: 200 });
+    if (path.startsWith('/contents/')) {
+      const filePath = path.slice('/contents/'.length);
+      const ref = parsed.searchParams.get('ref') || 'main';
+      const target = ref === 'main' ? stored : branchFiles.get(ref);
+      if (filePath === 'support/private/orders' && method === 'GET') {
+        const files = [...(target || new Map()).keys()]
+          .filter((item) => item.startsWith(filePath + '/'))
+          .map((item) => ({ type: 'file', name: item.slice((filePath + '/').length) }));
+        return json(files);
+      }
+      if (method === 'GET') {
+        const current = target?.get(filePath);
+        if (!current) return json({}, 404);
+        return json({ encoding: 'base64', content: current.content, sha: current.sha });
+      }
+      if (method === 'PUT') {
+        const branch = payload.branch;
+        const branchStore = branchFiles.get(branch);
+        if (!branchStore) return json({}, 404);
+        const current = branchStore.get(filePath);
+        if ((current && payload.sha !== current.sha) || (!current && payload.sha)) {
+          return json({}, 409);
+        }
+        sequence += 1;
+        const blobSha = 'blob-' + sequence;
+        const commitSha = 'commit-' + sequence;
+        branchStore.set(filePath, { content: payload.content, sha: blobSha });
+        branchCommits.set(branch, commitSha);
+        return json({
+          content: { sha: blobSha },
+          commit: { sha: commitSha },
+        }, current ? 200 : 201);
+      }
+    }
+    if (method === 'POST' && path === '/pulls') {
+      pullNumber += 1;
+      pullRequests.set(pullNumber, { number: pullNumber, branch: payload.head, state: 'open', merged: false });
+      return json({ number: pullNumber }, 201);
+    }
+    const pullIdText = path.startsWith('/pulls/') && !path.endsWith('/merge') ? path.slice(7) : '';
+    if (/^\d+$/u.test(pullIdText) && method === 'GET') {
+      const pull = pullRequests.get(Number(pullIdText));
+      return pull ? json(pull) : json({}, 404);
+    }
+    if (/^\d+$/u.test(pullIdText) && method === 'PATCH') {
+      const pull = pullRequests.get(Number(pullIdText));
+      if (!pull) return json({}, 404);
+      pull.state = payload.state || pull.state;
+      return json(pull);
+    }
+    if (method === 'POST' && path.startsWith('/actions/workflows/') && path.endsWith('/dispatches')) {
+      if (failDispatch) return json({ message: 'dispatch rejected' }, 403);
+      const workflow = path.split('/').at(-2);
+      const name = workflow === 'browser-regression.yml'
+        ? 'Full Browser Regression (No Deployment)'
+        : 'Android Debug APK (No Deployment)';
+      const headSha = branchCommits.get(payload.ref);
+      runs.push({
+        name,
+        head_sha: headSha,
+        event: 'workflow_dispatch',
+        status: 'completed',
+        conclusion: failCheck ? 'failure' : 'success',
+      });
+      checkRuns.push({
+        name: workflow === 'browser-regression.yml' ? 'browser-regression' : 'build-debug-apk',
+        head_sha: headSha,
+        status: 'completed',
+        conclusion: failContext ? 'failure' : 'success',
+      });
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'GET' && path === '/actions/runs') {
+      return json({ workflow_runs: runs });
+    }
+    if (method === 'GET' && /^\/commits\/[^/]+\/check-runs$/u.test(path)) {
+      return json({ check_runs: checkRuns });
+    }
+    if (method === 'PUT' && /^\/pulls\/(\d+)\/merge$/u.test(path)) {
+      const pullId = Number(path.match(/^\/pulls\/(\d+)\/merge$/u)[1]);
+      const pull = pullRequests.get(pullId);
+      if (!pull) return json({}, 404);
+      if (failMerge) return json({ message: 'protected branch rejected merge' }, 405);
+      const branch = pull.branch;
+      const next = branchFiles.get(branch);
+      stored.clear();
+      for (const [key, value] of next) stored.set(key, value);
+      mainSha = 'merged-main-' + sequence;
+      pull.state = 'closed';
+      pull.merged = true;
+      pull.merged_at = '2026-12-10T00:00:00Z';
+      return json({ merged: true, sha: mainSha });
+    }
+    if (method === 'DELETE' && path.startsWith('/git/refs/heads/')) {
+      const branch = path.slice('/git/refs/heads/'.length);
+      branchFiles.delete(branch);
+      branchCommits.delete(branch);
+      return new Response(null, { status: 204 });
+    }
+    return json({}, 404);
   };
   return {
-    stored,
+    stored, branchFiles, pullRequests,
     restore() { globalThis.fetch = previousFetch; },
   };
 }
@@ -234,6 +332,73 @@ test('an exact duplicate does not overwrite the encrypted order ledger', async (
     });
     const after = [...mock.stored.values()][0].content;
     assert.equal(after, before);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('failed required-check dispatch closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failDispatch: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_check_dispatch_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('a rejected protected-main merge closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failMerge: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_protected_main_merge_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('a failed required check closes its PR and deletes the temporary branch', async () => {
+  const mock = installFetchMock({ failCheck: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_checks_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+
+test('a failed protected-main check context prevents ledger merge and cleans up', async () => {
+  const mock = installFetchMock({ failContext: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.FAIL',
+    }), /order_ledger_required_contexts_failed/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal(mock.pullRequests.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
   } finally {
     mock.restore();
   }

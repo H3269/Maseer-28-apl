@@ -163,17 +163,211 @@ async function readLedgerState(repo, token, encryptionKey) {
 }
 
 async function writeLedger({ repo, token, encryptionKey, current, orders }) {
-  const data = {
-    message: 'Record encrypted Path28 activation order ledger',
-    content: Buffer.from(sealOrderLedger({ version: 1, orders }, encryptionKey), 'utf8').toString('base64'),
-    branch: 'main',
-    ...(current.sha ? { sha: current.sha } : {}),
-  };
-  return githubRequest(
-    'https://api.github.com/repos/' + repo + '/contents/' + MASTER_LEDGER_PATH,
-    token,
-    { method: 'PUT', body: JSON.stringify(data) },
+  const api = 'https://api.github.com/repos/' + repo;
+  const encodedLedger = Buffer.from(
+    sealOrderLedger({ version: 1, orders }, encryptionKey), 'utf8',
+  ).toString('base64');
+
+  const mainRef = await githubRequest(api + '/git/ref/heads/main', token);
+  if (!mainRef.response.ok || typeof mainRef.body?.object?.sha !== 'string') {
+    throw new Error('order_ledger_main_ref_read_failed');
+  }
+  const mainLedger = await githubRequest(
+    api + '/contents/' + MASTER_LEDGER_PATH + '?ref=main', token,
   );
+  const latestLedgerSha = mainLedger.response.status === 404 ? null : mainLedger.body?.sha;
+  if (!mainLedger.response.ok && mainLedger.response.status !== 404) {
+    throw new Error('order_ledger_main_snapshot_read_failed');
+  }
+  if (latestLedgerSha !== (current.sha || null)) {
+    return { response: new Response('{}', { status: 409 }), body: {} };
+  }
+
+  const runId = String(process.env.GITHUB_RUN_ID || 'local');
+  const attempt = String(process.env.GITHUB_RUN_ATTEMPT || '1');
+  const branch = 'activation-ledger-write-' + runId + '-' + attempt + '-' + randomUUID().slice(0, 8);
+  const ref = await githubRequest(api + '/git/refs', token, {
+    method: 'POST',
+    body: JSON.stringify({ ref: 'refs/heads/' + branch, sha: mainRef.body.object.sha }),
+  });
+  if (!ref.response.ok) throw new Error('order_ledger_transaction_branch_create_failed');
+
+  let pullNumber = null;
+  let merged = false;
+  try {
+    const payload = {
+      message: 'Record encrypted Path28 activation order ledger',
+      content: encodedLedger,
+      branch,
+      ...(current.sha ? { sha: current.sha } : {}),
+    };
+    const write = await githubRequest(
+      api + '/contents/' + MASTER_LEDGER_PATH,
+      token,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    );
+    if (!write.response.ok || typeof write.body?.commit?.sha !== 'string'
+      || typeof write.body?.content?.sha !== 'string') {
+      throw new Error('order_ledger_transaction_file_write_failed');
+    }
+    const commitSha = write.body.commit.sha;
+    const blobSha = write.body.content.sha;
+
+    const pull = await githubRequest(api + '/pulls', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Record encrypted activation order in protected main',
+        head: branch,
+        base: 'main',
+        body: [
+          'Automated, encrypted activation-order ledger update.',
+          '',
+          'This temporary branch exists only to submit the ledger change through the protected-main PR rule.',
+          'The durable ledger remains in support/private/orders/ledger.enc on main.',
+          'No payment, approval, signing, or activation policy is changed.',
+        ].join('\n'),
+      }),
+    });
+    if (!pull.response.ok || !Number.isInteger(pull.body?.number)) {
+      throw new Error('order_ledger_transaction_pr_create_failed');
+    }
+    pullNumber = pull.body.number;
+
+    for (const workflow of ['browser-regression.yml', 'android-debug-apk.yml']) {
+      const dispatched = await githubRequest(
+        api + '/actions/workflows/' + workflow + '/dispatches',
+        token,
+        { method: 'POST', body: JSON.stringify({ ref: branch }) },
+      );
+      if (!dispatched.response.ok) throw new Error('order_ledger_required_check_dispatch_failed');
+    }
+
+    const requiredRuns = {
+      'Full Browser Regression (No Deployment)': null,
+      'Android Debug APK (No Deployment)': null,
+    };
+    let checksComplete = false;
+    for (let poll = 0; poll < 900; poll += 1) {
+      const listed = await githubRequest(
+        api + '/actions/runs?head_sha=' + encodeURIComponent(commitSha)
+          + '&event=workflow_dispatch&per_page=100',
+        token,
+      );
+      if (!listed.response.ok || !Array.isArray(listed.body?.workflow_runs)) {
+        throw new Error('order_ledger_required_check_status_read_failed');
+      }
+      for (const run of listed.body.workflow_runs) {
+        if (run.head_sha === commitSha && Object.hasOwn(requiredRuns, run.name)) {
+          requiredRuns[run.name] = run;
+        }
+      }
+      const found = Object.values(requiredRuns);
+      if (found.every(Boolean)) {
+        const failed = found.find((run) => run.status === 'completed' && run.conclusion !== 'success');
+        if (failed) throw new Error('order_ledger_required_checks_failed');
+        checksComplete = found.every((run) => run.status === 'completed'
+          && run.conclusion === 'success');
+        if (checksComplete) break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+    }
+    if (!checksComplete) throw new Error('order_ledger_required_checks_timeout');
+
+    // Confirm the exact job contexts enforced by the protected-main ruleset,
+    // not only the parent workflow conclusions.
+    const requiredContexts = ['browser-regression', 'build-debug-apk'];
+    let contextsComplete = false;
+    for (let poll = 0; poll < 900; poll += 1) {
+      const listed = await githubRequest(
+        api + '/commits/' + encodeURIComponent(commitSha) + '/check-runs?per_page=100',
+        token,
+      );
+      if (!listed.response.ok || !Array.isArray(listed.body?.check_runs)) {
+        throw new Error('order_ledger_required_context_status_read_failed');
+      }
+      const contexts = new Map();
+      for (const check of listed.body.check_runs) {
+        if (check.head_sha === commitSha && requiredContexts.includes(check.name)) {
+          contexts.set(check.name, check);
+        }
+      }
+      const found = requiredContexts.map((name) => contexts.get(name));
+      const failed = found.find((check) => check?.status === 'completed'
+        && check.conclusion !== 'success');
+      if (failed) throw new Error('order_ledger_required_contexts_failed');
+      contextsComplete = found.every((check) => check?.status === 'completed'
+        && check.conclusion === 'success');
+      if (contextsComplete) break;
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+    }
+    if (!contextsComplete) throw new Error('order_ledger_required_contexts_timeout');
+
+    const beforeMerge = await githubRequest(
+      api + '/contents/' + MASTER_LEDGER_PATH + '?ref=main', token,
+    );
+    const beforeMergeSha = beforeMerge.response.status === 404 ? null : beforeMerge.body?.sha;
+    if ((!beforeMerge.response.ok && beforeMerge.response.status !== 404)
+      || beforeMergeSha !== (current.sha || null)) {
+      throw new Error('order_ledger_main_changed_during_transaction');
+    }
+
+    const merge = await githubRequest(api + '/pulls/' + pullNumber + '/merge', token, {
+      method: 'PUT',
+      body: JSON.stringify({
+        merge_method: 'squash',
+        commit_title: 'Record encrypted Path28 activation order',
+      }),
+    });
+    if (!merge.response.ok || merge.body?.merged !== true) {
+      throw new Error('order_ledger_protected_main_merge_failed');
+    }
+    merged = true;
+
+    const verify = await githubRequest(
+      api + '/contents/' + MASTER_LEDGER_PATH + '?ref=main', token,
+    );
+    if (!verify.response.ok || verify.body?.sha !== blobSha
+      || Buffer.from(String(verify.body.content || '').replace(/\s/g, ''), 'base64').toString('utf8')
+        !== Buffer.from(encodedLedger, 'base64').toString('utf8')) {
+      throw new Error('order_ledger_main_commit_verification_failed');
+    }
+
+    await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
+    return { response: new Response(JSON.stringify({ merged: true }), { status: 201 }), body: { merged: true } };
+  } catch (error) {
+    // A failed transaction must not leave an open ledger PR or an orphan branch.
+    // First confirm the PR was not merged: a lost merge response must never cause
+    // cleanup to delete a branch that GitHub has already merged.
+    let safeToDeleteBranch = !pullNumber;
+    if (pullNumber && !merged) {
+      try {
+        const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
+        if (pullState.response.ok) {
+          const wasMerged = pullState.body?.merged === true || Boolean(pullState.body?.merged_at);
+          if (wasMerged) {
+            merged = true;
+          } else {
+            const close = await githubRequest(api + '/pulls/' + pullNumber, token, {
+              method: 'PATCH',
+              body: JSON.stringify({ state: 'closed' }),
+            });
+            safeToDeleteBranch = close.response.ok
+              || (close.response.status === 422 && pullState.body?.state === 'closed');
+          }
+        }
+      } catch {
+        // Preserve the branch if GitHub's merge state cannot be established.
+      }
+    }
+    if (safeToDeleteBranch && !merged) {
+      try {
+        await githubRequest(api + '/git/refs/heads/' + branch, token, { method: 'DELETE' });
+      } catch {
+        // Keep the original transaction error as the reported failure.
+      }
+    }
+    throw error;
+  }
 }
 
 function classifyOrder(orders, fingerprints, transferConfirmed) {
