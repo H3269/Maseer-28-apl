@@ -51,8 +51,16 @@ jobs:
         with:
           node-version: "22"
 
+      - name: تشخیص امن مجوز ساخت PR بدون صدور کد
+        if: inputs.diagnostic_only == true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/activation-order-ledger.mjs --diagnostic-only
+
       - name: دریافت و اعتبارسنجی پیامک و تأیید پرداخت
         id: parse
+        if: inputs.diagnostic_only != true
         env:
           UPGRADE_SMS: ${{ inputs.upgrade_sms }}
           PAYMENT_CONFIRMED: ${{ inputs.payment_confirmed }}
