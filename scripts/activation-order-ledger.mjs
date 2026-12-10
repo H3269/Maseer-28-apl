@@ -242,24 +242,15 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     }
     pullNumber = pull.body.number;
 
-    for (const workflow of ['browser-regression.yml', 'android-debug-apk.yml']) {
-      const dispatched = await githubRequest(
-        api + '/actions/workflows/' + workflow + '/dispatches',
-        token,
-        { method: 'POST', body: JSON.stringify({ ref: branch }) },
-      );
-      if (!dispatched.response.ok) throw new Error('order_ledger_required_check_dispatch_failed');
-    }
-
     const requiredRuns = {
       'Full Browser Regression (No Deployment)': null,
       'Android Debug APK (No Deployment)': null,
     };
     let checksComplete = false;
-    for (let poll = 0; poll < 900; poll += 1) {
+    for (let poll = 0; poll < 180; poll += 1) {
       const listed = await githubRequest(
         api + '/actions/runs?head_sha=' + encodeURIComponent(commitSha)
-          + '&event=workflow_dispatch&per_page=100',
+          + '&event=pull_request&per_page=100',
         token,
       );
       if (!listed.response.ok || !Array.isArray(listed.body?.workflow_runs)) {
