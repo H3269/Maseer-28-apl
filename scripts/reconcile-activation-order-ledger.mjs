@@ -20,11 +20,13 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
-function addUnique(index, value, orderId, label) {
+function addUnique(index, value, orderId, label, source) {
   if (typeof value !== 'string' || !value) return;
   const previous = index.get(value);
-  if (previous && previous !== orderId) throw new Error('reconciliation_' + label + '_conflict');
-  index.set(value, orderId);
+  if (previous && previous.identity !== orderId) {
+    throw new Error('reconciliation_' + label + '_conflict_between_' + previous.source + '_and_' + source);
+  }
+  index.set(value, { identity: orderId, source });
 }
 
 function validateOrderRecord(order) {
@@ -71,6 +73,7 @@ function validateOrderRecord(order) {
 export function reconcileOrderLedgers(snapshots) {
   if (!Array.isArray(snapshots) || snapshots.length < 2) throw new TypeError('reconciliation_snapshots_required');
   const byId = new Map();
+  const sourceByIdentity = new Map();
   let exactDuplicates = 0;
   let sourceRecords = 0;
   for (const snapshot of snapshots) {
@@ -82,7 +85,10 @@ export function reconcileOrderLedgers(snapshots) {
       if (previous) {
         if (canonical(previous) !== canonical(order)) throw new Error('reconciliation_same_order_has_conflicting_versions');
         exactDuplicates += 1;
-      } else byId.set(identity, order);
+      } else {
+        byId.set(identity, order);
+        sourceByIdentity.set(identity, snapshot.source || 'unknown');
+      }
     }
   }
 
@@ -94,13 +100,14 @@ export function reconcileOrderLedgers(snapshots) {
     devicePublicKeyFingerprint: new Map(),
   };
   for (const [identity, order] of byId) {
-    addUnique(indexes.paymentFingerprint, order.paymentFingerprint, identity, 'payment_fingerprint');
-    addUnique(indexes.paymentCoreFingerprint, order.paymentCoreFingerprint, identity, 'payment_core_fingerprint');
-    addUnique(indexes.trackingFingerprint, order.trackingFingerprint, identity, 'tracking_fingerprint');
-    addUnique(indexes.installationFingerprint, order.installationFingerprint, identity, 'device_installation');
-    addUnique(indexes.installationFingerprint, order.previousInstallationFingerprint, identity, 'device_installation');
-    addUnique(indexes.devicePublicKeyFingerprint, order.devicePublicKeyFingerprint, identity, 'device_public_key');
-    addUnique(indexes.devicePublicKeyFingerprint, order.previousDevicePublicKeyFingerprint, identity, 'device_public_key');
+    const source = sourceByIdentity.get(identity) || 'unknown';
+    addUnique(indexes.paymentFingerprint, order.paymentFingerprint, identity, 'payment_fingerprint', source);
+    addUnique(indexes.paymentCoreFingerprint, order.paymentCoreFingerprint, identity, 'payment_core_fingerprint', source);
+    addUnique(indexes.trackingFingerprint, order.trackingFingerprint, identity, 'tracking_fingerprint', source);
+    addUnique(indexes.installationFingerprint, order.installationFingerprint, identity, 'device_installation', source);
+    addUnique(indexes.installationFingerprint, order.previousInstallationFingerprint, identity, 'device_installation', source);
+    addUnique(indexes.devicePublicKeyFingerprint, order.devicePublicKeyFingerprint, identity, 'device_public_key', source);
+    addUnique(indexes.devicePublicKeyFingerprint, order.previousDevicePublicKeyFingerprint, identity, 'device_public_key', source);
   }
   return {
     ledger: { version: 1, orders: [...byId.values()] },
