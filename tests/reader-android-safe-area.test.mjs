@@ -19,4 +19,8 @@ test('Android reader uses measured viewport dimensions instead of a fixed safe-a
   assert.match(css, /padding-right: clamp\(28px, 7vw, 56px\) !important/);
   assert.match(css, /padding-left: clamp\(28px, 7vw, 56px\) !important/);
   assert.doesNotMatch(css, /padding-bottom:\s*max\(env\(safe-area-inset-bottom,[^}]*28px/);
+  assert.match(css, /#bookReader\\.bookReaderFull\\s*\\{[^}]*padding-top:\\s*max\\(clamp\\(14px, 2\\.2vh, 22px\\), env\\(safe-area-inset-top, 0px\\)\\) !important/s);
+  assert.match(css, /#bookReader\\.bookReaderFull\\s*\\{[^}]*padding-bottom:\\s*max\\(clamp\\(14px, 2\\.2vh, 22px\\), env\\(safe-area-inset-bottom, 0px\\)\\) !important/s);
+  assert.match(css, /html\\.path28-native-android #bookReader\\.bookReaderFull\\s*\\{[^}]*padding-top:/s);
+  assert.match(css, /html\\.path28-native-android #bookReader\\.bookReaderFull\\s*\\{[^}]*padding-bottom:/s);
 });
