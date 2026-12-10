@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 
 test('Android reader uses measured viewport dimensions instead of a fixed safe-area floor', async () => {
   const css = await readFile(new URL('../src/styles/android-review-fixes.css', import.meta.url), 'utf8');
+  const reader = await readFile(new URL('../src/features/library/Reader.jsx', import.meta.url), 'utf8');
+  assert.match(reader, /visualViewport/);
+  assert.doesNotMatch(reader, /new ResizeObserver\(onResize\)/);
   assert.match(css, /#bookReader\.bookReaderFull\s*\{[^}]*box-sizing:\s*border-box\s*!important/s);
   assert.match(css, /#bookReader\.bookReaderFull\s*\{[^}]*height:\s*var\(--m28-viewport-height,\s*100dvh\)\s*!important/s);
   assert.match(css, /#bookReader\.bookReaderFull\s*\{[^}]*padding-bottom:\s*env\(safe-area-inset-bottom,\s*0px\)\s*!important/s);
