@@ -28,7 +28,7 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false, failGateCheck = false } = {}) {
+function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false, failGateCheck = false, delayedStatusVisibility = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   const branchFiles = new Map();
@@ -36,6 +36,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
   const runs = [];
   const checkRuns = [];
   const statuses = [];
+  let statusListReads = 0;
   let sequence = 0;
   let mainSha = 'main-base';
   let pullNumber = 0;
@@ -144,13 +145,11 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       statuses.push(status);
       return json(status, 201);
     }
-    if (method === 'GET' && path.startsWith('/commits/') && path.endsWith('/status')) {
+    if (method === 'GET' && path.startsWith('/commits/') && path.endsWith('/statuses')) {
+      statusListReads += 1;
       const sha = path.split('/')[2];
-      const selected = statuses.filter((status) => status.sha === sha);
-      return json({
-        state: selected.length >= 2 && selected.every((status) => status.state === 'success') ? 'success' : 'pending',
-        statuses: selected,
-      });
+      if (delayedStatusVisibility && statusListReads <= 2) return json([]);
+      return json(statuses.filter((status) => status.sha === sha));
     }
     if (/^\d+$/u.test(pullIdText) && method === 'PATCH') {
       const pull = pullRequests.get(Number(pullIdText));
@@ -397,6 +396,22 @@ test('required commit statuses are published on the PR head after workflow_dispa
     );
     assert.ok(mock.statuses.every((status) =>
       status.sha === [...mock.pullRequests.values()][0].head.sha && status.state === 'success'));
+  } finally {
+    mock.restore();
+  }
+});
+
+test('waits for GitHub commit statuses to become visible after successful publication', async () => {
+  const mock = installFetchMock({ delayedStatusVisibility: true });
+  try {
+    const result = await recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.EVENTUAL',
+    });
+    assert.equal(result.created, true);
+    assert.equal(mock.stored.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].merged, true);
+    assert.ok(mock.statuses.length === 2);
   } finally {
     mock.restore();
   }
