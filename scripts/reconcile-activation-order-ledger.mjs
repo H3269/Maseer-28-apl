@@ -146,9 +146,18 @@ async function collectSnapshots(repo, token, key) {
     if (!Array.isArray(files) || files.length !== 1 || files[0]?.filename !== LEDGER_PATH || files[0]?.status !== 'modified') {
       throw new Error('reconciliation_source_pr_changed_files_invalid_' + number);
     }
-    snapshots.push({ source: 'PR-' + number, ledger: await readLedgerAt(repo, token, key, pr.head.sha) });
+    snapshots.push({ source: 'PR-' + number, headSha: pr.head.sha, ledger: await readLedgerAt(repo, token, key, pr.head.sha) });
   }
 
+  for (let index = 0; index < SOURCE_PRS.length; index += 1) {
+    const number = SOURCE_PRS[index];
+    const expectedHead = snapshots[index + 1]?.headSha;
+    const latestPr = await githubJson(repo, token, '/pulls/' + number);
+    if (latestPr?.head?.sha !== expectedHead || latestPr?.base?.ref !== 'main'
+      || latestPr?.merged_at || latestPr?.head?.repo?.full_name !== repo) {
+      throw new Error('reconciliation_source_pr_changed_during_audit_' + number);
+    }
+  }
   const latestMainRef = await githubJson(repo, token, '/git/ref/heads/main');
   if (latestMainRef?.object?.sha !== mainSha) throw new Error('reconciliation_main_changed_during_audit');
   return { snapshots, mainSha };
@@ -162,6 +171,11 @@ async function main() {
   const { snapshots, mainSha } = await collectSnapshots(repo, token, key);
   const result = reconcileOrderLedgers(snapshots);
   const encrypted = sealOrderLedger(result.ledger, key);
+  const reopened = openOrderLedger(encrypted, key);
+  if (canonical(reopened) !== canonical(result.ledger)
+    || reopened.orders.length !== result.uniqueOrders) {
+    throw new Error('reconciliation_output_round_trip_verification_failed');
+  }
   const outputDirectory = process.env.RECONCILIATION_OUTPUT_DIR || join(process.env.RUNNER_TEMP || '.', 'path28-ledger-reconciliation');
   mkdirSync(outputDirectory, { recursive: true });
   const outputPath = join(outputDirectory, 'ledger.enc');
