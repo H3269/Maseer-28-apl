@@ -323,12 +323,9 @@ rebuild(preserveAnchorRef.current);
     window.addEventListener('resize', onResize);
     const viewport = window.visualViewport;
     viewport?.addEventListener('resize', onResize);
-    const resizeObserver = typeof ResizeObserver === 'function' && rootRef.current ? new ResizeObserver(onResize) : null;
-    if (rootRef.current) resizeObserver?.observe(rootRef.current);
     return () => {
       window.removeEventListener('resize', onResize);
       viewport?.removeEventListener('resize', onResize);
-      resizeObserver?.disconnect();
       clearTimeout(onResize.timer);
     };
   }, [layout, pageIndex, rebuild]);
