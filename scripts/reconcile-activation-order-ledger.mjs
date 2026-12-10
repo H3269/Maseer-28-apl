@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Audit only: never write, replace, or delete repository ledger records.
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openOrderLedger, sealOrderLedger } from './activation-order-ledger.mjs';
