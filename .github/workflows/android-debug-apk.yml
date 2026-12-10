@@ -207,6 +207,7 @@ jobs:
           </adaptive-icon>
           XML
           npx cap sync android
+          node scripts/configure-android-window-insets.mjs
           # Keep the Android-native handoff blank and transparent.
           python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
 
