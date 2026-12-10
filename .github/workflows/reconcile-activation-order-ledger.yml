@@ -2,6 +2,9 @@ name: Path28 | ممیزی امن تجمیع دفتر سفارش‌ها
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - safety/reconcile-encrypted-order-ledger
 
 permissions:
   contents: read
