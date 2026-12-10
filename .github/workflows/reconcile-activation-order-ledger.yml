@@ -1,0 +1,49 @@
+name: Path28 | ممیزی امن تجمیع دفتر سفارش‌ها
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: path28-order-ledger-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      ORDER_LEDGER_ENCRYPTION_KEY: ${{ secrets.ORDER_LEDGER_ENCRYPTION_KEY }}
+    steps:
+      - name: دریافت کدهای شاخه اصلی
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: آماده‌سازی Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+
+      - name: اجرای آزمون‌های واحد
+        run: |
+          npm ci
+          npm test
+
+      - name: رمزگشایی، تطبیق و ساخت نامزد تجمیع
+        run: node scripts/reconcile-activation-order-ledger.mjs
+
+      - name: نگهداری موقت فایل رمزگذاری‌شده تجمیع‌شده
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: path28-encrypted-ledger-reconciliation-${{ github.run_id }}
+          path: ${{ runner.temp }}/path28-ledger-reconciliation/ledger.enc
+          if-no-files-found: error
+          retention-days: 1
