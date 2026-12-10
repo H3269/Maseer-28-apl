@@ -132,7 +132,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       const pull = pullRequests.get(Number(pullIdText));
       return pull ? json(pull) : json({}, 404);
     }
-    if (method === 'POST' && /^\\/statuses\\/[^/]+$/u.test(path)) {
+    if (method === 'POST' && path.startsWith('/statuses/')) {
       if (failGateCheck) return json({ message: 'status registration rejected' }, 403);
       const status = {
         sha: path.split('/')[2],
@@ -144,7 +144,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       statuses.push(status);
       return json(status, 201);
     }
-    if (method === 'GET' && /^\\/commits\\/[^/]+\\/status$/u.test(path)) {
+    if (method === 'GET' && path.startsWith('/commits/') && path.endsWith('/status')) {
       const sha = path.split('/')[2];
       const selected = statuses.filter((status) => status.sha === sha);
       return json({
