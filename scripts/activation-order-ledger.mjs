@@ -369,17 +369,33 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       }
     }
 
-    const combinedStatus = await githubRequest(
-      api + '/commits/' + encodeURIComponent(commitSha) + '/status',
-      token,
-    );
-    if (!combinedStatus.response.ok || !Array.isArray(combinedStatus.body?.statuses)) {
-      throw new Error('order_ledger_required_status_verification_failed');
+    // GitHub may accept a POSTed commit status before it becomes visible
+    // through its read APIs. Poll the canonical list-statuses endpoint rather
+    // than treating a temporarily stale combined-status response as failure.
+    let publishedStatuses = false;
+    for (let poll = 0; poll < 15; poll += 1) {
+      const listedStatuses = await githubRequest(
+        api + '/commits/' + encodeURIComponent(commitSha) + '/statuses?per_page=100',
+        token,
+      );
+      if (!listedStatuses.response.ok || !Array.isArray(listedStatuses.body)) {
+        throw new Error('order_ledger_required_status_verification_failed_http_' + listedStatuses.response.status);
+      }
+      const latestByContext = new Map();
+      for (const item of listedStatuses.body) {
+        if (!requiredContexts.includes(item.context)) continue;
+        const previous = latestByContext.get(item.context);
+        const itemTime = Date.parse(item.updated_at || item.created_at || '') || 0;
+        const previousTime = Date.parse(previous?.updated_at || previous?.created_at || '') || 0;
+        if (!previous || itemTime >= previousTime) latestByContext.set(item.context, item);
+      }
+      publishedStatuses = requiredContexts.every((context) =>
+        latestByContext.get(context)?.state === 'success');
+      if (publishedStatuses) break;
+      if (poll < 14) await new Promise((resolve) => setTimeout(resolve, 1_000));
     }
-    for (const context of requiredContexts) {
-      const status = combinedStatus.body.statuses.find((item) =>
-        item.context === context && item.state === 'success');
-      if (!status) throw new Error('order_ledger_required_status_context_missing');
+    if (!publishedStatuses) {
+      throw new Error('order_ledger_required_status_context_missing_after_retry');
     }
 
     const pullAfterStatuses = await githubRequest(api + '/pulls/' + pullNumber, token);
