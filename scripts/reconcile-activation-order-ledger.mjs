@@ -27,6 +27,47 @@ function addUnique(index, value, orderId, label) {
   index.set(value, orderId);
 }
 
+function validateOrderRecord(order) {
+  if (!order || typeof order !== 'object' || Array.isArray(order)) {
+    throw new Error('reconciliation_order_record_invalid');
+  }
+  for (const field of ['paymentFingerprint', 'installationFingerprint', 'activationCode']) {
+    if (typeof order[field] !== 'string' || !order[field].trim()) {
+      throw new Error('reconciliation_order_' + field + '_missing');
+    }
+  }
+  if (order.orderId !== undefined
+    && (typeof order.orderId !== 'string' || !order.orderId.trim())) {
+    throw new Error('reconciliation_order_id_invalid');
+  }
+  for (const field of [
+    'paymentCoreFingerprint', 'trackingFingerprint', 'devicePublicKeyFingerprint',
+    'previousInstallationFingerprint', 'previousDevicePublicKeyFingerprint',
+    'codeId', 'status', 'createdAt', 'transferredAt',
+  ]) {
+    if (order[field] !== undefined && (typeof order[field] !== 'string' || !order[field].trim())) {
+      throw new Error('reconciliation_order_' + field + '_invalid');
+    }
+  }
+  const transferCount = order.transferCount === undefined ? 0 : order.transferCount;
+  if (!Number.isSafeInteger(transferCount) || transferCount < 0 || transferCount > 1) {
+    throw new Error('reconciliation_order_transfer_count_invalid');
+  }
+  const hasPreviousInstallation = order.previousInstallationFingerprint !== undefined;
+  const hasPreviousPublicKey = order.previousDevicePublicKeyFingerprint !== undefined;
+  if (hasPreviousInstallation !== hasPreviousPublicKey
+    || (transferCount === 1) !== hasPreviousInstallation) {
+    throw new Error('reconciliation_order_transfer_history_inconsistent');
+  }
+  if (transferCount === 1 && (!order.devicePublicKeyFingerprint || !order.transferredAt)) {
+    throw new Error('reconciliation_order_transfer_record_incomplete');
+  }
+  if (order.status !== undefined && !['issued'].includes(order.status)) {
+    throw new Error('reconciliation_order_status_invalid');
+  }
+  return order.orderId || order.paymentFingerprint + ':' + order.installationFingerprint;
+}
+
 export function reconcileOrderLedgers(snapshots) {
   if (!Array.isArray(snapshots) || snapshots.length < 2) throw new TypeError('reconciliation_snapshots_required');
   const byId = new Map();
@@ -36,9 +77,7 @@ export function reconcileOrderLedgers(snapshots) {
     if (!snapshot || snapshot.ledger?.version !== 1 || !Array.isArray(snapshot.ledger.orders)) throw new Error('reconciliation_source_ledger_schema_invalid');
     sourceRecords += snapshot.ledger.orders.length;
     for (const order of snapshot.ledger.orders) {
-      if (!order || typeof order !== 'object' || Array.isArray(order)) throw new Error('reconciliation_order_record_invalid');
-      const identity = typeof order.orderId === 'string' && order.orderId ? order.orderId : [order.paymentFingerprint, order.installationFingerprint].join(':');
-      if (!identity || identity === ':') throw new Error('reconciliation_order_identity_missing');
+      const identity = validateOrderRecord(order);
       const previous = byId.get(identity);
       if (previous) {
         if (canonical(previous) !== canonical(order)) throw new Error('reconciliation_same_order_has_conflicting_versions');
