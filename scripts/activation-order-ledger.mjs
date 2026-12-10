@@ -242,6 +242,19 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     }
     pullNumber = pull.body.number;
 
+    // GITHUB_TOKEN-created pull_request events may be recorded without executable jobs.
+    // workflow_dispatch is explicitly allowed for GITHUB_TOKEN-triggered workflows.
+    for (const workflow of ['browser-regression.yml', 'android-debug-apk.yml']) {
+      const dispatched = await githubRequest(
+        api + '/actions/workflows/' + workflow + '/dispatches',
+        token,
+        { method: 'POST', body: JSON.stringify({ ref: branch }) },
+      );
+      if (!dispatched.response.ok) {
+        throw new Error('order_ledger_required_check_dispatch_failed_http_' + dispatched.response.status);
+      }
+    }
+
     const requiredRuns = {
       'Full Browser Regression (No Deployment)': null,
       'Android Debug APK (No Deployment)': null,
@@ -250,14 +263,15 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     for (let poll = 0; poll < 180; poll += 1) {
       const listed = await githubRequest(
         api + '/actions/runs?head_sha=' + encodeURIComponent(commitSha)
-          + '&event=pull_request&per_page=100',
+          + '&event=workflow_dispatch&per_page=100',
         token,
       );
       if (!listed.response.ok || !Array.isArray(listed.body?.workflow_runs)) {
         throw new Error('order_ledger_required_check_status_read_failed');
       }
       for (const run of listed.body.workflow_runs) {
-        if (run.head_sha === commitSha && Object.hasOwn(requiredRuns, run.name)) {
+        if (run.head_sha === commitSha && run.event === 'workflow_dispatch'
+          && Object.hasOwn(requiredRuns, run.name)) {
           requiredRuns[run.name] = run;
         }
       }
