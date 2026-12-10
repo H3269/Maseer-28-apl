@@ -361,8 +361,10 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     // A failed transaction must not leave an open ledger PR or an orphan branch.
     // First confirm the PR was not merged: a lost merge response must never cause
     // cleanup to delete a branch that GitHub has already merged.
+    const preserveMergeFailure = String(error?.message || '')
+      .startsWith('order_ledger_protected_main_merge_failed_http_');
     let safeToDeleteBranch = !pullNumber;
-    if (pullNumber && !merged) {
+    if (pullNumber && !merged && !preserveMergeFailure) {
       try {
         const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
         if (pullState.response.ok) {
