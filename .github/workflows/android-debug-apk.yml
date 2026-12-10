@@ -22,7 +22,6 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'support/generate-keys.request'
-      - 'support/private/orders/**'
       - 'vite.config.*'
       - 'tests/**'
 permissions:
