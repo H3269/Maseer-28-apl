@@ -206,6 +206,10 @@ html body .app:not(.appLoading) {
   min-height: var(--m28-viewport-height, 100dvh) !important;
   padding-bottom: var(--m28-bottom-dock-clearance, 136px) !important;
 }
+html body .app:not(.appLoading):has(#books.libraryShell) {
+  min-height: var(--m28-viewport-height, 100dvh) !important;
+  padding-bottom: var(--m28-bottom-dock-clearance, 136px) !important;
+}
 html body .app .appBottomDock {
   bottom: calc(var(--m28-visual-viewport-bottom-gap, 0px) + max(6px, env(safe-area-inset-bottom, 0px))) !important;
 }
