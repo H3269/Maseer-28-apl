@@ -51,9 +51,9 @@ jobs:
 
       - name: Detect encrypted-order-ledger-only transaction
         id: scope
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: |
@@ -71,11 +71,11 @@ jobs:
             echo "ledger_only=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Fast validation for encrypted-order-ledger-only PR
+      - name: Fast validation for encrypted-order-ledger-only transaction
         if: steps.scope.outputs.ledger_only == 'true'
         run: npm ci
 
-      - name: Run unit tests for encrypted-order-ledger-only PR
+      - name: Run unit tests for encrypted-order-ledger-only transaction
         if: steps.scope.outputs.ledger_only == 'true'
         run: npm test
 
