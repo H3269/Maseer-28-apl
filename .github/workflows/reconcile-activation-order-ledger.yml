@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   reconcile:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/safety/reconcile-encrypted-order-ledger'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
