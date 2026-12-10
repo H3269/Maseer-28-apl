@@ -233,7 +233,7 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       // This distinguishes token-policy denial from invalid head/base or
       // an existing/no-diff PR without exposing request payloads or secrets.
       const apiMessage = typeof pull.body?.message === 'string'
-        ? pull.body.message.replace(/[\\r\\n]+/gu, ' ').slice(0, 240)
+        ? pull.body.message.replace(/[\r\n]+/gu, ' ').slice(0, 240)
         : 'no_api_message';
       throw new Error(
         'order_ledger_transaction_pr_create_failed_http_' + pull.response.status
