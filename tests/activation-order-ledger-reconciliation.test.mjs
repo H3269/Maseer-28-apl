@@ -78,6 +78,7 @@ test('reconciliation reserves the previous device identities of transferred orde
     previousInstallationFingerprint: 'old-installation',
     previousDevicePublicKeyFingerprint: 'old-device',
     transferCount: 1,
+    transferredAt: '2026-12-10T00:00:00.000Z',
   });
   const other = order('two', { installationFingerprint: 'old-installation' });
   assert.throws(
