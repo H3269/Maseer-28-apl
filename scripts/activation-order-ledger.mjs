@@ -336,7 +336,13 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       }),
     });
     if (!merge.response.ok || merge.body?.merged !== true) {
-      throw new Error('order_ledger_protected_main_merge_failed');
+      const apiMessage = typeof merge.body?.message === 'string'
+        ? merge.body.message.replace(/[\\r\\n]+/gu, ' ').slice(0, 240)
+        : 'no_api_message';
+      throw new Error(
+        'order_ledger_protected_main_merge_failed_http_' + merge.response.status
+          + ':' + apiMessage,
+      );
     }
     merged = true;
 
