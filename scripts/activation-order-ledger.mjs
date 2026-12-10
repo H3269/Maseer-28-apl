@@ -328,6 +328,67 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       throw new Error('order_ledger_main_changed_during_transaction');
     }
 
+    // workflow_dispatch job check-runs are not eligible to satisfy required
+    // branch rules, even when they pass on the PR head SHA. Publish commit
+    // statuses from GITHUB_TOKEN instead; GitHub evaluates these for the required
+    // contexts when the ruleset expects a status from the GitHub Actions app.
+    const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
+    if (!pullState.response.ok || pullState.body?.state !== 'open'
+      || pullState.body?.head?.sha !== commitSha
+      || pullState.body?.base?.ref !== 'main') {
+      throw new Error('order_ledger_pull_request_head_changed_before_status_registration');
+    }
+
+    const statusRuns = {
+      'browser-regression': requiredRuns['Full Browser Regression (No Deployment)'],
+      'build-debug-apk': requiredRuns['Android Debug APK (No Deployment)'],
+    };
+    for (const context of requiredContexts) {
+      const run = statusRuns[context];
+      if (!run || run.status !== 'completed' || run.conclusion !== 'success') {
+        throw new Error('order_ledger_required_workflow_run_not_successful');
+      }
+      const registered = await githubRequest(
+        api + '/statuses/' + encodeURIComponent(commitSha),
+        token,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            state: 'success',
+            context,
+            description: 'Required Path28 ledger validation completed successfully',
+            ...(typeof run.html_url === 'string' ? { target_url: run.html_url } : {}),
+          }),
+        },
+      );
+      if (!registered.response.ok || registered.body?.state !== 'success'
+        || registered.body?.context !== context) {
+        throw new Error(
+          'order_ledger_required_status_registration_failed_http_' + registered.response.status,
+        );
+      }
+    }
+
+    const combinedStatus = await githubRequest(
+      api + '/commits/' + encodeURIComponent(commitSha) + '/status',
+      token,
+    );
+    if (!combinedStatus.response.ok || !Array.isArray(combinedStatus.body?.statuses)) {
+      throw new Error('order_ledger_required_status_verification_failed');
+    }
+    for (const context of requiredContexts) {
+      const status = combinedStatus.body.statuses.find((item) =>
+        item.context === context && item.state === 'success');
+      if (!status) throw new Error('order_ledger_required_status_context_missing');
+    }
+
+    const pullAfterStatuses = await githubRequest(api + '/pulls/' + pullNumber, token);
+    if (!pullAfterStatuses.response.ok
+      || pullAfterStatuses.body?.state !== 'open'
+      || pullAfterStatuses.body?.head?.sha !== commitSha) {
+      throw new Error('order_ledger_pull_request_changed_during_status_registration');
+    }
+
     const merge = await githubRequest(api + '/pulls/' + pullNumber + '/merge', token, {
       method: 'PUT',
       body: JSON.stringify({

@@ -28,13 +28,14 @@ function newOrder(device = newDevice(), overrides = {}) {
   };
 }
 
-function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false } = {}) {
+function installFetchMock({ failDispatch = false, failCheck = false, failContext = false, failMerge = false, failGateCheck = false } = {}) {
   const previousFetch = globalThis.fetch;
   const stored = new Map();
   const branchFiles = new Map();
   const branchCommits = new Map();
   const runs = [];
   const checkRuns = [];
+  const statuses = [];
   let sequence = 0;
   let mainSha = 'main-base';
   let pullNumber = 0;
@@ -89,8 +90,12 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
     }
     if (method === 'POST' && path === '/pulls') {
       pullNumber += 1;
-      pullRequests.set(pullNumber, { number: pullNumber, branch: payload.head, state: 'open', merged: false });
       const headSha = branchCommits.get(payload.head);
+      pullRequests.set(pullNumber, {
+        number: pullNumber, branch: payload.head, state: 'open', merged: false,
+        head: { sha: headSha }, base: { ref: 'main', sha: mainSha },
+        merge_commit_sha: 'a'.repeat(40),
+      });
       // Reproduce a token-created PR run that has no executable jobs.
       runs.push({
         name: 'Full Browser Regression (No Deployment)',
@@ -127,6 +132,26 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       const pull = pullRequests.get(Number(pullIdText));
       return pull ? json(pull) : json({}, 404);
     }
+    if (method === 'POST' && path.startsWith('/statuses/')) {
+      if (failGateCheck) return json({ message: 'status registration rejected' }, 403);
+      const status = {
+        sha: path.split('/')[2],
+        state: payload.state,
+        context: payload.context,
+        description: payload.description,
+        target_url: payload.target_url,
+      };
+      statuses.push(status);
+      return json(status, 201);
+    }
+    if (method === 'GET' && path.startsWith('/commits/') && path.endsWith('/status')) {
+      const sha = path.split('/')[2];
+      const selected = statuses.filter((status) => status.sha === sha);
+      return json({
+        state: selected.length >= 2 && selected.every((status) => status.state === 'success') ? 'success' : 'pending',
+        statuses: selected,
+      });
+    }
     if (/^\d+$/u.test(pullIdText) && method === 'PATCH') {
       const pull = pullRequests.get(Number(pullIdText));
       if (!pull) return json({}, 404);
@@ -137,12 +162,18 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       return json({ workflow_runs: runs });
     }
     if (method === 'GET' && /^\/commits\/[^/]+\/check-runs$/u.test(path)) {
-      return json({ check_runs: checkRuns });
+      const sha = path.split('/')[2];
+      return json({ check_runs: checkRuns.filter((check) => check.head_sha === sha) });
     }
     if (method === 'PUT' && /^\/pulls\/(\d+)\/merge$/u.test(path)) {
       const pullId = Number(path.match(/^\/pulls\/(\d+)\/merge$/u)[1]);
       const pull = pullRequests.get(pullId);
       if (!pull) return json({}, 404);
+      const required = ['browser-regression', 'build-debug-apk'];
+      if (required.some((name) => !statuses.some((status) =>
+        status.sha === pull.head.sha && status.context === name && status.state === 'success'))) {
+        return json({ message: '2 of 2 required status checks are expected' }, 405);
+      }
       if (failMerge) return json({ message: 'protected branch rejected merge' }, 405);
       const branch = pull.branch;
       const next = branchFiles.get(branch);
@@ -163,7 +194,7 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
     return json({}, 404);
   };
   return {
-    stored, branchFiles, pullRequests,
+    stored, branchFiles, pullRequests, checkRuns, statuses,
     restore() { globalThis.fetch = previousFetch; },
   };
 }
@@ -206,6 +237,10 @@ test('new payment creates a code even when transfer approval is checked', async 
     assert.equal(result.transferred, false);
     assert.equal(generated, 1);
     assert.equal(mock.stored.size, 1);
+    assert.deepEqual(
+      mock.statuses.map((status) => status.context).sort(),
+      ['browser-regression', 'build-debug-apk'],
+    );
   } finally {
     mock.restore();
   }
@@ -345,6 +380,42 @@ test('an exact duplicate does not overwrite the encrypted order ledger', async (
   }
 });
 
+
+test('required commit statuses are published on the PR head after workflow_dispatch checks pass', async () => {
+  const mock = installFetchMock();
+  try {
+    const result = await recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.STATUS',
+    });
+    assert.equal(result.created, true);
+    assert.equal(mock.stored.size, 1);
+    assert.equal([...mock.pullRequests.values()][0].merged, true);
+    assert.deepEqual(
+      mock.statuses.map((status) => status.context).sort(),
+      ['browser-regression', 'build-debug-apk'],
+    );
+    assert.ok(mock.statuses.every((status) =>
+      status.sha === [...mock.pullRequests.values()][0].head.sha && status.state === 'success'));
+  } finally {
+    mock.restore();
+  }
+});
+
+test('failure to publish a required commit status prevents ledger merge', async () => {
+  const mock = installFetchMock({ failGateCheck: true });
+  try {
+    await assert.rejects(recordOrReuseOrder({
+      ...common(newOrder()),
+      createActivationCode: async () => 'p28a4.A.NO_STATUS',
+    }), /order_ledger_required_status_registration_failed_http_403/u);
+    assert.equal(mock.stored.size, 0);
+    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.branchFiles.size, 0);
+  } finally {
+    mock.restore();
+  }
+});
 
 test('a rejected required workflow dispatch closes its PR and deletes the temporary branch', async () => {
   const mock = installFetchMock({ failDispatch: true });
