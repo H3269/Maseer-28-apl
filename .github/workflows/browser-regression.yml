@@ -187,6 +187,12 @@ jobs:
         if: steps.scope.outputs.ledger_only != 'true'
         run: npm install --no-save --package-lock=false playwright@1.65.1
 
+      - name: Enable Ubuntu Universe packages required by Playwright
+        if: steps.scope.outputs.ledger_only != 'true'
+        run: |
+          sudo add-apt-repository -y universe
+          sudo apt-get update
+
       - name: Install Chromium
         if: steps.scope.outputs.ledger_only != 'true'
         run: |
