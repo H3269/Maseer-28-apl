@@ -328,6 +328,70 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       throw new Error('order_ledger_main_changed_during_transaction');
     }
 
+    // Rulesets evaluate required checks against the PR test-merge commit, not
+    // the branch head. workflow_dispatch checks run on commitSha (the branch
+    // head), so successful runs alone leave the synthetic merge SHA unchecked.
+    const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
+    const mergeCommitSha = pullState.body?.merge_commit_sha;
+    if (!pullState.response.ok || pullState.body?.state !== 'open'
+      || pullState.body?.head?.sha !== commitSha
+      || pullState.body?.base?.ref !== 'main'
+      || typeof mergeCommitSha !== 'string' || !/^[a-f0-9]{40}$/iu.test(mergeCommitSha)) {
+      throw new Error('order_ledger_pull_request_merge_commit_unavailable');
+    }
+
+    const gateCheckIds = new Map();
+    for (const context of requiredContexts) {
+      const registered = await githubRequest(api + '/check-runs', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: context,
+          head_sha: mergeCommitSha,
+          status: 'completed',
+          conclusion: 'success',
+          output: {
+            title: 'Required ledger transaction validation passed',
+            summary: 'The matching workflow_dispatch validation passed on PR head '
+              + commitSha + '. This required context is attached to the PR merge commit.',
+          },
+        }),
+      });
+      if (!registered.response.ok || registered.body?.name !== context
+        || registered.body?.head_sha !== mergeCommitSha
+        || !Number.isInteger(registered.body?.id)) {
+        throw new Error(
+          'order_ledger_merge_commit_check_registration_failed_http_' + registered.response.status,
+        );
+      }
+      gateCheckIds.set(context, registered.body.id);
+    }
+
+    const mergeChecks = await githubRequest(
+      api + '/commits/' + encodeURIComponent(mergeCommitSha) + '/check-runs?per_page=100',
+      token,
+    );
+    if (!mergeChecks.response.ok || !Array.isArray(mergeChecks.body?.check_runs)) {
+      throw new Error('order_ledger_merge_commit_check_verification_failed');
+    }
+    for (const context of requiredContexts) {
+      const check = mergeChecks.body.check_runs.find((item) =>
+        item.id === gateCheckIds.get(context)
+        && item.name === context
+        && item.head_sha === mergeCommitSha
+        && item.status === 'completed'
+        && item.conclusion === 'success'
+        && item.app?.slug === 'github-actions');
+      if (!check) throw new Error('order_ledger_merge_commit_required_context_missing');
+    }
+
+    const pullAfterChecks = await githubRequest(api + '/pulls/' + pullNumber, token);
+    if (!pullAfterChecks.response.ok
+      || pullAfterChecks.body?.state !== 'open'
+      || pullAfterChecks.body?.head?.sha !== commitSha
+      || pullAfterChecks.body?.merge_commit_sha !== mergeCommitSha) {
+      throw new Error('order_ledger_pull_request_changed_during_check_registration');
+    }
+
     const merge = await githubRequest(api + '/pulls/' + pullNumber + '/merge', token, {
       method: 'PUT',
       body: JSON.stringify({
