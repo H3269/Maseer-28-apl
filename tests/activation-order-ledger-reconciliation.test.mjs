@@ -192,3 +192,36 @@ test('reconciliation accepts a structurally complete one-time transfer record', 
   assert.equal(result.uniqueOrders, 1);
   assert.equal(result.ledger.orders[0].transferCount, 1);
 });
+
+
+test('payment conflict diagnostics compare records without exposing sensitive values', () => {
+  const first = order('one', {
+    activationCode: 'SECRET-CODE-A',
+    installationFingerprint: 'SECRET-INSTALL-A',
+    devicePublicKeyFingerprint: 'SECRET-DEVICE-A',
+    paymentCoreFingerprint: 'SECRET-PAYMENT-CORE',
+    trackingFingerprint: 'SECRET-TRACKING',
+  });
+  const second = order('two', {
+    paymentFingerprint: first.paymentFingerprint,
+    activationCode: 'SECRET-CODE-B',
+    installationFingerprint: 'SECRET-INSTALL-B',
+    devicePublicKeyFingerprint: 'SECRET-DEVICE-B',
+    paymentCoreFingerprint: 'SECRET-PAYMENT-CORE',
+    trackingFingerprint: 'SECRET-TRACKING',
+  });
+  assert.throws(
+    () => reconcileOrderLedgers([snapshot('PR-27', first), snapshot('PR-29', second)]),
+    (error) => {
+      assert.match(error.message, /conflict_between_PR-27_and_PR-29/u);
+      assert.match(error.message, /orderId_different/u);
+      assert.match(error.message, /activationCode_different/u);
+      assert.match(error.message, /installationFingerprint_different/u);
+      assert.match(error.message, /devicePublicKeyFingerprint_different/u);
+      assert.match(error.message, /paymentCoreFingerprint_same/u);
+      assert.match(error.message, /trackingFingerprint_same/u);
+      assert.doesNotMatch(error.message, /SECRET-/u);
+      return true;
+    },
+  );
+});
