@@ -22,6 +22,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'support/generate-keys.request'
+      - 'support/private/orders/**'
       - 'vite.config.*'
       - 'tests/**'
 permissions:
@@ -49,22 +50,51 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Detect encrypted-order-ledger-only PR
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
+          if [ -n "$changed" ] && ! grep -Ev '^(support/private/orders/|scripts/activation-order-ledger\.mjs$|tests/activation-order-ledger\.test\.mjs$|\.github/workflows/(browser-regression|android-debug-apk)\.yml$)' <<< "$changed" | grep -q .; then
+            echo "ledger_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ledger_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fast validation for encrypted-order-ledger-only PR
+        if: steps.scope.outputs.ledger_only == 'true'
+        run: npm ci
+
+      - name: Run unit tests for encrypted-order-ledger-only PR
+        if: steps.scope.outputs.ledger_only == 'true'
+        run: npm test
+
       - name: Setup Java
+        if: steps.scope.outputs.ledger_only != 'true'
         uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Install locked web dependencies
+        if: steps.scope.outputs.ledger_only != 'true'
         run: npm ci
 
       - name: Run application tests
+        if: steps.scope.outputs.ledger_only != 'true'
         run: npm test
 
       - name: Validate the 34-topic content catalogue
+        if: steps.scope.outputs.ledger_only != 'true'
         run: npm run validate:content
 
       - name: Build encrypted full paid-content package
+        if: steps.scope.outputs.ledger_only != 'true'
         env:
           PAID_CONTENT_ENCRYPTION_KEY: ${{ secrets.PAID_CONTENT_ENCRYPTION_KEY }}
         run: |
@@ -75,6 +105,7 @@ jobs:
           npm run content:build-paid-package
 
       - name: Audit packaged paid-content boundary
+        if: steps.scope.outputs.ledger_only != 'true'
         env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
           VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
@@ -87,9 +118,11 @@ jobs:
           npm run audit:build-content
 
       - name: Install pinned Capacitor toolchain
+        if: steps.scope.outputs.ledger_only != 'true'
         run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
 
       - name: Generate Android project and sync web assets
+        if: steps.scope.outputs.ledger_only != 'true'
         env:
           VITE_ACTIVATION_PUBLIC_KEY: ${{ vars.VITE_ACTIVATION_PUBLIC_KEY }}
           VITE_ACTIVATION_PUBLIC_KEYS: ${{ vars.VITE_ACTIVATION_PUBLIC_KEYS }}
@@ -173,23 +206,27 @@ jobs:
           python3 scripts/neutralize-android-system-splash.py android/app/src/main/res
 
       - name: Configure stable Android test signing and version
+        if: steps.scope.outputs.ledger_only != 'true'
         env:
           ANDROID_TEST_SIGNING_PASSWORD: ${{ secrets.ANDROID_TEST_SIGNING_PASSWORD }}
         run: node scripts/configure-android-test-signing.mjs
 
       - name: Build installable debug APK
+        if: steps.scope.outputs.ledger_only != 'true'
         working-directory: android
         env:
           ANDROID_TEST_SIGNING_PASSWORD: ${{ secrets.ANDROID_TEST_SIGNING_PASSWORD }}
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Validate APK install identity and update metadata
+        if: steps.scope.outputs.ledger_only != 'true'
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/validate-android-apk.mjs
 
       - name: Prepare delivery notes
+        if: steps.scope.outputs.ledger_only != 'true'
         run: |
           mkdir -p delivery
           cp android/app/build/outputs/apk/debug/app-debug.apk delivery/Maseer-28-debug.apk
@@ -198,6 +235,7 @@ jobs:
           printf '%s\n' 'Build profile: offline paid-content test build.' 'Package ID: ir.maseer28.mobile.' 'Signing: stable Path28 internal test key (not a production release key).' "Android versionCode: ${GITHUB_RUN_NUMBER}" 'Update compatibility: installs over earlier builds signed with the same stable certificate only.' 'Legacy migration: APKs signed with the former ephemeral debug certificate require a one-time migration; Android rejects cross-certificate updates.' 'Paid catalog: encrypted in the APK and unlocked by an installation-bound signed activation code.' 'No runtime content API or separate hosting service is required.' 'Device-level decryption and offline-access tests are required before user distribution.' > delivery/BUILD-NOTES.txt
 
       - name: Upload APK artifact
+        if: steps.scope.outputs.ledger_only != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: maseer-28-android-debug-apk

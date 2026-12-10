@@ -242,24 +242,15 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     }
     pullNumber = pull.body.number;
 
-    for (const workflow of ['browser-regression.yml', 'android-debug-apk.yml']) {
-      const dispatched = await githubRequest(
-        api + '/actions/workflows/' + workflow + '/dispatches',
-        token,
-        { method: 'POST', body: JSON.stringify({ ref: branch }) },
-      );
-      if (!dispatched.response.ok) throw new Error('order_ledger_required_check_dispatch_failed');
-    }
-
     const requiredRuns = {
       'Full Browser Regression (No Deployment)': null,
       'Android Debug APK (No Deployment)': null,
     };
     let checksComplete = false;
-    for (let poll = 0; poll < 900; poll += 1) {
+    for (let poll = 0; poll < 180; poll += 1) {
       const listed = await githubRequest(
         api + '/actions/runs?head_sha=' + encodeURIComponent(commitSha)
-          + '&event=workflow_dispatch&per_page=100',
+          + '&event=pull_request&per_page=100',
         token,
       );
       if (!listed.response.ok || !Array.isArray(listed.body?.workflow_runs)) {
@@ -286,7 +277,10 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     // not only the parent workflow conclusions.
     const requiredContexts = ['browser-regression', 'build-debug-apk'];
     let contextsComplete = false;
-    for (let poll = 0; poll < 900; poll += 1) {
+    // The workflow runs above already wait for both required checks to finish.
+    // Check-run contexts can appear a few seconds later; never add another
+    // multi-hour polling window after the workflows have completed.
+    for (let poll = 0; poll < 12; poll += 1) {
       const listed = await githubRequest(
         api + '/commits/' + encodeURIComponent(commitSha) + '/check-runs?per_page=100',
         token,
@@ -307,7 +301,7 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       contextsComplete = found.every((check) => check?.status === 'completed'
         && check.conclusion === 'success');
       if (contextsComplete) break;
-      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
     }
     if (!contextsComplete) throw new Error('order_ledger_required_contexts_timeout');
 

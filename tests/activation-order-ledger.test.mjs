@@ -88,8 +88,40 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       }
     }
     if (method === 'POST' && path === '/pulls') {
+      if (failDispatch) return json({ message: 'pull request creation rejected' }, 403);
       pullNumber += 1;
       pullRequests.set(pullNumber, { number: pullNumber, branch: payload.head, state: 'open', merged: false });
+      const headSha = branchCommits.get(payload.head);
+      runs.push(
+        {
+          name: 'Full Browser Regression (No Deployment)',
+          head_sha: headSha,
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: failCheck ? 'failure' : 'success',
+        },
+        {
+          name: 'Android Debug APK (No Deployment)',
+          head_sha: headSha,
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: failCheck ? 'failure' : 'success',
+        },
+      );
+      checkRuns.push(
+        {
+          name: 'browser-regression',
+          head_sha: headSha,
+          status: 'completed',
+          conclusion: failContext ? 'failure' : 'success',
+        },
+        {
+          name: 'build-debug-apk',
+          head_sha: headSha,
+          status: 'completed',
+          conclusion: failContext ? 'failure' : 'success',
+        },
+      );
       return json({ number: pullNumber }, 201);
     }
     const pullIdText = path.startsWith('/pulls/') && !path.endsWith('/merge') ? path.slice(7) : '';
@@ -102,28 +134,6 @@ function installFetchMock({ failDispatch = false, failCheck = false, failContext
       if (!pull) return json({}, 404);
       pull.state = payload.state || pull.state;
       return json(pull);
-    }
-    if (method === 'POST' && path.startsWith('/actions/workflows/') && path.endsWith('/dispatches')) {
-      if (failDispatch) return json({ message: 'dispatch rejected' }, 403);
-      const workflow = path.split('/').at(-2);
-      const name = workflow === 'browser-regression.yml'
-        ? 'Full Browser Regression (No Deployment)'
-        : 'Android Debug APK (No Deployment)';
-      const headSha = branchCommits.get(payload.ref);
-      runs.push({
-        name,
-        head_sha: headSha,
-        event: 'workflow_dispatch',
-        status: 'completed',
-        conclusion: failCheck ? 'failure' : 'success',
-      });
-      checkRuns.push({
-        name: workflow === 'browser-regression.yml' ? 'browser-regression' : 'build-debug-apk',
-        head_sha: headSha,
-        status: 'completed',
-        conclusion: failContext ? 'failure' : 'success',
-      });
-      return new Response(null, { status: 204 });
     }
     if (method === 'GET' && path === '/actions/runs') {
       return json({ workflow_runs: runs });
@@ -338,16 +348,15 @@ test('an exact duplicate does not overwrite the encrypted order ledger', async (
 });
 
 
-test('failed required-check dispatch closes its PR and deletes the temporary branch', async () => {
+test('a rejected ledger PR creation returns the GitHub error and deletes the temporary branch', async () => {
   const mock = installFetchMock({ failDispatch: true });
   try {
     await assert.rejects(recordOrReuseOrder({
       ...common(newOrder()),
       createActivationCode: async () => 'p28a4.A.FAIL',
-    }), /order_ledger_required_check_dispatch_failed/u);
+    }), /order_ledger_transaction_pr_create_failed_http_403/u);
     assert.equal(mock.stored.size, 0);
-    assert.equal(mock.pullRequests.size, 1);
-    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
+    assert.equal(mock.pullRequests.size, 0);
     assert.equal(mock.branchFiles.size, 0);
   } finally {
     mock.restore();
