@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Audit only: never write, replace, or delete repository ledger records.
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openOrderLedger, sealOrderLedger } from './activation-order-ledger.mjs';
 
@@ -180,6 +180,12 @@ async function main() {
   mkdirSync(outputDirectory, { recursive: true });
   const outputPath = join(outputDirectory, 'ledger.enc');
   writeFileSync(outputPath, encrypted + '\n', { mode: 0o600 });
+  const persistedCiphertext = readFileSync(outputPath, 'utf8').trim();
+  const persistedLedger = openOrderLedger(persistedCiphertext, key);
+  if (canonical(persistedLedger) !== canonical(result.ledger)
+    || persistedLedger.orders.length !== result.uniqueOrders) {
+    throw new Error('reconciliation_persisted_output_verification_failed');
+  }
 
   const report = [
     '## ممیزی امن دفتر سفارش‌های مسیر۲۸',
