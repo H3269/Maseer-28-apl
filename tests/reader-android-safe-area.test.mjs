@@ -10,6 +10,7 @@ test('Android reader uses measured viewport dimensions instead of a fixed safe-a
   assert.match(css, /--m28-bottom-dock-clearance:\s*136px/);
   assert.match(css, /--m28-visual-viewport-bottom-gap/);
   assert.match(css, /html\.path28-native-android body \.app \.appBottomDock/);
+  assert.match(css, /html body \.app:not\(\.appLoading\):has\(#books\.libraryShell\)/);
   assert.match(css, /#bookReader\.bookReaderFull \.readerBottombar\s*\{[^}]*margin-bottom:\s*0\s*!important/s);
   assert.match(css, /#bookReader\.bookReaderFull \.readerBottombar\s*\{[^}]*flex:\s*0 0 auto\s*!important/s);
   assert.match(css, /padding-right: clamp\(28px, 7vw, 56px\) !important/);
