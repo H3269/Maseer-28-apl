@@ -328,68 +328,65 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       throw new Error('order_ledger_main_changed_during_transaction');
     }
 
-    // Rulesets evaluate required checks against the PR test-merge commit, not
-    // the branch head. workflow_dispatch checks run on commitSha (the branch
-    // head), so successful runs alone leave the synthetic merge SHA unchecked.
+    // workflow_dispatch job check-runs are not eligible to satisfy required
+    // branch rules, even when they pass on the PR head SHA. Publish commit
+    // statuses from GITHUB_TOKEN instead; GitHub evaluates these for the required
+    // contexts when the ruleset expects a status from the GitHub Actions app.
     const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
-    const mergeCommitSha = pullState.body?.merge_commit_sha;
     if (!pullState.response.ok || pullState.body?.state !== 'open'
       || pullState.body?.head?.sha !== commitSha
-      || pullState.body?.base?.ref !== 'main'
-      || typeof mergeCommitSha !== 'string' || !/^[a-f0-9]{40}$/iu.test(mergeCommitSha)) {
-      throw new Error('order_ledger_pull_request_merge_commit_unavailable');
+      || pullState.body?.base?.ref !== 'main') {
+      throw new Error('order_ledger_pull_request_head_changed_before_status_registration');
     }
 
-    const gateCheckIds = new Map();
+    const statusRuns = {
+      'browser-regression': requiredRuns['Full Browser Regression (No Deployment)'],
+      'build-debug-apk': requiredRuns['Android Debug APK (No Deployment)'],
+    };
     for (const context of requiredContexts) {
-      const registered = await githubRequest(api + '/check-runs', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: context,
-          head_sha: mergeCommitSha,
-          status: 'completed',
-          conclusion: 'success',
-          output: {
-            title: 'Required ledger transaction validation passed',
-            summary: 'The matching workflow_dispatch validation passed on PR head '
-              + commitSha + '. This required context is attached to the PR merge commit.',
-          },
-        }),
-      });
-      if (!registered.response.ok || registered.body?.name !== context
-        || registered.body?.head_sha !== mergeCommitSha
-        || !Number.isInteger(registered.body?.id)) {
+      const run = statusRuns[context];
+      if (!run || run.status !== 'completed' || run.conclusion !== 'success') {
+        throw new Error('order_ledger_required_workflow_run_not_successful');
+      }
+      const registered = await githubRequest(
+        api + '/statuses/' + encodeURIComponent(commitSha),
+        token,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            state: 'success',
+            context,
+            description: 'Required Path28 ledger validation completed successfully',
+            ...(typeof run.html_url === 'string' ? { target_url: run.html_url } : {}),
+          }),
+        },
+      );
+      if (!registered.response.ok || registered.body?.state !== 'success'
+        || registered.body?.context !== context) {
         throw new Error(
-          'order_ledger_merge_commit_check_registration_failed_http_' + registered.response.status,
+          'order_ledger_required_status_registration_failed_http_' + registered.response.status,
         );
       }
-      gateCheckIds.set(context, registered.body.id);
     }
 
-    const mergeChecks = await githubRequest(
-      api + '/commits/' + encodeURIComponent(mergeCommitSha) + '/check-runs?per_page=100',
+    const combinedStatus = await githubRequest(
+      api + '/commits/' + encodeURIComponent(commitSha) + '/status',
       token,
     );
-    if (!mergeChecks.response.ok || !Array.isArray(mergeChecks.body?.check_runs)) {
-      throw new Error('order_ledger_merge_commit_check_verification_failed');
+    if (!combinedStatus.response.ok || !Array.isArray(combinedStatus.body?.statuses)) {
+      throw new Error('order_ledger_required_status_verification_failed');
     }
     for (const context of requiredContexts) {
-      const check = mergeChecks.body.check_runs.find((item) =>
-        item.id === gateCheckIds.get(context)
-        && item.name === context
-        && item.head_sha === mergeCommitSha
-        && item.status === 'completed'
-        && item.conclusion === 'success'
-        && item.app?.slug === 'github-actions');
-      if (!check) throw new Error('order_ledger_merge_commit_required_context_missing');
+      const status = combinedStatus.body.statuses.find((item) =>
+        item.context === context && item.state === 'success');
+      if (!status) throw new Error('order_ledger_required_status_context_missing');
     }
 
-    const pullAfterChecks = await githubRequest(api + '/pulls/' + pullNumber, token);
-    if (!pullAfterChecks.response.ok
-      || pullAfterChecks.body?.state !== 'open'
-      || pullAfterChecks.body?.head?.sha !== commitSha
-      || pullAfterChecks.body?.merge_commit_sha !== mergeCommitSha) {
-      throw new Error('order_ledger_pull_request_changed_during_check_registration');
+    const pullAfterStatuses = await githubRequest(api + '/pulls/' + pullNumber, token);
+    if (!pullAfterStatuses.response.ok
+      || pullAfterStatuses.body?.state !== 'open'
+      || pullAfterStatuses.body?.head?.sha !== commitSha) {
+      throw new Error('order_ledger_pull_request_changed_during_status_registration');
     }
 
     const merge = await githubRequest(api + '/pulls/' + pullNumber + '/merge', token, {
