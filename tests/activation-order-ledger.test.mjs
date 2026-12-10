@@ -362,17 +362,17 @@ test('a rejected required workflow dispatch closes its PR and deletes the tempor
   }
 });
 
-test('a rejected protected-main merge closes its PR and deletes the temporary branch', async () => {
+test('a rejected protected-main merge preserves GitHub diagnostics and the PR for inspection', async () => {
   const mock = installFetchMock({ failMerge: true });
   try {
     await assert.rejects(recordOrReuseOrder({
       ...common(newOrder()),
       createActivationCode: async () => 'p28a4.A.FAIL',
-    }), /order_ledger_protected_main_merge_failed/u);
+    }), /order_ledger_protected_main_merge_failed_http_405:protected branch rejected merge/u);
     assert.equal(mock.stored.size, 0);
     assert.equal(mock.pullRequests.size, 1);
-    assert.equal([...mock.pullRequests.values()][0].state, 'closed');
-    assert.equal(mock.branchFiles.size, 0);
+    assert.equal([...mock.pullRequests.values()][0].state, 'open');
+    assert.equal(mock.branchFiles.size, 1);
   } finally {
     mock.restore();
   }
