@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           changed="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
-          if [ -n "$changed" ] && ! grep -v '^support/private/orders/' <<< "$changed" | grep -q .; then
+          if [ -n "$changed" ] && ! grep -Ev '^(support/private/orders/|scripts/activation-order-ledger\\.mjs$|tests/activation-order-ledger\\.test\\.mjs$|\\.github/workflows/(browser-regression|android-debug-apk)\\.yml$)' <<< "$changed" | grep -q .; then
             echo "ledger_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "ledger_only=false" >> "$GITHUB_OUTPUT"
