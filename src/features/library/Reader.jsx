@@ -132,8 +132,10 @@ function calcMetrics(root, article, fontStep, targetVisible) {
   });
   const target = root.querySelector('#bookTarget');
   if (targetVisible && target) fixed += target.getBoundingClientRect().height + 5;
-  const spare = Math.max(260, root.clientHeight - fixed);
-  const linePx = Math.max(20, Math.min(52, Math.floor(spare / READER_LINES_PER_PAGE)));
+  const rootStyle = getComputedStyle(root);
+  const verticalPadding = (parseFloat(rootStyle.paddingTop) || 0) + (parseFloat(rootStyle.paddingBottom) || 0);
+  const availableHeight = Math.max(0, root.clientHeight - verticalPadding - fixed);
+  const linePx = Math.max(18, Math.min(52, Math.floor(availableHeight / READER_LINES_PER_PAGE)));
   const base = Math.max(15, Math.min(22, Math.round(linePx * 0.47)));
   const fontPx = Math.max(13, base + fontStep);
   root.style.setProperty('--reader-line-px', `${linePx}px`);
@@ -319,7 +321,16 @@ rebuild(preserveAnchorRef.current);
       }, 160);
     };
     window.addEventListener('resize', onResize);
-    return () => { window.removeEventListener('resize', onResize); clearTimeout(onResize.timer); };
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', onResize);
+    const resizeObserver = typeof ResizeObserver === 'function' && rootRef.current ? new ResizeObserver(onResize) : null;
+    if (rootRef.current) resizeObserver?.observe(rootRef.current);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      viewport?.removeEventListener('resize', onResize);
+      resizeObserver?.disconnect();
+      clearTimeout(onResize.timer);
+    };
   }, [layout, pageIndex, rebuild]);
 
   useEffect(() => {

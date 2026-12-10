@@ -136,10 +136,9 @@
    extending its rendered height beyond the viewport in Android WebView. */
 #bookReader.bookReaderFull {
   box-sizing: border-box !important;
-  height: 100vh !important;
-  height: 100dvh !important;
+  height: var(--m28-viewport-height, 100dvh) !important;
   min-height: 0 !important;
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 28px) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   overflow: hidden !important;
 }
 #bookReader.bookReaderFull .readerBottombar {
@@ -194,3 +193,23 @@
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+
+
+/* Device-adaptive viewport and bottom-dock layout. */
+:root {
+  --m28-viewport-height: 100dvh;
+  --m28-visual-viewport-bottom-gap: 0px;
+  --m28-bottom-dock-clearance: 136px;
+}
+#root { min-height: var(--m28-viewport-height, 100dvh) !important; }
+html body .app:not(.appLoading) {
+  min-height: var(--m28-viewport-height, 100dvh) !important;
+  padding-bottom: var(--m28-bottom-dock-clearance, 136px) !important;
+}
+html body .app .appBottomDock {
+  bottom: calc(var(--m28-visual-viewport-bottom-gap, 0px) + max(6px, env(safe-area-inset-bottom, 0px))) !important;
+}
+html.path28-native-android body .app .appBottomDock {
+  bottom: calc(var(--m28-visual-viewport-bottom-gap, 0px) + 6px) !important;
+}
+html.path28-native-android #bookReader.bookReaderFull { padding: 0 !important; }
