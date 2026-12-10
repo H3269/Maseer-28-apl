@@ -233,7 +233,7 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       // This distinguishes token-policy denial from invalid head/base or
       // an existing/no-diff PR without exposing request payloads or secrets.
       const apiMessage = typeof pull.body?.message === 'string'
-        ? pull.body.message.replace(/[\\r\\n]+/gu, ' ').slice(0, 240)
+        ? pull.body.message.replace(/[\r\n]+/gu, ' ').slice(0, 240)
         : 'no_api_message';
       throw new Error(
         'order_ledger_transaction_pr_create_failed_http_' + pull.response.status
@@ -336,7 +336,13 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
       }),
     });
     if (!merge.response.ok || merge.body?.merged !== true) {
-      throw new Error('order_ledger_protected_main_merge_failed');
+      const apiMessage = typeof merge.body?.message === 'string'
+        ? merge.body.message.replace(/[\r\n]+/gu, ' ').slice(0, 240)
+        : 'no_api_message';
+      throw new Error(
+        'order_ledger_protected_main_merge_failed_http_' + merge.response.status
+          + ':' + apiMessage,
+      );
     }
     merged = true;
 
@@ -355,8 +361,10 @@ async function writeLedger({ repo, token, encryptionKey, current, orders }) {
     // A failed transaction must not leave an open ledger PR or an orphan branch.
     // First confirm the PR was not merged: a lost merge response must never cause
     // cleanup to delete a branch that GitHub has already merged.
+    const preserveMergeFailure = String(error?.message || '')
+      .startsWith('order_ledger_protected_main_merge_failed_http_');
     let safeToDeleteBranch = !pullNumber;
-    if (pullNumber && !merged) {
+    if (pullNumber && !merged && !preserveMergeFailure) {
       try {
         const pullState = await githubRequest(api + '/pulls/' + pullNumber, token);
         if (pullState.response.ok) {
